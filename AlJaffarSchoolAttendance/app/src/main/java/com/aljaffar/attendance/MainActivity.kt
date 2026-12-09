@@ -283,10 +283,11 @@ fun SchoolApp(db: SchoolDb) {
         }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize().background(Color(0xFFF6F8FD)).padding(14.dp)) {
                 when(page) {
-                    "Home" -> HomePage(db,role,{page="Attendance"})
+                    "Home" -> HomePage(db,role,{page="Face Scan"})
                     "Students" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentsPage(db,role,{refresh++}) else AccessDenied()
                     "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,{refresh++}) else AccessDenied()
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,refresh,{refresh++}) else AccessDenied()
+                    "Face Scan" -> if(role=="Admin" || db.permission(teacherId,"attendance")) FaceCameraScreen() else AccessDenied()
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db) else AccessDenied()
                     "Account" -> if(role=="Teacher") TeacherAccountPage(db,teacherId,username,{username=it}) else AccessDenied()
                 }
