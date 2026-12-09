@@ -669,6 +669,64 @@ fun SchoolApp(db: SchoolDb) {
             },enabled=!isLoading,modifier=Modifier.fillMaxWidth().padding(top=16.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue)) {
                 Text(if(isLoading) "PLEASE WAIT..." else "LOGIN",fontSize=18.sp)
             }
+            if(role=="Teacher") {
+                OutlinedButton(
+                    onClick={
+                        error=""
+                        val email=username.trim()
+                        if(email.isBlank() || password.isBlank()) {
+                            error="Enter your Firebase teacher email and password."
+                        } else {
+                            isLoading=true
+                            val auth=FirebaseAuth.getInstance()
+                            auth.signInWithEmailAndPassword(email,password).addOnCompleteListener { signInTask ->
+                                if(!signInTask.isSuccessful) {
+                                    isLoading=false
+                                    auth.signOut()
+                                    error=signInTask.exception?.localizedMessage ?: "Teacher cloud sign-in failed."
+                                } else {
+                                    val user=auth.currentUser
+                                    if(user==null) {
+                                        isLoading=false
+                                        error="Firebase sign-in completed but no user session was found."
+                                    } else {
+                                        user.getIdToken(true).addOnCompleteListener { tokenTask ->
+                                            isLoading=false
+                                            val claims=if(tokenTask.isSuccessful) tokenTask.result?.claims.orEmpty() else emptyMap()
+                                            val schoolId=claims["schoolId"] as? String ?: ""
+                                            val classIds=(claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.map { it.trim() } ?: emptyList()
+                                            val localTeacher=db.teacherByFirebaseUid(user.uid)
+                                            val trustedTeacher=tokenTask.isSuccessful &&
+                                                claims["role"]=="teacher" &&
+                                                claims["cloudSyncEnabled"]==true &&
+                                                schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}")) &&
+                                                localTeacher!=null &&
+                                                localTeacher.grade.trim() in classIds
+                                            if(!trustedTeacher || localTeacher==null) {
+                                                auth.signOut()
+                                                error="Teacher cloud account is not trusted, linked by Admin, or assigned to this local teacher's class."
+                                            } else if(db.teacherNeedsPasswordChange(localTeacher.id)) {
+                                                auth.signOut()
+                                                error="First use local Teacher login with the temporary password and change it on the Account screen. Then use Teacher Cloud Login."
+                                            } else {
+                                                role="Teacher"
+                                                teacherId=localTeacher.id
+                                                mustChangeTeacherPassword=false
+                                                page="Home"
+                                                loggedIn=true
+                                                error=""
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    enabled=!isLoading,
+                    modifier=Modifier.fillMaxWidth()
+                ) { Text("TEACHER CLOUD LOGIN") }
+                Text("Use the Firebase email/password. Admin must link your Firebase UID to your local teacher record and assign your class securely.",fontSize=11.sp,color=Color.Gray)
+            }
             Text("Admin email: " + "samiu8949@gmail.com",modifier=Modifier.padding(top=14.dp),color=Color.Gray,fontSize=12.sp)
         }
     } else {
