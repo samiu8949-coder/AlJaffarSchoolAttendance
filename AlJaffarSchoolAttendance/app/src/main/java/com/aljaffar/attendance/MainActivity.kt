@@ -935,6 +935,7 @@ fun SchoolApp(db: SchoolDb) {
     var q by remember { mutableStateOf("") }
     var autoMarked by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val attendanceWindowOpen = isAttendanceWindowOpen(context)
     LaunchedEffect(Unit) {
         val cutoffPrefs=context.getSharedPreferences("school_notification_settings",Context.MODE_PRIVATE)
         val cutoffHour=cutoffPrefs.getInt("attendance_cutoff_hour",9)
@@ -951,6 +952,7 @@ fun SchoolApp(db: SchoolDb) {
     var correctionStudentId by remember { mutableLongStateOf(-1L) }
     var correctionMessage by remember { mutableStateOf("") }
     Text("Daily Attendance",fontSize=22.sp,fontWeight=FontWeight.Bold)
+    if(!attendanceWindowOpen) Text("Attendance marking is available only between the Admin-set start and stop times.",color=Orange,fontSize=12.sp)
     if(autoMarked>0) Text("$autoMarked unmarked students were automatically marked absent after the configured cut-off time.",color=Orange,fontSize=12.sp)
     Text(SimpleDateFormat("EEEE, dd MMM yyyy",Locale.getDefault()).format(Date()),color=Color.Gray)
     if(role=="Admin") {
@@ -1004,8 +1006,8 @@ fun SchoolApp(db: SchoolDb) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text(s.name,fontWeight=FontWeight.Bold);Text("${s.grade} • ${s.reg}");Text(currentStatus,color=if(currentStatus=="Present") Green else if(currentStatus=="Absent") Color.Red else Color.Gray,fontSize=12.sp) }
                     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        FilledTonalButton(onClick={db.mark(s.id,"Present",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=LightBlue,contentColor=Green)){ Text("Present",fontSize=11.sp) }
-                        FilledTonalButton(onClick={db.mark(s.id,"Absent",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFEEEE),contentColor=Color.Red)){ Text("Absent",fontSize=11.sp) }
+                        FilledTonalButton(onClick={db.mark(s.id,"Present",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=LightBlue,contentColor=Green)){ Text("Present",fontSize=11.sp) }
+                        FilledTonalButton(onClick={db.mark(s.id,"Absent",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFEEEE),contentColor=Color.Red)){ Text("Absent",fontSize=11.sp) }
                     }
                 }
                 if(role=="Admin" && s.phone.isNotBlank()) {
