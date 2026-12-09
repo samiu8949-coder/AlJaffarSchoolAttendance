@@ -116,9 +116,8 @@ object SchoolBackup {
                 }
                 photoDirectory.deleteRecursively()
                 if (stagedPhotos.exists()) {
-                    require(stagedPhotos.copyRecursively(photoDirectory, overwrite = true)) {
-                        "Restored photos could not be installed."
-                    }
+                    stagedPhotos.copyRecursively(photoDirectory, overwrite = true)
+                    require(photoDirectory.exists()) { "Restored photos could not be installed." }
                 }
             } catch (error: Exception) {
                 if (hadOriginalDb && oldDb.exists()) oldDb.copyTo(databaseFile, overwrite = true)
