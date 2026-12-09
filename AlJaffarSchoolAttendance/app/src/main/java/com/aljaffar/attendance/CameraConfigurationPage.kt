@@ -70,9 +70,14 @@ fun CameraConfigurationPage() {
         Text("Common defaults: RTSP 554, ONVIF often 80/8080, HTTP-MJPEG often 80. Use the actual port and path supplied by the manufacturer.")
         Button(onClick={
             val p=port.toIntOrNull()
-            if(name.isBlank() || host.isBlank() || p==null || p !in 1..65535) status="Camera name, IP/hostname aur valid port enter karein."
+            val cleanHost=host.trim().removePrefix("http://").removePrefix("https://").substringBefore("/")
+            val validHost=cleanHost.isNotBlank() && cleanHost.length<=253 &&
+                !cleanHost.contains("@") && !cleanHost.contains(" ") &&
+                cleanHost.matches(Regex("[A-Za-z0-9._:-]+")) &&
+                cleanHost.none { it=='?' || it=='#' }
+            if(name.isBlank() || !validHost || p==null || p !in 1..65535) status="Camera name, valid IP/hostname aur port (1–65535) enter karein. Host mein URL path ya login details na dein."
             else {
-                val entry=SavedCamera(java.util.UUID.randomUUID().toString(),name.trim(),brand.trim(),model.trim(),protocol,host.trim(),p,path.trim())
+                val entry=SavedCamera(java.util.UUID.randomUUID().toString(),name.trim(),brand.trim(),model.trim(),protocol,cleanHost,p,path.trim())
                 persist(cameras+entry);name="";brand="";model="";host="";path=""
                 status="Camera configuration saved on this phone."
             }
