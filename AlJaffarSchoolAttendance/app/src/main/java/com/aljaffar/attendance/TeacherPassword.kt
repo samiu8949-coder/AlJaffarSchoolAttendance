@@ -21,10 +21,10 @@ object TeacherPassword {
             ITERATIONS.toString(),
             Base64.encodeToString(salt, Base64.NO_WRAP),
             Base64.encodeToString(derived, Base64.NO_WRAP)
-        ).joinToString("$")
+        ).joinToString("\\$")
     }
 
-    fun isHashed(value: String): Boolean = value.startsWith("$PREFIX$")
+    fun isHashed(value: String): Boolean = value.startsWith("${PREFIX}\\$")
 
     fun verify(password: String, stored: String): Boolean {
         if (!isHashed(stored)) return password == stored
