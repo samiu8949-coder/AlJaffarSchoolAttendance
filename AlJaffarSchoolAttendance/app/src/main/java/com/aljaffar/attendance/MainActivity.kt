@@ -83,12 +83,26 @@ class MainActivity : ComponentActivity() {
 data class Student(val id: Long, val reg: String, val name: String, val father: String, val bform: String, val grade: String, val phone: String, val photoUri:String="")
 data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String, val photoUri:String="")
 private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri): String {
-    val directory=java.io.File(context.filesDir,"school_photos").apply { mkdirs() }
-    val extension=runCatching { context.contentResolver.getType(source)?.substringAfter("/")?.take(8) }.getOrNull()?.let { ".$it" } ?: ".img"
-    val target=java.io.File(directory,"photo_${java.util.UUID.randomUUID()}$extension")
-    context.contentResolver.openInputStream(source)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
-        ?: error("Photo file read nahi ho saki.")
-    return Uri.fromFile(target).toString()
+    val directory=java.io.File(context.filesDir,"school_photos").apply {
+        if (!exists() && !mkdirs()) error("Photo storage folder nahi ban saka.")
+    }
+    val mime=runCatching { context.contentResolver.getType(source) }.getOrNull().orEmpty()
+    val subtype=mime.substringAfter("/", "").lowercase()
+    val extension=if(subtype.matches(Regex("[a-z0-9]{1,8}"))) ".$subtype" else ".img"
+    val id=java.util.UUID.randomUUID().toString()
+    val temporary=java.io.File(directory,".$id.tmp")
+    val target=java.io.File(directory,"photo_$id$extension")
+    try {
+        val input=context.contentResolver.openInputStream(source) ?: error("Photo file read nahi ho saki.")
+        input.use { stream -> temporary.outputStream().use { output -> stream.copyTo(output) } }
+        if(temporary.length()<=0L) error("Photo file khali hai.")
+        if(!temporary.renameTo(target)) error("Photo storage mein save nahi ho saki.")
+        return Uri.fromFile(target).toString()
+    } catch(error:Exception) {
+        temporary.delete()
+        target.delete()
+        throw error
+    }
 }
 
 data class AttendanceRecord(val studentName:String, val fatherName:String, val grade:String, val day:String, val status:String, val markedAt:String)
