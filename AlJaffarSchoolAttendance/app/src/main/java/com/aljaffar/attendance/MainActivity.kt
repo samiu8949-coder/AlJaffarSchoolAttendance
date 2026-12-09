@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.google.firebase.auth.FirebaseAuth
 
 private val Blue = Color(0xFF0754C8)
 private val LightBlue = Color(0xFFEAF2FF)
@@ -125,6 +126,7 @@ fun SchoolApp(db: SchoolDb) {
     var page by remember { mutableStateOf("Home") }
     var refresh by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
 
     if (!loggedIn) {
         Column(Modifier.fillMaxSize().background(Color(0xFFF7F9FE)).padding(24.dp), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center) {
@@ -141,11 +143,41 @@ fun SchoolApp(db: SchoolDb) {
             OutlinedTextField(password,{password=it},label={Text("Password")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
             if(error.isNotBlank()) Text(error,color=Color.Red)
             Button(onClick={
-                val teacher = if(role=="Teacher") db.authenticateTeacher(username.trim(),password) else null
-                val ok = if(role=="Admin") username=="admin" && password=="admin123" else teacher != null
-                if(ok){loggedIn=true;error="";if(teacher!=null) teacherId=teacher.id}else error="Login details are incorrect."
-            },modifier=Modifier.fillMaxWidth().padding(top=16.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue)) { Text("LOGIN",fontSize=18.sp) }
-            Text("Initial Admin: admin / admin123",modifier=Modifier.padding(top=14.dp),color=Color.Gray,fontSize=12.sp)
+                error = ""
+                if (role=="Admin") {
+                    val email = username.trim()
+                    if (email.lowercase(Locale.ROOT) != "samiu8949@gmail.com") {
+                        error = "Please use the registered school Admin email."
+                    } else if (password.isBlank()) {
+                        error = "Please enter your password."
+                    } else {
+                        isLoading = true
+                        FirebaseAuth.getInstance().signInWithEmailAndPassword(email,password)
+                            .addOnCompleteListener { task ->
+                                isLoading = false
+                                if (task.isSuccessful && FirebaseAuth.getInstance().currentUser?.email.equals("samiu8949@gmail.com", ignoreCase=true)) {
+                                    loggedIn = true
+                                    error = ""
+                                } else {
+                                    FirebaseAuth.getInstance().signOut()
+                                    error = task.exception?.localizedMessage ?: "Admin login failed. Check your email and password."
+                                }
+                            }
+                    }
+                } else {
+                    val teacher = db.authenticateTeacher(username.trim(),password)
+                    if (teacher != null) {
+                        loggedIn = true
+                        teacherId = teacher.id
+                        error = ""
+                    } else {
+                        error = "Teacher login details are incorrect."
+                    }
+                }
+            },enabled=!isLoading,modifier=Modifier.fillMaxWidth().padding(top=16.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue)) {
+                Text(if(isLoading) "PLEASE WAIT..." else "LOGIN",fontSize=18.sp)
+            }
+            Text("Admin email: sami u8949@gmail.com".replace(" ",""),modifier=Modifier.padding(top=14.dp),color=Color.Gray,fontSize=12.sp)
         }
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
