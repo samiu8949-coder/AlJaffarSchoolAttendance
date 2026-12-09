@@ -1,5 +1,9 @@
 package com.aljaffar.attendance
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +28,14 @@ import java.util.Locale
 
 @Composable
 fun ClassAttendanceSummaryPage(db: SchoolDb) {
+    val context=LocalContext.current
+    val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
+        if(uri!=null) runCatching {
+            val stream=context.contentResolver.openOutputStream(uri) ?: error("Cannot open selected file.")
+            stream.use { ClassAttendanceXlsx.write(summaries,fromDay,toDay,it) }
+        }.onSuccess { Toast.makeText(context,"Class attendance Excel exported.",Toast.LENGTH_LONG).show() }
+         .onFailure { Toast.makeText(context,"Export failed: " + it.localizedMessage,Toast.LENGTH_LONG).show() }
+    }
     val today=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
     var fromDay by remember { mutableStateOf(today) }
     var toDay by remember { mutableStateOf(today) }
@@ -64,6 +76,7 @@ fun ClassAttendanceSummaryPage(db: SchoolDb) {
         OutlinedTextField(toDay,{toDay=it},modifier=Modifier.fillMaxWidth(),label={Text("To date (YYYY-MM-DD)")},singleLine=true)
         if(!valid) Text("Enter valid dates and ensure the start date is not after the end date.",color=MaterialTheme.colorScheme.error)
         else {
+            androidx.compose.material3.OutlinedButton(onClick={exportLauncher.launch("Class_Attendance_" + fromDay + "_to_" + toDay + ".xlsx")},modifier=Modifier.fillMaxWidth()) { Text("Export Class Summary to Excel") }
             Card { Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 Text("School overview",fontWeight=FontWeight.Bold)
                 Text("Active students: $totalStudents")
