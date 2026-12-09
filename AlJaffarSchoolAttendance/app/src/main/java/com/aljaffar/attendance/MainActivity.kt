@@ -72,10 +72,10 @@ class MainActivity : ComponentActivity() {
 }
 
 data class Student(val id: Long, val reg: String, val name: String, val father: String, val bform: String, val grade: String, val phone: String, val photoUri:String="")
-data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String)
+data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String, val photoUri:String="")
 data class AttendanceRecord(val studentName:String, val fatherName:String, val grade:String, val day:String, val status:String, val markedAt:String)
 
-class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 4) {
+class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 5) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT, active INTEGER NOT NULL DEFAULT 1, photo_uri TEXT)")
         db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT)")
@@ -89,6 +89,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         }
         if (oldVersion < 3) db.execSQL("ALTER TABLE students ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
         if (oldVersion < 4) db.execSQL("ALTER TABLE students ADD COLUMN photo_uri TEXT")
+        if (oldVersion < 5) db.execSQL("ALTER TABLE teachers ADD COLUMN photo_uri TEXT")
     }
     fun students(): List<Student> {
         val out = mutableListOf<Student>()
@@ -138,22 +139,22 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
     }
     fun teachers(): List<Teacher> {
         val out=mutableListOf<Teacher>()
-        readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade FROM teachers ORDER BY name",null).use {
-            while(it.moveToNext()) out.add(Teacher(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: ""))
+        readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade,photo_uri FROM teachers ORDER BY name",null).use {
+            while(it.moveToNext()) out.add(Teacher(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: ""))
         }; return out
     }
-    fun addTeacher(name:String,father:String,cnic:String,qualification:String,grade:String):Boolean {
-        val v=ContentValues().apply { put("name",name);put("father",father);put("cnic",cnic);put("qualification",qualification);put("grade",grade);put("username",cnic);put("password","1234") }
+    fun addTeacher(name:String,father:String,cnic:String,qualification:String,grade:String,photoUri:String):Boolean {
+        val v=ContentValues().apply { put("name",name);put("father",father);put("cnic",cnic);put("qualification",qualification);put("grade",grade);put("photo_uri",photoUri);put("username",cnic);put("password","1234") }
         val id=writableDatabase.insertWithOnConflict("teachers",null,v,SQLiteDatabase.CONFLICT_IGNORE)
         if(id == -1L) return false
         writableDatabase.execSQL("INSERT OR IGNORE INTO teacher_permissions(teacher_id) VALUES(?)", arrayOf(id))
         return true
     }
-    fun updateTeacher(id:Long,name:String,father:String,cnic:String,qualification:String,grade:String):Boolean {
+    fun updateTeacher(id:Long,name:String,father:String,cnic:String,qualification:String,grade:String,photoUri:String):Boolean {
         if(name.isBlank() || cnic.isBlank()) return false
         val values=ContentValues().apply {
             put("name",name.trim());put("father",father.trim());put("cnic",cnic.trim())
-            put("qualification",qualification.trim());put("grade",grade.trim())
+            put("qualification",qualification.trim());put("grade",grade.trim());put("photo_uri",photoUri)
         }
         return writableDatabase.update("teachers",values,"id=?",arrayOf(id.toString())) > 0
     }
