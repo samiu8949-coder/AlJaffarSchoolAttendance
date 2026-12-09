@@ -5,15 +5,55 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import com.google.firebase.auth.FirebaseAuth
 
 @Composable
 fun CloudSyncStatusPage(db: SchoolDb) {
+    val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
+    var authEmail by remember { mutableStateOf("Checking Firebase account…") }
+    var claimStatus by remember { mutableStateOf("Checking trusted school permissions…") }
+    var claimsReady by remember { mutableStateOf(false) }
+    var actionMessage by remember { mutableStateOf("") }
     val pending = remember(refresh) { db.pendingSyncCount() }
     val failed = remember(refresh) { db.failedSyncCount() }
+
+    LaunchedEffect(refresh) {
+        claimsReady = false
+        val user = FirebaseAuth.getInstance().currentUser
+        authEmail = user?.email ?: "No Firebase account signed in"
+        if (user == null) {
+            claimStatus = "Sign in with the school Firebase Admin account to check cloud permissions."
+        } else {
+            user.getIdToken(true).addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val claims = task.result?.claims.orEmpty()
+                    val schoolId = claims["schoolId"] as? String
+                    val role = claims["role"] as? String
+                    val enabled = claims["cloudSyncEnabled"] as? Boolean == true
+                    val validSchool = schoolId?.matches(Regex("[A-Za-z0-9_-]{3,64}")) == true
+                    claimsReady = enabled && validSchool && role in setOf("admin", "teacher")
+                    claimStatus = if (claimsReady) {
+                        "Trusted claims detected: $role • school $schoolId. Deployment and end-to-end access still need verification."
+                    } else {
+                        "Required trusted claims are missing or invalid. Ask the Firebase project administrator to provision schoolId, role and cloudSyncEnabled on the server."
+                    }
+                } else {
+                    claimStatus = "Could not verify Firebase claims: ${task.exception?.localizedMessage ?: "unknown error"}"
+                }
+            }
+        }
+    }
+
     Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Offline & Cloud Sync", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Card {
@@ -21,22 +61,52 @@ fun CloudSyncStatusPage(db: SchoolDb) {
                 Text("Local attendance: ACTIVE", color = Color(0xFF16834A), fontWeight = FontWeight.Bold)
                 Text("Pending sync records: $pending")
                 Text("Failed sync records: $failed")
-                Text("Cloud sync: NOT ENABLED", color = Color(0xFFB45309), fontWeight = FontWeight.Bold)
+                Text("Firebase account: $authEmail")
+                Text(claimStatus, color = if (claimsReady) Color(0xFF16834A) else Color(0xFFB45309))
+                Text(
+                    if (claimsReady) "Cloud upload can be requested. This screen does not prove that Firestore rules are deployed or that a live upload succeeds."
+                    else "Cloud upload is safely gated until valid trusted claims are available.",
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
+        if (actionMessage.isNotBlank()) Text(actionMessage, color = Color(0xFF0754C8))
+        Button(
+            onClick = {
+                val constraints = Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+                val request = OneTimeWorkRequestBuilder<CloudAttendanceSyncWorker>()
+                    .setConstraints(constraints)
+                    .build()
+                WorkManager.getInstance(context).enqueueUniqueWork(
+                    "aljaffar_cloud_attendance_sync_manual",
+                    ExistingWorkPolicy.REPLACE,
+                    request
+                )
+                actionMessage = "Attendance sync work queued. Refresh after the worker has run."
+            },
+            enabled = claimsReady && pending > 0,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Sync Pending Attendance Now") }
+        OutlinedButton(
+            onClick = { actionMessage = ""; refresh++ },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Refresh Account & Queue Status") }
+
         Text("Offline protection", fontWeight = FontWeight.Bold)
-        Text("Attendance continues to save in the phone's local SQLite database. Each attendance change is also added to a local sync queue, so it can be considered for later upload when secure cloud access is configured.")
-        Text("Cloud security is not ready", fontWeight = FontWeight.Bold)
-        Text("Cloud sync remains gated until trusted school-specific roles, schoolId custom claims, and the root role-based Firestore rules are deployed and tested. The background worker leaves the local queue untouched when no Firebase account or valid cloud claims are available.")
-        Text("Not included in this queue: student photos, teacher photos, guardian consent records, biometric templates or face images.")
-        Text("Next setup required", fontWeight = FontWeight.Bold)
+        Text("Attendance continues to save in the phone's local SQLite database. Each attendance change is added to a local outbox. The background worker uploads queued attendance when a signed-in Firebase user has valid trusted claims.")
+        Text("Current cloud scope", fontWeight = FontWeight.Bold)
+        Text("The current worker uploads attendance records only. Student/teacher records are not yet synchronized back to devices. Conflict resolution and production end-to-end verification are still pending.")
+        Text("Privacy boundary", fontWeight = FontWeight.Bold)
+        Text("Student photos, teacher photos, guardian consent records, biometric templates and face images are not included in this sync queue.")
+        Text("Production setup still required", fontWeight = FontWeight.Bold)
         listOf(
-            "Create trusted server-side Admin and Teacher custom claims",
-            "Assign each account to the correct schoolId and teacher class permissions",
-            "Deploy tenant-isolated Firestore rules and test denied cross-school access",
-            "Add retry-safe background sync and conflict-resolution policy",
-            "Test offline edits, reconnect, duplicate prevention and restore"
+            "Add the real google-services.json locally; do not commit it to GitHub",
+            "Provision schoolId, role, cloudSyncEnabled and teacher classIds using a trusted server-side Firebase Admin process",
+            "Deploy and emulator-test the restrictive Firestore and Storage rules",
+            "Test admin and teacher access, including cross-school and unassigned-class denial",
+            "Verify offline upload, reconnect, retries, duplicate safety and backup/restore on real devices"
         ).forEach { Text("• $it", fontSize = 13.sp) }
-        OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Refresh Queue Status") }
     }
 }
