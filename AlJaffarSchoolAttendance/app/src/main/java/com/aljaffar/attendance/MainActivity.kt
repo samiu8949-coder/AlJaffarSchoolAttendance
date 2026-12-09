@@ -1351,7 +1351,7 @@ fun SchoolApp(db: SchoolDb) {
         }.getOrDefault(false)
     }
     val reportGrade=if(role=="Teacher") assignedGrade else if(grade=="All") "" else grade
-    val records=remember(fromDay,toDay,reportGrade,validDates,refreshKey) { if(validDates) db.attendanceHistory(fromDay,toDay,reportGrade) else emptyList() }
+    val records=remember(fromDay,toDay,reportGrade,validDates,refreshKey,role) { if(validDates && (role!="Teacher" || assignedGrade.isNotBlank())) db.attendanceHistory(fromDay,toDay,reportGrade) else emptyList() }
     val present=records.count { it.status=="Present" }
     val absent=records.count { it.status=="Absent" }
     val classSummaries=records.groupBy { it.grade }.toSortedMap().map { (className,items) ->
