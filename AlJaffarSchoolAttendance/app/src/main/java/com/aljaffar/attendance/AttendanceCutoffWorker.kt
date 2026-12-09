@@ -6,7 +6,7 @@ import androidx.work.WorkerParameters
 import java.util.Calendar
 
 /**
- * Runs periodically and applies the school cutoff rule after 9:00 AM local device time.
+ * Runs periodically and applies the Admin-configured local school cutoff time.
  * WorkManager is inexact by design; Android may delay execution due to battery/network policy.
  */
 class AttendanceCutoffWorker(
@@ -16,8 +16,12 @@ class AttendanceCutoffWorker(
     override suspend fun doWork(): Result {
         return try {
             val now = Calendar.getInstance()
-            if (now.get(Calendar.HOUR_OF_DAY) >= 9) {
-                SchoolDb(applicationContext).markUnmarkedAbsentAfterCutoff(9)
+            val prefs = applicationContext.getSharedPreferences("school_notification_settings", Context.MODE_PRIVATE)
+            val hour = prefs.getInt("attendance_cutoff_hour", 9).coerceIn(0, 23)
+            val minute = prefs.getInt("attendance_cutoff_minute", 0).coerceIn(0, 59)
+            val currentMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+            if (currentMinutes >= hour * 60 + minute) {
+                SchoolDb(applicationContext).markUnmarkedAbsentAfterCutoff(hour, minute)
             }
             Result.success()
         } catch (_: Exception) {
