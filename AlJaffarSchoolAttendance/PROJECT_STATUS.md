@@ -16,7 +16,7 @@ This branch is still a development build. A GitHub Actions run for an earlier co
 - Initial Firestore repository methods for student and attendance upload/listeners, scoped by a school identifier.
 
 ### Still not implemented or verified
-- Full bidirectional Firestore synchronization, teacher Firebase identity linking, trusted custom-claim provisioning, conflict resolution and cloud photo upload/download.
+- Full bidirectional Firestore synchronization, teacher-screen cloud read integration, conflict resolution and cloud photo upload/download.
 - Native Excel (.xlsx) import/export and import preview/validation (CSV is available, but XLSX is not).
 - Student and teacher photo capture, storage and editing.
 - Face recognition/matching. A camera permission or face-detection library alone is not face recognition.
@@ -97,5 +97,5 @@ This section supersedes older feature-status bullets above where they conflict. 
 - Admin WorkManager sync can mirror changed active student records and remove cloud records for locally archived students, but only when the refreshed trusted Firebase token contains the separate claim `studentCloudSyncEnabled: true`.
 - Student cloud documents are minimized to local ID, registration number, student name and class, plus updater/schema metadata. B-Form, father name, parent phone, student/teacher photos and face templates are not uploaded by this mirror.
 - Student mirroring is **off by default**. The ordinary `cloudSyncEnabled` claim does not enable it. A trusted Firebase administrator must explicitly approve and set the additional claim after privacy, purpose, retention and deletion review.
-- Student mirroring is one-way from local Admin device to Firestore. Cloud-to-device student sync, teacher Firebase identity linking and teacher-screen cloud listeners remain incomplete.
+- Student mirroring is one-way from local Admin device to Firestore. Teacher Firebase cloud sign-in and Admin UID linking are now present in source. Teacher-screen Firestore listeners, cloud-to-device student sync and conflict resolution remain incomplete.
 - These are source changes only. They have not been build-verified, emulator-tested or exercised with a Firebase project/device. Keep production student mirroring disabled until those checks and school approval are complete.
