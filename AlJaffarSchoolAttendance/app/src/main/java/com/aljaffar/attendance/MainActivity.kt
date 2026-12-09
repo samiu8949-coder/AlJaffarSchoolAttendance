@@ -473,8 +473,11 @@ fun SchoolApp(db: SchoolDb) {
     var qual by remember { mutableStateOf("") }
     var grade by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf("") }
+    var photoUri by remember { mutableStateOf("") }
+    val context=LocalContext.current
+    val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if(uri!=null) { runCatching { context.contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) };photoUri=uri.toString() } }
     fun clearForm() {
-        editingId=-1L;name="";father="";cnic="";qual="";grade="";show=false
+        editingId=-1L;name="";father="";cnic="";qual="";grade="";photoUri="";show=false
     }
     Text("Teachers",fontSize=22.sp,fontWeight=FontWeight.Bold)
     if(feedback.isNotBlank()) Text(feedback,color=Green,fontSize=12.sp)
@@ -484,6 +487,8 @@ fun SchoolApp(db: SchoolDb) {
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(db.teachers(),key={it.id}) { t ->
             Card { Column(Modifier.padding(14.dp)) {
+                val teacherBitmap=remember(t.photoUri) { runCatching { if(t.photoUri.isNotBlank()) context.contentResolver.openInputStream(Uri.parse(t.photoUri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } else null }.getOrNull() }
+                if(teacherBitmap!=null) Image(bitmap=teacherBitmap,contentDescription="Teacher photo",modifier=Modifier.size(76.dp),contentScale=ContentScale.Crop)
                 Text(t.name,fontWeight=FontWeight.Bold,fontSize=17.sp)
                 Text("Father: ${t.father}")
                 Text("CNIC / Default username: ${t.cnic}")
@@ -492,7 +497,7 @@ fun SchoolApp(db: SchoolDb) {
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick={
                             editingId=t.id;name=t.name;father=t.father;cnic=t.cnic
-                            qual=t.qualification;grade=t.grade;show=true;feedback=""
+                            qual=t.qualification;grade=t.grade;photoUri=t.photoUri;show=true;feedback=""
                         }) { Icon(Icons.Default.Edit,null);Text("Edit") }
                         TextButton(onClick={deletingId=t.id}) { Icon(Icons.Default.Delete,null);Text("Delete") }
                         TextButton(onClick={
@@ -517,6 +522,9 @@ fun SchoolApp(db: SchoolDb) {
         title={Text(if(editingId==-1L) "Add Teacher" else "Edit Teacher")},
         text={
             Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                val teacherPreview=remember(photoUri) { runCatching { if(photoUri.isNotBlank()) context.contentResolver.openInputStream(Uri.parse(photoUri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } else null }.getOrNull() }
+                if(teacherPreview!=null) Image(bitmap=teacherPreview,contentDescription="Selected teacher photo",modifier=Modifier.size(88.dp),contentScale=ContentScale.Crop)
+                OutlinedButton(onClick={photoPicker.launch(arrayOf("image/*"))}) { Icon(Icons.Default.PhotoCamera,null);Text(if(photoUri.isBlank()) "Choose Teacher Photo" else "Change Teacher Photo") }
                 OutlinedTextField(name,{name=it},label={Text("Teacher name")})
                 OutlinedTextField(father,{father=it},label={Text("Father name")})
                 OutlinedTextField(cnic,{cnic=it},label={Text("CNIC")})
@@ -528,8 +536,8 @@ fun SchoolApp(db: SchoolDb) {
         },
         confirmButton={TextButton(onClick={
             if(name.isNotBlank() && cnic.isNotBlank()) {
-                val ok=if(editingId==-1L) db.addTeacher(name,father,cnic,qual,grade)
-                    else db.updateTeacher(editingId,name,father,cnic,qual,grade)
+                val ok=if(editingId==-1L) db.addTeacher(name,father,cnic,qual,grade,photoUri)
+                    else db.updateTeacher(editingId,name,father,cnic,qual,grade,photoUri)
                 if(ok) { feedback=if(editingId==-1L) "Teacher added." else "Teacher profile updated.";clearForm();onChange() }
                 else feedback="Could not save. Check required fields and duplicate CNIC."
             }
