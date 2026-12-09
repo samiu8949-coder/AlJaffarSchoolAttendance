@@ -106,7 +106,7 @@ class MainActivity : ComponentActivity() {
 }
 
 data class Student(val id: Long, val reg: String, val name: String, val father: String, val bform: String, val grade: String, val phone: String, val photoUri:String="")
-data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String, val photoUri:String="", val firebaseUid:String="")
+data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String, val photoUri:String="", val firebaseUid:String="", val loginUsername:String="")
 private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri): String {
     val directory=java.io.File(context.filesDir,"school_photos").apply {
         if (!exists() && !mkdirs()) error("Photo storage folder nahi ban saka.")
@@ -262,7 +262,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
     fun students(): List<Student> {
         val out = mutableListOf<Student>()
         readableDatabase.rawQuery("SELECT id,reg,name,father,bform,grade,phone,photo_uri FROM students WHERE active=1 ORDER BY name", null).use {
-            while (it.moveToNext()) out.add(Student(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "",it.getString(7) ?: ""))
+            while (it.moveToNext()) out.add(Student(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "",it.getString(7) ?: "",it.getString(8) ?: ""))
         }; return out
     }
     fun legacyPhotoUris():List<Triple<String,Long,String>> {
@@ -353,14 +353,14 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
     }
     fun teachers(): List<Teacher> {
         val out=mutableListOf<Teacher>()
-        readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade,photo_uri,firebase_uid FROM teachers ORDER BY name",null).use {
+        readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade,photo_uri,firebase_uid,username FROM teachers ORDER BY name",null).use {
             while(it.moveToNext()) out.add(Teacher(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "",it.getString(7) ?: ""))
         }; return out
     }
     fun teacherByFirebaseUid(uid:String):Teacher? {
         if(uid.isBlank() || uid.length>128) return null
-        readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade,photo_uri,firebase_uid FROM teachers WHERE firebase_uid=? LIMIT 1",arrayOf(uid)).use {
-            return if(it.moveToFirst()) Teacher(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "",it.getString(7) ?: "") else null
+        readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade,photo_uri,firebase_uid,username FROM teachers WHERE firebase_uid=? LIMIT 1",arrayOf(uid)).use {
+            return if(it.moveToFirst()) Teacher(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "",it.getString(7) ?: "",it.getString(8) ?: "") else null
         }
     }
     fun linkTeacherFirebaseUid(teacherId:Long, uid:String):String? {
@@ -710,6 +710,7 @@ fun SchoolApp(db: SchoolDb) {
                                                 error="First use local Teacher login with the temporary password and change it on the Account screen. Then use Teacher Cloud Login."
                                             } else {
                                                 role="Teacher"
+                                                username=localTeacher.loginUsername
                                                 teacherId=localTeacher.id
                                                 mustChangeTeacherPassword=false
                                                 page="Home"
