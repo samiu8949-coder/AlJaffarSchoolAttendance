@@ -735,11 +735,15 @@ fun SchoolApp(db: SchoolDb) {
             val allowedClasses = setOf(localGrade)
             val repo = CloudSchoolRepository()
             repository = repo
+            var latestAttendanceRecords: List<Map<String,Any>> = emptyList()
             studentListener = repo.observeStudentsForTeacher(
                 schoolId, listOf(localGrade),
                 onData = { records ->
                     cloudScope.launch {
-                        withContext(Dispatchers.IO) { db.mergeCloudStudents(records, allowedClasses) }
+                        withContext(Dispatchers.IO) {
+                            db.mergeCloudStudents(records, allowedClasses)
+                            db.mergeCloudAttendance(latestAttendanceRecords, teacherId, allowedClasses)
+                        }
                         refresh++
                     }
                 },
@@ -751,6 +755,7 @@ fun SchoolApp(db: SchoolDb) {
             attendanceListener = repo.observeAttendanceForTeacher(
                 schoolId, today, listOf(localGrade),
                 onData = { records ->
+                    latestAttendanceRecords = records
                     cloudScope.launch {
                         withContext(Dispatchers.IO) { db.mergeCloudAttendance(records, teacherId, allowedClasses) }
                         refresh++
