@@ -93,9 +93,10 @@ This section supersedes older feature-status bullets above where they conflict. 
 
 ## Cloud-sync development update (2026-12-10)
 
-- The local database is now schema version 13. It tracks successful student-cloud sync fingerprints and stores an optional unique Firebase UID link for each local teacher.
+- The local database is now schema version 14. It tracks successful student-cloud sync fingerprints and stable registration keys, and stores an optional unique Firebase UID link for each local teacher.
 - Admin WorkManager sync can mirror changed active student records and remove cloud records for locally archived students, but only when the refreshed trusted Firebase token contains the separate claim `studentCloudSyncEnabled: true`.
 - Student cloud documents are minimized to local ID, registration number, student name and class, plus updater/schema metadata. B-Form, father name, parent phone, student/teacher photos and face templates are not uploaded by this mirror.
+- Student and attendance cloud document IDs use the school registration number (not the device-local SQLite student ID), allowing matching records on separate devices to target the same cloud document. Registration numbers must be non-empty, unique school-wide and limited to letters, digits, underscore or hyphen. Last successful write currently wins; conflict review remains pending.
 - Student mirroring is **off by default**. The ordinary `cloudSyncEnabled` claim does not enable it. A trusted Firebase administrator must explicitly approve and set the additional claim after privacy, purpose, retention and deletion review.
 - Revoking the student mirror claim causes the next successful Admin worker run to delete cloud student documents previously mirrored by that device.
 - Student mirroring is one-way from local Admin device to Firestore. Teacher Firebase cloud sign-in and Admin UID linking are now present in source. Teacher-screen Firestore listeners, cloud-to-device student sync and conflict resolution remain incomplete.
