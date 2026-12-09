@@ -43,6 +43,10 @@ import java.util.Locale
 import com.google.firebase.auth.FirebaseAuth
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.Constraints
+import androidx.work.NetworkType
+import androidx.work.BackoffPolicy
 import androidx.work.WorkManager
 import androidx.lifecycle.lifecycleScope
 import java.util.concurrent.TimeUnit
@@ -65,6 +69,27 @@ class MainActivity : ComponentActivity() {
             "aljaffar_daily_attendance_cutoff",
             ExistingPeriodicWorkPolicy.KEEP,
             cutoffWork
+        )
+        val cloudConstraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val cloudPeriodic = PeriodicWorkRequestBuilder<CloudAttendanceSyncWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(cloudConstraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "aljaffar_cloud_attendance_sync",
+            ExistingPeriodicWorkPolicy.KEEP,
+            cloudPeriodic
+        )
+        val cloudNow = OneTimeWorkRequestBuilder<CloudAttendanceSyncWorker>()
+            .setConstraints(cloudConstraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(this).enqueueUniqueWork(
+            "aljaffar_cloud_attendance_sync_now",
+            androidx.work.ExistingWorkPolicy.KEEP,
+            cloudNow
         )
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
