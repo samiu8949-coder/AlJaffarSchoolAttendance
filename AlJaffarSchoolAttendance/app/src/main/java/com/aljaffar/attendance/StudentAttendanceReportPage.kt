@@ -22,16 +22,17 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun StudentAttendanceReportPage(db: SchoolDb) {
+fun StudentAttendanceReportPage(db: SchoolDb, role:String, teacherId:Long, refreshKey:Int) {
     val context = LocalContext.current
     val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     val startOfMonth = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(
         Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }.time
     )
-    val grades = remember { db.students().map { it.grade }.filter { it.isNotBlank() }.distinct().sorted() }
+    val assignedGrade=if(role=="Teacher") db.teacherAssignedGrade(teacherId) else ""
+    val grades = remember(role,teacherId,refreshKey) { if(role=="Teacher") listOf(assignedGrade).filter { it.isNotBlank() } else db.students().map { it.grade }.filter { it.isNotBlank() }.distinct().sorted() }
     var fromDay by remember { mutableStateOf(startOfMonth) }
     var toDay by remember { mutableStateOf(today) }
-    var selectedGrade by remember { mutableStateOf("All Classes") }
+    var selectedGrade by remember(role,teacherId) { mutableStateOf(if(role=="Teacher") assignedGrade else "All Classes") }
     var search by remember { mutableStateOf("") }
     var onlyLowAttendance by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -42,8 +43,9 @@ fun StudentAttendanceReportPage(db: SchoolDb) {
             (f.parse(fromDay)?.time ?: error("date")) <= (f.parse(toDay)?.time ?: error("date"))
         }.getOrDefault(false)
     }
-    val rows = remember(fromDay, toDay, selectedGrade, refresh, valid) {
-        if (valid) db.studentAttendanceSummary(fromDay, toDay, if (selectedGrade == "All Classes") "" else selectedGrade) else emptyList()
+    val rows = remember(fromDay, toDay, selectedGrade, refresh, valid, role, teacherId, refreshKey) {
+        val classFilter=if(role=="Teacher") assignedGrade else if(selectedGrade=="All Classes") "" else selectedGrade
+        if (valid && (role!="Teacher" || assignedGrade.isNotBlank())) db.studentAttendanceSummary(fromDay, toDay, classFilter) else emptyList()
     }
     val visible = remember(rows, search) {
         rows.filter { item ->
@@ -92,7 +94,7 @@ fun StudentAttendanceReportPage(db: SchoolDb) {
                 modifier = Modifier.menuAnchor().fillMaxWidth()
             )
             ExposedDropdownMenu(expanded = gradeExpanded, onDismissRequest = { gradeExpanded = false }) {
-                (listOf("All Classes") + grades).forEach { grade ->
+                (if(role=="Teacher") grades else listOf("All Classes") + grades).forEach { grade ->
                     DropdownMenuItem(text = { Text(grade) }, onClick = { selectedGrade = grade; gradeExpanded = false })
                 }
             }
