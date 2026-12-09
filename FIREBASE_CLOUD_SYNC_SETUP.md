@@ -29,14 +29,14 @@ This project intentionally fails closed. A successful Android build does not pro
 
 ## 2. Deploy the security rules
 
-The repository-root `firebase.json` points to root `firestore.rules` and `storage.rules`.
+The repository-root `firebase.json` points to root `firestore.rules`, `firestore.indexes.json`, and `storage.rules`. The composite attendance index supports teacher day + assigned-class queries.
 
 Install the Firebase CLI and authenticate on a trusted administrator workstation, then run from the repository root:
 
 ```bash
 firebase login
 firebase use aljaffarschoolattendance
-firebase deploy --only firestore:rules,storage
+firebase deploy --only firestore:rules,firestore:indexes,storage
 ```
 
 Review the deployment output and Firebase Console → Firestore Database → Rules / Storage → Rules. Do not replace the rules with test mode or allow-all rules.
