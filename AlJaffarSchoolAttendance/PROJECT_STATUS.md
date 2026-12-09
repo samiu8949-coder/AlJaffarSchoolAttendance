@@ -2,12 +2,12 @@
 
 ## Current development status — consolidated release in progress
 
-This branch is still a development build. A GitHub Actions compile workflow has been added, but no successful run has been confirmed yet; it has not been device-tested. Do not use it for live student records until the security and verification work below is complete.
+This branch is still a development build. A GitHub Actions compile workflow has been added, but no successful run has been confirmed yet; the latest attendance UI update is also not device-tested. Do not use it for live student records until the security and verification work below is complete.
 
 ### Implemented in source so far
 - Local student and teacher registration records.
 - Teacher permission toggles controlled by Admin.
-- Daily Present/Absent attendance.
+- Daily Present/Absent attendance.\n- Attendance screen updated: Present and Absent actions are compact stacked controls; student list/status data is cached for the current screen refresh, and the 9:00 AM cutoff database operation runs off the UI thread.
 - Date-range and class-filtered attendance history screen.
 - A 9:00 AM cutoff check in the attendance screen.
 - WorkManager periodic background cutoff worker (Android may delay periodic work; it is not an exact-time alarm).
