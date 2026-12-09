@@ -24,6 +24,10 @@ fun StudentMonthlyCalendar(db: SchoolDb, student: StudentAttendanceSummary, onCl
     val raw = List(offset) { 0 } + (1..days).toList()
     val cells = raw + List((7 - raw.size % 7) % 7) { 0 }
     val title = SimpleDateFormat("MMMM yyyy", Locale.US).format(cal.time)
+    val presentCount = entries.values.count { it.equals("Present", true) }
+    val absentCount = entries.values.count { it.equals("Absent", true) }
+    val markedCount = presentCount + absentCount
+    val percentage = if (markedCount == 0) 0.0 else presentCount * 100.0 / markedCount
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Monthly Attendance Calendar", fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -32,6 +36,14 @@ fun StudentMonthlyCalendar(db: SchoolDb, student: StudentAttendanceSummary, onCl
                 TextButton(onClick = { if (month == 1) { month = 12; year-- } else month-- }) { Text("Previous") }
                 Text(title, fontWeight = FontWeight.Bold)
                 TextButton(onClick = { if (month == 12) { month = 1; year++ } else month++ }) { Text("Next") }
+            }
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Month Summary", fontWeight = FontWeight.Bold)
+                    Text("Present: $presentCount    Absent: $absentCount")
+                    Text("Marked days: $markedCount    Attendance: ${String.format(Locale.US, "%.1f", percentage)}%")
+                    Text("Only saved Present/Absent records are counted; unmarked days are excluded.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             Row(Modifier.fillMaxWidth()) {
                 listOf("Sun","Mon","Tue","Wed","Thu","Fri","Sat").forEach { Text(it, modifier = Modifier.weight(1f), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
