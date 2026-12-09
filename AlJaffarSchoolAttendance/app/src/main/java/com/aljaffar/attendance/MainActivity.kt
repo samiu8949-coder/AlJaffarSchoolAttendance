@@ -990,9 +990,10 @@ fun SchoolApp(db: SchoolDb) {
 
 @Composable fun StudentsPage(db:SchoolDb,role:String,teacherId:Long=0L,refreshKey:Int=0,onChange:()->Unit) {
     val context = LocalContext.current
+    val scopedStudents=remember(refreshKey,role,teacherId) { if(role=="Teacher") db.studentsForTeacher(teacherId) else db.students() }
     var pendingStudentImport by remember { mutableStateOf<StudentImportReview?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if(uri!=null) runCatching { context.contentResolver.openOutputStream(uri)?.use { StudentCsv.write(db.students(),it) } }
+        if(uri!=null) runCatching { context.contentResolver.openOutputStream(uri)?.use { StudentCsv.write(scopedStudents,it) } }
             .onSuccess { Toast.makeText(context,"Student CSV exported.",Toast.LENGTH_SHORT).show() }
             .onFailure { Toast.makeText(context,"Export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
     }
@@ -1006,7 +1007,7 @@ fun SchoolApp(db: SchoolDb) {
     val xlsxExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
         if(uri!=null) runCatching {
             val stream=context.contentResolver.openOutputStream(uri) ?: error("Unable to open selected file.")
-            stream.use { StudentXlsx.write(db.students(),it) }
+            stream.use { StudentXlsx.write(scopedStudents,it) }
         }.onSuccess { Toast.makeText(context,"Excel workbook exported successfully.",Toast.LENGTH_LONG).show() }
          .onFailure { Toast.makeText(context,"Excel export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
     }
@@ -1075,7 +1076,6 @@ fun SchoolApp(db: SchoolDb) {
         )
     }
     if(feedback.isNotBlank()) Text(feedback,color=if(feedback.contains("success",true)) Green else Orange)
-    val scopedStudents=remember(refreshKey,role,teacherId) { if(role=="Teacher") db.studentsForTeacher(teacherId) else db.students() }
     val filtered=scopedStudents.filter { it.name.contains(query,true)||it.grade.contains(query,true)||it.reg.contains(query,true) }
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(filtered,key={it.id}) { student ->
