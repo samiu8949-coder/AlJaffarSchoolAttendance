@@ -69,7 +69,7 @@ This is an example of the claim shape, not a ready-to-run public endpoint. Keep 
 
 Firestore rules are not query filters. A teacher cannot query an entire school collection and expect rules to silently remove other classes. The current repository's broad `observeStudents()` and day-only `observeAttendance()` listeners may be denied for teachers under the class-scoped rules. Before enabling these listeners for teachers, add query constraints that prove the requested documents are within the teacher's assigned classes, or keep those listeners admin-only. Do not weaken rules to make a broad query succeed.
 
-Student upload currently sends personal fields (including B-Form and parent phone) and must remain disabled until a separately reviewed schema, consent basis, least-privilege rules, and retention policy are in place. The current worker uploads attendance only.
+Student cloud mirroring is implemented for Admin only, but is **off by default** and runs only when the trusted token also contains `studentCloudSyncEnabled: true`. The cloud student document contains only local ID, registration number, student name, class, updater UID and schema version; B-Form, father name, parent phone, photos and biometric templates are not uploaded. Do not add the opt-in claim until the school has approved the purpose, guardian/privacy notices where required, retention/deletion policy and least-privilege access. Without that separate claim, the worker continues attendance sync only.
 
 ## 4A. Teacher-safe query APIs and session handling
 
@@ -144,3 +144,22 @@ permission to manage Firebase Authentication users.
 The script preserves unrelated existing claims but sets the school, role and cloud
 sync permission. It removes `classIds` when assigning an Admin. Run it only with
 trusted Admin SDK credentials; never paste credentials into chat, Android, or GitHub.
+
+
+## 4B. Student cloud mirror: explicit opt-in
+
+The WorkManager worker compares a local SHA-256 fingerprint for each active student
+and uploads only changed records when the signed-in Admin token includes
+`studentCloudSyncEnabled: true`. Unchanged records are not rewritten on every run.
+When a previously mirrored student is archived locally, the Admin worker deletes
+that student's cloud document and clears its local sync marker.
+
+This is intentionally a separate trusted custom claim; the ordinary
+`cloudSyncEnabled` claim does **not** enable student mirroring. Set
+`studentCloudSyncEnabled: true` only through a trusted Firebase Admin SDK
+environment after the school approves the data purpose, privacy/guardian notice,
+retention and deletion process. Do not set it from the Android app. Cloud student
+documents exclude B-Form, father name, parent phone, photos and face templates.
+Teacher accounts do not upload the student directory. This is a one-way Admin
+mirror, not bidirectional student synchronization; cloud edits are not downloaded
+into local SQLite.
