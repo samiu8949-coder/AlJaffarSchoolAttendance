@@ -73,10 +73,7 @@ class CloudSchoolRepository(
             "localId" to student.id,
             "registrationNumber" to student.reg,
             "name" to student.name,
-            "fatherName" to student.father,
-            "bForm" to student.bform,
             "className" to student.grade,
-            "parentPhone" to student.phone,
             "updatedBy" to uid,
             "schemaVersion" to 1
         )
