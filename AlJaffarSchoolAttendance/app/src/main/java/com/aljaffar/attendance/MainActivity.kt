@@ -608,6 +608,9 @@ fun SchoolApp(db: SchoolDb) {
                             }
                     }
                 } else {
+                    // A previous Admin Firebase session must never remain active while
+                    // a locally authenticated Teacher is using this device.
+                    FirebaseAuth.getInstance().signOut()
                     val teacher = db.authenticateTeacher(username.trim(),password)
                     if (teacher != null) {
                         loggedIn = true
@@ -627,15 +630,29 @@ fun SchoolApp(db: SchoolDb) {
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
             NavigationBar {
-                (if(mustChangeTeacherPassword) listOf("Account") else if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Attendance Timing","Reports","Student Report","Class Summary","Attendance Audit","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","CCTV Setup","Notifications","Teacher Performance") else buildList {
+                ((if(mustChangeTeacherPassword) listOf("Account") else if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Attendance Timing","Reports","Student Report","Class Summary","Attendance Audit","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","CCTV Setup","Notifications","Teacher Performance") else buildList {
                     add("Home")
                     if(db.permission(teacherId,"students")) add("Students")
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
                     if(db.permission(teacherId,"attendance")) add("Attendance")
                     if(db.permission(teacherId,"reports")) add("Reports")
                     add("Account")
-                }).forEach { item ->
-                    NavigationBarItem(selected=page==item,onClick={page=item;refresh++},icon={
+                }) + if(mustChangeTeacherPassword) emptyList() else listOf("Logout")).forEach { item ->
+                    NavigationBarItem(selected=page==item,onClick={
+                        if(item=="Logout") {
+                            FirebaseAuth.getInstance().signOut()
+                            loggedIn=false
+                            role="Admin"
+                            teacherId=-1L
+                            username=""
+                            password=""
+                            page="Home"
+                            error=""
+                        } else {
+                            page=item
+                            refresh++
+                        }
+                    },icon={
                         Icon(when(item){"Home"->Icons.Default.Home;"Students"->Icons.Default.People;"Teachers"->Icons.Default.School;"Attendance"->Icons.Default.CheckCircle;else->Icons.Default.Assessment},null)
                     },label={Text(item)})
                 }
