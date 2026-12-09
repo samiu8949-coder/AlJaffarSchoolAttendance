@@ -488,3 +488,38 @@ fun SchoolApp(db: SchoolDb) {
         }
     }
 }
+
+
+@Composable fun TeacherAccountPage(db:SchoolDb,teacherId:Long,currentUsername:String,onUsernameChanged:(String)->Unit) {
+    var username by remember(currentUsername) { mutableStateOf(currentUsername) }
+    var oldPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text("My Teacher Account",fontSize=22.sp,fontWeight=FontWeight.Bold)
+        OutlinedTextField(username,{username=it},label={Text("Login username")},modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(oldPassword,{oldPassword=it},label={Text("Current password")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(newPassword,{newPassword=it},label={Text("New password (minimum 8 characters)")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
+        OutlinedTextField(confirmPassword,{confirmPassword=it},label={Text("Confirm new password")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
+        if(message.isNotBlank()) Text(message,color=if(saved) Green else Color.Red)
+        Button(onClick={
+            message=""
+            saved=false
+            if(newPassword!=confirmPassword) message="New passwords do not match."
+            else {
+                val error=db.changeTeacherCredentials(teacherId,username.trim(),oldPassword,newPassword)
+                if(error==null) {
+                    saved=true
+                    message="Account updated successfully. Please use your new login details next time."
+                    onUsernameChanged(username.trim())
+                    oldPassword=""
+                    newPassword=""
+                    confirmPassword=""
+                } else message=error
+            }
+        },modifier=Modifier.fillMaxWidth()) { Text("Update account") }
+        Text("Passwords are stored as PBKDF2 hashes on this device. Ask Admin for a reset if you lose your current password.",fontSize=12.sp,color=Color.Gray)
+    }
+}
