@@ -928,7 +928,7 @@ fun SchoolApp(db: SchoolDb) {
                 when(page) {
                     "Home" -> HomePage(db,role,teacherId,{page="Face Scan"})
                     "Students" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentsPage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
-                    "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,{refresh++}) else AccessDenied()
+                    "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,teacherId,{refresh++}) else AccessDenied()
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Attendance Timing" -> if(role=="Admin") AttendanceTimingPage() else AccessDenied()
                     "Face Scan" -> if(role=="Admin" || db.permission(teacherId,"attendance")) FaceCameraScreen() else AccessDenied()
@@ -1127,7 +1127,7 @@ fun SchoolApp(db: SchoolDb) {
         confirmButton={TextButton(onClick={val ok=db.archiveStudent(archivingId);archivingId=-1L;feedback=if(ok) "Student archived successfully." else "Archive failed.";onChange()}){Text("Archive")}},
         dismissButton={TextButton(onClick={archivingId=-1L}){Text("Cancel")}})
 }
-@Composable fun TeachersPage(db:SchoolDb,role:String,onChange:()->Unit) {
+@Composable fun TeachersPage(db:SchoolDb,role:String,teacherId:Long,onChange:()->Unit) {
     var show by remember { mutableStateOf(false) }
     var editingId by remember { mutableLongStateOf(-1L) }
     var deletingId by remember { mutableLongStateOf(-1L) }
@@ -1150,7 +1150,7 @@ fun SchoolApp(db: SchoolDb) {
         Icon(Icons.Default.Add,null);Text(" Add Teacher")
     }
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        items(db.teachers(),key={it.id}) { t ->
+        items(if(role=="Admin") db.teachers() else db.teachers().filter { it.id==teacherId },key={it.id}) { t ->
             Card { Column(Modifier.padding(14.dp)) {
                 val teacherBitmap=remember(t.photoUri) { runCatching { if(t.photoUri.isNotBlank()) context.contentResolver.openInputStream(Uri.parse(t.photoUri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } else null }.getOrNull() }
                 if(teacherBitmap!=null) Image(bitmap=teacherBitmap,contentDescription="Teacher photo",modifier=Modifier.size(76.dp),contentScale=ContentScale.Crop)
