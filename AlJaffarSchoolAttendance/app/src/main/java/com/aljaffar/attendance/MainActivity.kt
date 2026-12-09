@@ -2,6 +2,7 @@
 
 package com.aljaffar.attendance
 
+import android.graphics.BitmapFactory
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -14,6 +15,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -63,13 +67,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-data class Student(val id: Long, val reg: String, val name: String, val father: String, val bform: String, val grade: String, val phone: String)
+data class Student(val id: Long, val reg: String, val name: String, val father: String, val bform: String, val grade: String, val phone: String, val photoUri:String="")
 data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String)
 data class AttendanceRecord(val studentName:String, val fatherName:String, val grade:String, val day:String, val status:String, val markedAt:String)
 
-class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 3) {
+class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT, active INTEGER NOT NULL DEFAULT 1)")
+        db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT, active INTEGER NOT NULL DEFAULT 1, photo_uri TEXT)")
         db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT)")
         db.execSQL("CREATE TABLE attendance(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, day TEXT, status TEXT, marked_at TEXT, UNIQUE(student_id,day))")
         db.execSQL("CREATE TABLE teacher_permissions(teacher_id INTEGER PRIMARY KEY, attendance INTEGER NOT NULL DEFAULT 1, students INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0, sms INTEGER NOT NULL DEFAULT 0, teacher_manage INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(teacher_id) REFERENCES teachers(id) ON DELETE CASCADE)")
@@ -80,11 +84,12 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             db.execSQL("INSERT OR IGNORE INTO teacher_permissions(teacher_id) SELECT id FROM teachers")
         }
         if (oldVersion < 3) db.execSQL("ALTER TABLE students ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
+        if (oldVersion < 4) db.execSQL("ALTER TABLE students ADD COLUMN photo_uri TEXT")
     }
     fun students(): List<Student> {
         val out = mutableListOf<Student>()
-        readableDatabase.rawQuery("SELECT id,reg,name,father,bform,grade,phone FROM students WHERE active=1 ORDER BY name", null).use {
-            while (it.moveToNext()) out.add(Student(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: ""))
+        readableDatabase.rawQuery("SELECT id,reg,name,father,bform,grade,phone,photo_uri FROM students WHERE active=1 ORDER BY name", null).use {
+            while (it.moveToNext()) out.add(Student(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "",it.getString(7) ?: ""))
         }; return out
     }
     fun studentNumberExists(reg:String,bform:String,excludeId:Long=-1L):String? {
@@ -93,15 +98,15 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         if(bform.isNotBlank()) db.rawQuery("SELECT 1 FROM students WHERE active=1 AND lower(trim(bform))=lower(trim(?)) AND id<>? LIMIT 1",arrayOf(bform,excludeId.toString())).use { if(it.moveToFirst()) return "B-Form number already exists." }
         return null
     }
-    fun addStudent(reg:String,name:String,father:String,bform:String,grade:String,phone:String):Boolean {
+    fun addStudent(reg:String,name:String,father:String,bform:String,grade:String,phone:String,photoUri:String):Boolean {
         if(studentNumberExists(reg,bform)!=null) return false
-        val v=ContentValues().apply { put("reg",reg.trim());put("name",name.trim());put("father",father.trim());put("bform",bform.trim());put("grade",grade);put("phone",phone.trim()) }
+        val v=ContentValues().apply { put("reg",reg.trim());put("name",name.trim());put("father",father.trim());put("bform",bform.trim());put("grade",grade);put("phone",phone.trim());put("photo_uri",photoUri) }
         return writableDatabase.insert("students",null,v) != -1L
     }
-    fun updateStudent(id:Long,reg:String,name:String,father:String,bform:String,grade:String,phone:String):String? {
+    fun updateStudent(id:Long,reg:String,name:String,father:String,bform:String,grade:String,phone:String,photoUri:String):String? {
         if(name.isBlank()) return "Student name is required."
         studentNumberExists(reg,bform,id)?.let { return it }
-        val v=ContentValues().apply { put("reg",reg.trim());put("name",name.trim());put("father",father.trim());put("bform",bform.trim());put("grade",grade);put("phone",phone.trim()) }
+        val v=ContentValues().apply { put("reg",reg.trim());put("name",name.trim());put("father",father.trim());put("bform",bform.trim());put("grade",grade);put("phone",phone.trim());put("photo_uri",photoUri) }
         return if(writableDatabase.update("students",v,"id=? AND active=1",arrayOf(id.toString()))>0) null else "Student could not be updated."
     }
     fun archiveStudent(id:Long):Boolean {
