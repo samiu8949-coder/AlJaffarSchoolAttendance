@@ -85,6 +85,8 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         db.execSQL("CREATE TABLE attendance(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, day TEXT, status TEXT, marked_at TEXT, UNIQUE(student_id,day))")
         db.execSQL("CREATE TABLE teacher_permissions(teacher_id INTEGER PRIMARY KEY, attendance INTEGER NOT NULL DEFAULT 1, students INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0, sms INTEGER NOT NULL DEFAULT 0, teacher_manage INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(teacher_id) REFERENCES teachers(id) ON DELETE CASCADE)")
         db.execSQL("CREATE TABLE attendance_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, student_name TEXT, day TEXT, old_status TEXT, new_status TEXT, changed_at TEXT, actor_role TEXT)")
+        db.execSQL("CREATE TABLE face_consent(student_id INTEGER PRIMARY KEY, guardian_name TEXT NOT NULL, relationship TEXT NOT NULL, consent_status TEXT NOT NULL, recorded_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
+        db.execSQL("CREATE TABLE face_templates(student_id INTEGER PRIMARY KEY, iv BLOB NOT NULL, encrypted_embedding BLOB NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
