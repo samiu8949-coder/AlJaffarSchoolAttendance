@@ -185,6 +185,19 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             while (it.moveToNext()) out.add(Student(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "",it.getString(7) ?: ""))
         }; return out
     }
+    fun existingStudentImportKeys():Pair<Set<String>,Set<String>> {
+        val registrations=mutableSetOf<String>()
+        val bforms=mutableSetOf<String>()
+        readableDatabase.rawQuery("SELECT reg,bform FROM students WHERE active=1",null).use {
+            while(it.moveToNext()) {
+                val reg=(it.getString(0) ?: "").trim().lowercase()
+                val bform=(it.getString(1) ?: "").trim().lowercase()
+                if(reg.isNotBlank()) registrations.add(reg)
+                if(bform.isNotBlank()) bforms.add(bform)
+            }
+        }
+        return registrations to bforms
+    }
     fun studentNumberExists(reg:String,bform:String,excludeId:Long=-1L):String? {
         val db=readableDatabase
         if(reg.isNotBlank()) db.rawQuery("SELECT 1 FROM students WHERE active=1 AND lower(trim(reg))=lower(trim(?)) AND id<>? LIMIT 1",arrayOf(reg,excludeId.toString())).use { if(it.moveToFirst()) return "Registration number already exists." }
@@ -619,7 +632,7 @@ fun SchoolApp(db: SchoolDb) {
     val xlsxImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) runCatching {
             val rows=context.contentResolver.openInputStream(uri)?.use { StudentXlsx.read(it) } ?: error("Unable to read selected file.")
-            StudentXlsx.review(rows)
+            db.existingStudentImportKeys().let { keys -> StudentXlsx.review(rows,keys.first,keys.second) }
         }.onSuccess { review ->
             pendingStudentImport=review
             if(review.totalRows==0) Toast.makeText(context,"Excel file has no student rows.",Toast.LENGTH_LONG).show()
