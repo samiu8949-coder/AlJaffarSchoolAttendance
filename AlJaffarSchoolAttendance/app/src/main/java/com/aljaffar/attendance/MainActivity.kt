@@ -302,7 +302,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
     }
     fun resetTeacherPassword(id:Long):Boolean {
         lastTemporaryTeacherPassword = generateTemporaryTeacherPassword()
-        val values=ContentValues().apply { put("password",TeacherPassword.hash(lastTemporaryTeacherPassword)) }
+        val values=ContentValues().apply { put("password",TeacherPassword.hash(lastTemporaryTeacherPassword));put("password_change_required",1) }
         val changed = writableDatabase.update("teachers",values,"id=?",arrayOf(id.toString())) > 0
         if(!changed) lastTemporaryTeacherPassword = ""
         return changed
