@@ -98,3 +98,30 @@ The GitHub Actions workflow creates a placeholder Firebase configuration for com
 Cloud sync is implemented as a local outbox + WorkManager uploader, gated by trusted custom claims. Until the preceding deployment and device tests pass, treat cloud sync as **not production-verified**. Keep local attendance and manual correction available.
 
 Never deploy permissive rules, expose service-account credentials, or enable student biometric cloud storage as a shortcut.
+
+## 3A. Provision a test Admin or Teacher account safely
+
+The Android app cannot assign its own roles. Use the repository utility
+`tools/firebase/set-custom-claims.mjs` from a trusted workstation or Firebase
+Cloud Shell after authenticating with an administrator identity that has
+permission to manage Firebase Authentication users.
+
+1. Install Node.js and the Firebase Admin SDK in a temporary working directory:
+   `npm install firebase-admin`
+2. Authenticate with Application Default Credentials using a trusted admin identity.
+   On a workstation, use `gcloud auth application-default login`; in Cloud Shell,
+   use the authenticated Cloud Shell identity.
+3. Set the project environment variable:
+   `export FIREBASE_PROJECT_ID=aljaffarschoolattendance`
+4. Run the script from the repository root, supplying the Firebase Authentication
+   user's UID (not their email address):
+   - Admin: `node tools/firebase/set-custom-claims.mjs <uid> <schoolId> admin`
+   - Teacher: `node tools/firebase/set-custom-claims.mjs <uid> <schoolId> teacher "Class 1,Class 2"`
+5. Use a real, stable school identifier for `<schoolId>`. Teacher class names must
+   exactly match the local student `grade` values, including spaces and spelling.
+6. Ask the test user to sign out and sign in again, then open the app's Cloud Sync
+   status screen and refresh the account claims.
+
+The script preserves unrelated existing claims but sets the school, role and cloud
+sync permission. It removes `classIds` when assigning an Admin. Run it only with
+trusted Admin SDK credentials; never paste credentials into chat, Android, or GitHub.
