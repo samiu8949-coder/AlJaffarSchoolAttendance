@@ -578,6 +578,7 @@ fun SchoolApp(db: SchoolDb) {
 
 @Composable fun StudentsPage(db:SchoolDb,role:String,onChange:()->Unit) {
     val context = LocalContext.current
+    var pendingStudentImport by remember { mutableStateOf<StudentImportReview?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if(uri!=null) runCatching { context.contentResolver.openOutputStream(uri)?.use { StudentCsv.write(db.students(),it) } }
             .onSuccess { Toast.makeText(context,"Student CSV exported.",Toast.LENGTH_SHORT).show() }
@@ -600,9 +601,11 @@ fun SchoolApp(db: SchoolDb) {
     val xlsxImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) runCatching {
             val rows=context.contentResolver.openInputStream(uri)?.use { StudentXlsx.read(it) } ?: error("Unable to read selected file.")
-            db.importStudents(rows)
-        }.onSuccess { count -> onChange();Toast.makeText(context,"Excel import complete: $count new students added. Existing/duplicate rows were skipped.",Toast.LENGTH_LONG).show() }
-         .onFailure { Toast.makeText(context,"Excel import failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+            StudentXlsx.review(rows)
+        }.onSuccess { review ->
+            pendingStudentImport=review
+            if(review.totalRows==0) Toast.makeText(context,"Excel file has no student rows.",Toast.LENGTH_LONG).show()
+        }.onFailure { Toast.makeText(context,"Excel import failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
     }
     var query by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
@@ -630,6 +633,34 @@ fun SchoolApp(db: SchoolDb) {
             TextButton(onClick={exportLauncher.launch("AL_JAFFAR_students.csv")},modifier=Modifier.weight(1f)) { Text("Export CSV") }
             TextButton(onClick={importLauncher.launch(arrayOf("text/*","application/csv","application/vnd.ms-excel"))},modifier=Modifier.weight(1f)) { Text("Import CSV") }
         }
+    }
+    pendingStudentImport?.let { review ->
+        AlertDialog(
+            onDismissRequest={pendingStudentImport=null},
+            title={Text("Review Excel Import")},
+            text={
+                Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Text("Total rows: ${review.totalRows}")
+                    Text("Valid rows ready to import: ${review.validRows.size}",color=Green)
+                    Text("Rows with errors / duplicates in this file: ${review.invalidRows.size}",color=if(review.invalidRows.isEmpty()) Green else Orange)
+                    review.invalidRows.take(5).forEach { (row,reason) -> Text("Row $row: $reason",fontSize=12.sp,color=Orange) }
+                    if(review.invalidRows.size>5) Text("And ${review.invalidRows.size-5} more invalid rows.",fontSize=12.sp,color=Color.Gray)
+                    Text("Existing students in the database and duplicate registration/B-Form values will also be skipped.",fontSize=12.sp,color=Color.Gray)
+                }
+            },
+            confirmButton={
+                TextButton(onClick={
+                    runCatching { db.importStudents(review.validRows) }
+                        .onSuccess { imported ->
+                            onChange()
+                            Toast.makeText(context,"Excel import complete: $imported students added.",Toast.LENGTH_LONG).show()
+                        }
+                        .onFailure { Toast.makeText(context,"Import failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+                    pendingStudentImport=null
+                },enabled=review.validRows.isNotEmpty()) { Text("Import Valid Rows") }
+            },
+            dismissButton={TextButton(onClick={pendingStudentImport=null}) { Text("Cancel") }}
+        )
     }
     if(feedback.isNotBlank()) Text(feedback,color=if(feedback.contains("success",true)) Green else Orange)
     val filtered=db.students().filter { it.name.contains(query,true)||it.grade.contains(query,true)||it.reg.contains(query,true) }
