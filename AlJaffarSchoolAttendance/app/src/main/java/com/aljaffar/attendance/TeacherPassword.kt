@@ -10,7 +10,7 @@ object TeacherPassword {
     private const val ITERATIONS = 210_000
     private const val KEY_LENGTH = 256
     private const val PREFIX = "pbkdf2"
-    private const val DELIMITER = "\\$"
+    private const val DELIMITER = "\$"
     private val random = SecureRandom()
 
     fun hash(password: String): String {
