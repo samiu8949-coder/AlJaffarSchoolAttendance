@@ -36,61 +36,104 @@ object SchoolBackup {
     }
 
     fun restoreArchive(payload: ByteArray, databaseFile: File, photoDirectory: File): Boolean {
-        val stagedDb=File(databaseFile.parentFile,"restore_stage.db")
-        val stagedPhotos=File(databaseFile.parentFile,"restore_photos_stage")
-        stagedDb.delete(); stagedPhotos.deleteRecursively()
-        var total=0L; var entries=0; var hasManifest=false; var hasDb=false; val manifestBytes=ByteArrayOutputStream()
+        val parent = databaseFile.parentFile ?: error("Backup destination folder is invalid.")
+        require(parent.exists() || parent.mkdirs()) { "Backup destination folder could not be created." }
+        val stagedDb = File(parent, "restore_stage.db")
+        val stagedPhotos = File(parent, "restore_photos_stage")
+        val oldDb = File(parent, "restore_old.db")
+        val oldPhotos = File(parent, "restore_old_photos")
+        stagedDb.delete()
+        stagedPhotos.deleteRecursively()
+        oldDb.delete()
+        oldPhotos.deleteRecursively()
+
+        var total = 0L
+        var entries = 0
+        var hasManifest = false
+        var hasDb = false
+        val seenEntries = mutableSetOf<String>()
+        val manifestBytes = ByteArrayOutputStream()
         try {
             ZipInputStream(ByteArrayInputStream(payload)).use { zip ->
-                while(true) {
-                    val entry=zip.nextEntry ?: break
-                    entries++; require(entries<=5000) { "Backup has too many files." }
-                    val name=entry.name
-                    require(!name.startsWith("/") && !name.split("/").any { it==".." } && !name.contains("\\"))
-                    if(!entry.isDirectory) {
-                        val out=when {
-                            name=="manifest.txt" -> manifestBytes
-                            name=="school.db" -> stagedDb.outputStream()
-                            name.startsWith("photos/") && name.length>7 -> {
-                                val target=File(stagedPhotos,name.removePrefix("photos/"))
-                                require(target.canonicalPath.startsWith(stagedPhotos.canonicalPath+File.separator))
-                                target.parentFile?.mkdirs(); target.outputStream()
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    entries++
+                    require(entries <= 5000) { "Backup has too many files." }
+                    val name = entry.name
+                    require(name.isNotBlank() && !name.startsWith("/") &&
+                        !name.split("/").any { it == ".." } && !name.contains("\\") &&
+                        seenEntries.add(name)) { "Backup contains an unsafe or duplicate entry." }
+
+                    if (!entry.isDirectory) {
+                        val out = when {
+                            name == "manifest.txt" -> {
+                                require(!hasManifest) { "Backup manifest is duplicated." }
+                                manifestBytes
+                            }
+                            name == "school.db" -> {
+                                require(!hasDb) { "Backup database is duplicated." }
+                                stagedDb.outputStream()
+                            }
+                            name.startsWith("photos/") && name.length > 7 -> {
+                                val target = File(stagedPhotos, name.removePrefix("photos/"))
+                                require(target.canonicalPath.startsWith(stagedPhotos.canonicalPath + File.separator)) {
+                                    "Backup contains an unsafe photo path."
+                                }
+                                require(!target.exists()) { "Backup contains a duplicate photo." }
+                                target.parentFile?.let { require(it.exists() || it.mkdirs()) }
+                                target.outputStream()
                             }
                             else -> error("Unknown backup entry.")
                         }
                         out.use { stream ->
-                            val buffer=ByteArray(8192)
-                            while(true) {
-                                val count=zip.read(buffer); if(count<0) break
-                                total+=count; require(total<=100L*1024*1024) { "Backup exceeds 100 MB." }
-                                stream.write(buffer,0,count)
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val count = zip.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 100L * 1024 * 1024) { "Backup exceeds 100 MB." }
+                                stream.write(buffer, 0, count)
                             }
-                            if(name=="manifest.txt") hasManifest=manifestBytes.toByteArray().toString(Charsets.UTF_8)==ARCHIVE_MARKER
                         }
-                        if(name=="school.db") hasDb=true
+                        if (name == "manifest.txt") {
+                            hasManifest = manifestBytes.toByteArray().toString(Charsets.UTF_8) == ARCHIVE_MARKER
+                        }
+                        if (name == "school.db") hasDb = true
                     }
                     zip.closeEntry()
                 }
             }
             require(hasManifest && hasDb) { "Invalid school backup archive." }
-            val oldDb=File(databaseFile.parentFile,"restore_old.db")
-            if(databaseFile.exists()) databaseFile.copyTo(oldDb,overwrite=true)
-            val oldPhotos=File(databaseFile.parentFile,"restore_old_photos")
-            oldPhotos.deleteRecursively()
-            if(photoDirectory.exists()) photoDirectory.copyRecursively(oldPhotos,overwrite=true)
+
+            val hadOriginalDb = databaseFile.exists()
+            if (hadOriginalDb) databaseFile.copyTo(oldDb, overwrite = true)
+            val hadOriginalPhotos = photoDirectory.exists()
+            if (hadOriginalPhotos) photoDirectory.copyRecursively(oldPhotos, overwrite = true)
+
             try {
-                stagedDb.copyTo(databaseFile,overwrite=true)
+                require(stagedDb.copyTo(databaseFile, overwrite = true).exists()) {
+                    "Restored database could not be installed."
+                }
                 photoDirectory.deleteRecursively()
-                if(stagedPhotos.exists()) stagedPhotos.copyRecursively(photoDirectory,overwrite=true)
-                oldDb.delete(); oldPhotos.deleteRecursively()
-            } catch(e:Exception) {
-                if(oldDb.exists()) oldDb.copyTo(databaseFile,overwrite=true)
+                if (stagedPhotos.exists()) {
+                    require(stagedPhotos.copyRecursively(photoDirectory, overwrite = true).exists()) {
+                        "Restored photos could not be installed."
+                    }
+                }
+            } catch (error: Exception) {
+                if (hadOriginalDb && oldDb.exists()) oldDb.copyTo(databaseFile, overwrite = true)
+                else databaseFile.delete()
                 photoDirectory.deleteRecursively()
-                if(oldPhotos.exists()) oldPhotos.copyRecursively(photoDirectory,overwrite=true)
-                throw e
+                if (hadOriginalPhotos && oldPhotos.exists()) oldPhotos.copyRecursively(photoDirectory, overwrite = true)
+                throw error
             }
             return true
-        } finally { stagedDb.delete(); stagedPhotos.deleteRecursively() }
+        } finally {
+            stagedDb.delete()
+            stagedPhotos.deleteRecursively()
+            oldDb.delete()
+            oldPhotos.deleteRecursively()
+        }
     }
 
     fun encrypt(plain: ByteArray, password: String): ByteArray {
