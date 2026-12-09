@@ -448,7 +448,7 @@ fun SchoolApp(db: SchoolDb) {
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
             NavigationBar {
-                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","CCTV Setup","Notifications","Teacher Performance") else buildList {
+                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Student Report","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","CCTV Setup","Notifications","Teacher Performance") else buildList {
                     add("Home")
                     if(db.permission(teacherId,"students")) add("Students")
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
@@ -470,6 +470,7 @@ fun SchoolApp(db: SchoolDb) {
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Face Scan" -> if(role=="Admin" || db.permission(teacherId,"attendance")) FaceCameraScreen() else AccessDenied()
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db) else AccessDenied()
+                    "Student Report" -> if(role=="Admin" || db.permission(teacherId,"reports")) StudentAttendanceReportPage(db) else AccessDenied()
  
                     "Backup" -> if(role=="Admin") BackupRestorePage(db) else AccessDenied()
                     "Face Consent" -> if(role=="Admin") FaceConsentPage(db) else AccessDenied()
