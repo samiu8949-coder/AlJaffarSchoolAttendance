@@ -421,27 +421,50 @@ fun SchoolApp(db: SchoolDb) {
     LaunchedEffect(Unit) { autoMarked = withContext(Dispatchers.IO) { db.markUnmarkedAbsentAfterCutoff(9) } }
     val visibleStudents = remember(refreshKey,q) { db.students().filter { it.name.contains(q,true) || it.grade.contains(q,true) || it.reg.contains(q,true) } }
     val statusById = remember(refreshKey,visibleStudents) { visibleStudents.associate { it.id to db.status(it.id) } }
+    val absentStudents = visibleStudents.filter { statusById[it.id] == "Absent" && it.phone.isNotBlank() }
     Text("Daily Attendance",fontSize=22.sp,fontWeight=FontWeight.Bold)
     if(autoMarked>0) Text("$autoMarked unmarked students were automatically marked absent after 9:00 AM.",color=Orange,fontSize=12.sp)
     Text(SimpleDateFormat("EEEE, dd MMM yyyy",Locale.getDefault()).format(Date()),color=Color.Gray)
     OutlinedTextField(q,{q=it},modifier=Modifier.fillMaxWidth(),label={Text("Search student / class")},leadingIcon={Icon(Icons.Default.Search,null)})
+    if(role=="Admin") {
+        OutlinedButton(
+            onClick={
+                val recipients=absentStudents.map { it.phone.trim() }.distinct()
+                if(recipients.isNotEmpty()) {
+                    val message="AL JAFFAR PUBLIC SCHOOL: Your child is marked ABSENT today. Please contact the school for details."
+                    val uri=Uri.parse("smsto:"+recipients.joinToString(";"))
+                    runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO,uri).putExtra("sms_body",message)) }
+                        .onFailure { Toast.makeText(context,"Unable to open SMS app: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+                } else Toast.makeText(context,"No absent students with mobile numbers found.",Toast.LENGTH_SHORT).show()
+            },
+            enabled=absentStudents.isNotEmpty(),
+            modifier=Modifier.fillMaxWidth()
+        ) { Icon(Icons.Default.Message,null);Text(" Message All Absent Parents (${absentStudents.size})") }
+        Text("Bulk message opens your phone's SMS app. Review recipients and press Send yourself.",fontSize=11.sp,color=Color.Gray)
+    }
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(visibleStudents,key={it.id}) { s ->
             val currentStatus = statusById[s.id] ?: "Not marked"
-            Card { Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text(s.name,fontWeight=FontWeight.Bold);Text("${s.grade} • ${s.reg}");Text(currentStatus,color=if(currentStatus=="Present") Green else if(currentStatus=="Absent") Color.Red else Color.Gray,fontSize=12.sp) }
-                Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    FilledTonalButton(onClick={db.mark(s.id,"Present");onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=LightBlue,contentColor=Green)){ Text("Present",fontSize=11.sp) }
-                    FilledTonalButton(onClick={db.mark(s.id,"Absent");onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFEEEE),contentColor=Color.Red)){ Text("Absent",fontSize=11.sp) }
+            Card { Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=10.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(s.name,fontWeight=FontWeight.Bold);Text("${s.grade} • ${s.reg}");Text(currentStatus,color=if(currentStatus=="Present") Green else if(currentStatus=="Absent") Color.Red else Color.Gray,fontSize=12.sp) }
+                    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        FilledTonalButton(onClick={db.mark(s.id,"Present");onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=LightBlue,contentColor=Green)){ Text("Present",fontSize=11.sp) }
+                        FilledTonalButton(onClick={db.mark(s.id,"Absent");onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFEEEE),contentColor=Color.Red)){ Text("Absent",fontSize=11.sp) }
+                    }
                 }
-                if(role=="Admin") {
-                    TextButton(onClick={
-                        if(s.phone.isNotBlank()) {
-                            val message = "Dear Parent, ${s.name} (${s.grade}) is marked absent today. Please contact AL JAFFAR PUBLIC SCHOOL for details."
-                            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${s.phone}")).putExtra("sms_body", message)
-                            runCatching { context.startActivity(intent) }
-                        }
-                    },enabled=s.phone.isNotBlank()) { Text("SMS",color=Blue) }
+                if(role=="Admin" && s.phone.isNotBlank()) {
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick={
+                            runCatching { context.startActivity(Intent(Intent.ACTION_DIAL,Uri.parse("tel:${s.phone.trim()}"))) }
+                                .onFailure { Toast.makeText(context,"Unable to open phone dialer.",Toast.LENGTH_SHORT).show() }
+                        }) { Icon(Icons.Default.Call,null);Text("Call Parent") }
+                        TextButton(onClick={
+                            val message="Dear Parent, ${s.name} (${s.grade}) is marked ${currentStatus.uppercase()} today. Please contact AL JAFFAR PUBLIC SCHOOL for details."
+                            runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:${s.phone.trim()}")).putExtra("sms_body",message)) }
+                                .onFailure { Toast.makeText(context,"Unable to open SMS app.",Toast.LENGTH_SHORT).show() }
+                        }) { Icon(Icons.Default.Message,null);Text("SMS Parent") }
+                    }
                 }
             } }
         }
