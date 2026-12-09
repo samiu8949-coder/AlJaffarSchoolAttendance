@@ -177,7 +177,7 @@ fun SchoolApp(db: SchoolDb) {
             },enabled=!isLoading,modifier=Modifier.fillMaxWidth().padding(top=16.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue)) {
                 Text(if(isLoading) "PLEASE WAIT..." else "LOGIN",fontSize=18.sp)
             }
-            Text("Admin email: sami u8949@gmail.com".replace(" ",""),modifier=Modifier.padding(top=14.dp),color=Color.Gray,fontSize=12.sp)
+            Text("Admin email: " + "samiu8949@gmail.com",modifier=Modifier.padding(top=14.dp),color=Color.Gray,fontSize=12.sp)
         }
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
