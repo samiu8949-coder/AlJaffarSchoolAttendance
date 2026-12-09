@@ -23,9 +23,10 @@ fun attendanceStopMinute(context: Context): Int {
     val ap=p.getString("attendance_stop_ampm","AM") ?: "AM"
     return ((h % 12) + if(ap=="PM") 12 else 0)*60+m
 }
-fun isAttendanceStartReached(context: Context): Boolean {
+fun isAttendanceWindowOpen(context: Context): Boolean {
     val c=java.util.Calendar.getInstance()
-    return c.get(java.util.Calendar.HOUR_OF_DAY)*60+c.get(java.util.Calendar.MINUTE) >= attendanceStartMinute(context)
+    val current=c.get(java.util.Calendar.HOUR_OF_DAY)*60+c.get(java.util.Calendar.MINUTE)
+    return current >= attendanceStartMinute(context) && current < attendanceStopMinute(context)
 }
 
 @Composable
