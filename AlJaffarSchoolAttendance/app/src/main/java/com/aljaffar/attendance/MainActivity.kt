@@ -44,6 +44,7 @@ import com.google.firebase.auth.FirebaseAuth
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.lifecycle.lifecycleScope
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -65,6 +66,16 @@ class MainActivity : ComponentActivity() {
             ExistingPeriodicWorkPolicy.KEEP,
             cutoffWork
         )
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                db.legacyPhotoUris().forEach { (table, id, rawUri) ->
+                    runCatching {
+                        val copied = copyPhotoToAppStorage(this@MainActivity, Uri.parse(rawUri))
+                        db.updatePhotoUri(table, id, copied)
+                    }
+                }
+            }
+        }
         setContent { MaterialTheme { SchoolApp(db) } }
     }
 }
@@ -191,6 +202,22 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             while (it.moveToNext()) out.add(Student(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "",it.getString(7) ?: ""))
         }; return out
     }
+    fun legacyPhotoUris():List<Triple<String,Long,String>> {
+        val out=mutableListOf<Triple<String,Long,String>>()
+        readableDatabase.rawQuery("SELECT id,photo_uri FROM students WHERE photo_uri LIKE 'content://%'",null).use {
+            while(it.moveToNext()) out.add(Triple("students",it.getLong(0),it.getString(1) ?: ""))
+        }
+        readableDatabase.rawQuery("SELECT id,photo_uri FROM teachers WHERE photo_uri LIKE 'content://%'",null).use {
+            while(it.moveToNext()) out.add(Triple("teachers",it.getLong(0),it.getString(1) ?: ""))
+        }
+        return out
+    }
+    fun updatePhotoUri(table:String,id:Long,uri:String):Boolean {
+        if(table!="students" && table!="teachers") return false
+        val values=ContentValues().apply { put("photo_uri",uri) }
+        return writableDatabase.update(table,values,"id=?",arrayOf(id.toString())) > 0
+    }
+
     fun existingStudentImportKeys():Pair<Set<String>,Set<String>> {
         val registrations=mutableSetOf<String>()
         val bforms=mutableSetOf<String>()
