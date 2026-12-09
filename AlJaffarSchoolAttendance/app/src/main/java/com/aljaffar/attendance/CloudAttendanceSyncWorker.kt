@@ -23,8 +23,8 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             return Result.retry()
         }
 
-        val schoolId = claims["schoolId"] as? String ?: return Result.retry()
-        val role = claims["role"] as? String ?: return Result.retry()
+        val schoolId = claims["schoolId"] as? String ?: return Result.success()
+        val role = claims["role"] as? String ?: return Result.success()
         val enabled = claims["cloudSyncEnabled"] as? Boolean ?: false
         if (!enabled || role !in setOf("admin", "teacher") ||
             !schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}"))) return Result.retry()
