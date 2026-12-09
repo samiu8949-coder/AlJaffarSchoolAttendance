@@ -67,9 +67,9 @@ data class Student(val id: Long, val reg: String, val name: String, val father: 
 data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String)
 data class AttendanceRecord(val studentName:String, val fatherName:String, val grade:String, val day:String, val status:String, val markedAt:String)
 
-class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 2) {
+class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT)")
+        db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT, active INTEGER NOT NULL DEFAULT 1)")
         db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT)")
         db.execSQL("CREATE TABLE attendance(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, day TEXT, status TEXT, marked_at TEXT, UNIQUE(student_id,day))")
         db.execSQL("CREATE TABLE teacher_permissions(teacher_id INTEGER PRIMARY KEY, attendance INTEGER NOT NULL DEFAULT 1, students INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0, sms INTEGER NOT NULL DEFAULT 0, teacher_manage INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(teacher_id) REFERENCES teachers(id) ON DELETE CASCADE)")
@@ -79,16 +79,34 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             db.execSQL("CREATE TABLE IF NOT EXISTS teacher_permissions(teacher_id INTEGER PRIMARY KEY, attendance INTEGER NOT NULL DEFAULT 1, students INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0, sms INTEGER NOT NULL DEFAULT 0, teacher_manage INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(teacher_id) REFERENCES teachers(id) ON DELETE CASCADE)")
             db.execSQL("INSERT OR IGNORE INTO teacher_permissions(teacher_id) SELECT id FROM teachers")
         }
+        if (oldVersion < 3) db.execSQL("ALTER TABLE students ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
     }
     fun students(): List<Student> {
         val out = mutableListOf<Student>()
-        readableDatabase.rawQuery("SELECT id,reg,name,father,bform,grade,phone FROM students ORDER BY name", null).use {
+        readableDatabase.rawQuery("SELECT id,reg,name,father,bform,grade,phone FROM students WHERE active=1 ORDER BY name", null).use {
             while (it.moveToNext()) out.add(Student(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: ""))
         }; return out
     }
-    fun addStudent(reg:String,name:String,father:String,bform:String,grade:String,phone:String) {
-        val v=ContentValues().apply { put("reg",reg);put("name",name);put("father",father);put("bform",bform);put("grade",grade);put("phone",phone) }
-        writableDatabase.insert("students",null,v)
+    fun studentNumberExists(reg:String,bform:String,excludeId:Long=-1L):String? {
+        val db=readableDatabase
+        if(reg.isNotBlank()) db.rawQuery("SELECT 1 FROM students WHERE active=1 AND lower(trim(reg))=lower(trim(?)) AND id<>? LIMIT 1",arrayOf(reg,excludeId.toString())).use { if(it.moveToFirst()) return "Registration number already exists." }
+        if(bform.isNotBlank()) db.rawQuery("SELECT 1 FROM students WHERE active=1 AND lower(trim(bform))=lower(trim(?)) AND id<>? LIMIT 1",arrayOf(bform,excludeId.toString())).use { if(it.moveToFirst()) return "B-Form number already exists." }
+        return null
+    }
+    fun addStudent(reg:String,name:String,father:String,bform:String,grade:String,phone:String):Boolean {
+        if(studentNumberExists(reg,bform)!=null) return false
+        val v=ContentValues().apply { put("reg",reg.trim());put("name",name.trim());put("father",father.trim());put("bform",bform.trim());put("grade",grade);put("phone",phone.trim()) }
+        return writableDatabase.insert("students",null,v) != -1L
+    }
+    fun updateStudent(id:Long,reg:String,name:String,father:String,bform:String,grade:String,phone:String):String? {
+        if(name.isBlank()) return "Student name is required."
+        studentNumberExists(reg,bform,id)?.let { return it }
+        val v=ContentValues().apply { put("reg",reg.trim());put("name",name.trim());put("father",father.trim());put("bform",bform.trim());put("grade",grade);put("phone",phone.trim()) }
+        return if(writableDatabase.update("students",v,"id=? AND active=1",arrayOf(id.toString()))>0) null else "Student could not be updated."
+    }
+    fun archiveStudent(id:Long):Boolean {
+        val v=ContentValues().apply { put("active",0) }
+        return writableDatabase.update("students",v,"id=?",arrayOf(id.toString()))>0
     }
     fun importStudents(rows:List<List<String>>):Int {
         var imported=0
