@@ -352,6 +352,8 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             ids.forEach { id ->
                 val values=ContentValues().apply { put("student_id",id);put("day",day);put("status","Absent");put("marked_at",stamp) }
                 database.insertWithOnConflict("attendance",null,values,SQLiteDatabase.CONFLICT_IGNORE)
+                val outbox=ContentValues().apply { put("entity_type","attendance");put("entity_key","attendance_${id}_$day");put("student_id",id);put("day",day);put("status","Absent");put("marked_at",stamp);put("state","PENDING");put("created_at",stamp) }
+                database.insertWithOnConflict("sync_outbox",null,outbox,SQLiteDatabase.CONFLICT_IGNORE)
                 val name=database.rawQuery("SELECT name FROM students WHERE id=?",arrayOf(id.toString())).use { if(it.moveToFirst()) it.getString(0) ?: "" else "" }
                 val audit=ContentValues().apply { put("student_id",id);put("student_name",name);put("day",day);put("old_status","Not marked");put("new_status","Absent");put("changed_at",stamp);put("actor_role","System (auto cutoff)") }
                 database.insert("attendance_audit",null,audit)
