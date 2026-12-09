@@ -26,6 +26,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         val schoolId = claims["schoolId"] as? String ?: return Result.success()
         val role = claims["role"] as? String ?: return Result.success()
         val enabled = claims["cloudSyncEnabled"] as? Boolean ?: false
+        val studentSyncEnabled = claims["studentCloudSyncEnabled"] as? Boolean ?: false
         if (!enabled || role !in setOf("admin", "teacher") ||
             !schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}"))) return Result.success()
 
@@ -38,7 +39,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         // Admin maintains an idempotent cloud mirror of active student records.
         // Fingerprints avoid rewriting unchanged student documents every 15 minutes.
         // Archived students are removed from the cloud mirror; only Admin can do this.
-        if (role == "admin") {
+        if (role == "admin" && studentSyncEnabled) {
             try {
                 for (student in students.values) {
                     val fingerprint = studentFingerprint(student)
