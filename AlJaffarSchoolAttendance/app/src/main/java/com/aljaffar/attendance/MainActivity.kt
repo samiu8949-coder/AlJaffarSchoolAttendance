@@ -30,6 +30,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.google.firebase.auth.FirebaseAuth
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 
 private val Blue = Color(0xFF0754C8)
 private val LightBlue = Color(0xFFEAF2FF)
@@ -41,6 +45,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val db = SchoolDb(this)
+        val cutoffWork = PeriodicWorkRequestBuilder<AttendanceCutoffWorker>(15, TimeUnit.MINUTES).build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "aljaffar_daily_attendance_cutoff",
+            ExistingPeriodicWorkPolicy.KEEP,
+            cutoffWork
+        )
         setContent { MaterialTheme { SchoolApp(db) } }
     }
 }
