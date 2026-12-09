@@ -6,6 +6,8 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 /**
  * Firestore data-access layer for the school app.
@@ -23,6 +25,16 @@ class CloudSchoolRepository(
 
     private fun requireSignedInUid(): String =
         auth.currentUser?.uid ?: throw IllegalStateException("Please sign in before cloud sync.")
+
+    private fun validateDay(day: String) {
+        validateDay(day)
+        val parsed = runCatching {
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(day)
+        }.getOrNull()
+        require(parsed != null && SimpleDateFormat("yyyy-MM-dd", Locale.US).format(parsed) == day) {
+            "Attendance date is not a valid calendar date."
+        }
+    }
 
     private fun validateSchoolId(schoolId: String) {
         require(schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}"))) { "Invalid school identifier." }
@@ -43,7 +55,7 @@ class CloudSchoolRepository(
             "schemaVersion" to 1
         )
         schoolDocument(schoolId).collection("students")
-            .document(student.reg.ifBlank { "local-${student.id}" })
+            .document("student-${student.id}")
             .set(data, SetOptions.merge()).await()
     }
 
