@@ -35,13 +35,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/**
- * First camera milestone: live camera preview and face DETECTION only.
- * This deliberately does not identify a child or mark attendance.
- */
+/** Live camera face DETECTION only; no student identity matching or attendance. */
 @Composable
 fun FaceCameraScreen() {
     val context = LocalContext.current
@@ -51,6 +50,7 @@ fun FaceCameraScreen() {
     }
     var faceCount by remember { mutableIntStateOf(0) }
     var cameraError by remember { mutableStateOf("") }
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         hasPermission = it
         if (!it) cameraError = "Camera permission is required to start the live preview."
@@ -60,9 +60,7 @@ fun FaceCameraScreen() {
         Text("Live Camera — Face Detection", style = MaterialTheme.typography.titleLarge)
         Text("This test detects how many faces are visible. It does NOT identify students or mark attendance yet.")
         if (!hasPermission) {
-            Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                Text("Allow Camera")
-            }
+            Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) { Text("Allow Camera") }
         } else {
             AndroidView(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -70,48 +68,8 @@ fun FaceCameraScreen() {
                     PreviewView(viewContext).apply {
                         scaleType = PreviewView.ScaleType.FILL_CENTER
                         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                        previewView = this
                     }
-                },
-                update = { previewView ->
-                    val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
-                    cameraProviderFuture.addListener({
-                        try {
-                            val cameraProvider = cameraProviderFuture.get()
-                            val preview = Preview.Builder().build().also {
-                                it.setSurfaceProvider(previewView.surfaceProvider)
-                            }
-                            val analysisExecutor = Executors.newSingleThreadExecutor()
-                            val detector = FaceDetection.getClient(
-                                FaceDetectorOptions.Builder()
-                                    .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
-                                    .build()
-                            )
-                            val analysis = ImageAnalysis.Builder()
-                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                .build()
-                            analysis.setAnalyzer(analysisExecutor) { proxy ->
-                                val mediaImage = proxy.image
-                                if (mediaImage == null) {
-                                    proxy.close()
-                                } else {
-                                    val image = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
-                                    detector.process(image)
-                                        .addOnSuccessListener { faces -> faceCount = faces.size }
-                                        .addOnFailureListener { cameraError = it.localizedMessage ?: "Face detection failed." }
-                                        .addOnCompleteListener { proxy.close() }
-                                }
-                            }
-                            cameraProvider.unbindAll()
-                            cameraProvider.bindToLifecycle(
-                                lifecycleOwner,
-                                CameraSelector.DEFAULT_FRONT_CAMERA,
-                                preview,
-                                analysis
-                            )
-                        } catch (error: Exception) {
-                            cameraError = error.localizedMessage ?: "Unable to start camera."
-                        }
-                    }, ContextCompat.getMainExecutor(context))
                 }
             )
             Card(Modifier.fillMaxWidth()) {
@@ -123,5 +81,52 @@ fun FaceCameraScreen() {
         }
         if (cameraError.isNotBlank()) Text(cameraError, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(4.dp))
+    }
+
+    DisposableEffect(hasPermission, previewView, lifecycleOwner) {
+        var executor: ExecutorService? = null
+        var detector: FaceDetector? = null
+        var provider: ProcessCameraProvider? = null
+        if (hasPermission && previewView != null) {
+            val future = ProcessCameraProvider.getInstance(context)
+            future.addListener({
+                try {
+                    val cameraProvider = future.get()
+                    provider = cameraProvider
+                    executor = Executors.newSingleThreadExecutor()
+                    detector = FaceDetection.getClient(
+                        FaceDetectorOptions.Builder()
+                            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+                            .build()
+                    )
+                    val preview = Preview.Builder().build().also {
+                        it.setSurfaceProvider(previewView!!.surfaceProvider)
+                    }
+                    val analysis = ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                    analysis.setAnalyzer(executor!!) { proxy ->
+                        val mediaImage = proxy.image
+                        if (mediaImage == null) {
+                            proxy.close()
+                        } else {
+                            detector!!.process(InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees))
+                                .addOnSuccessListener { faces -> faceCount = faces.size }
+                                .addOnFailureListener { cameraError = it.localizedMessage ?: "Face detection failed." }
+                                .addOnCompleteListener { proxy.close() }
+                        }
+                    }
+                    cameraProvider.unbindAll()
+                    cameraProvider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview, analysis)
+                } catch (error: Exception) {
+                    cameraError = error.localizedMessage ?: "Unable to start camera."
+                }
+            }, ContextCompat.getMainExecutor(context))
+        }
+        onDispose {
+            provider?.unbindAll()
+            detector?.close()
+            executor?.shutdown()
+        }
     }
 }
