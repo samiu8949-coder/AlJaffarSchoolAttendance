@@ -1,0 +1,262 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.aljaffar.attendance
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val Blue = Color(0xFF0754C8)
+private val LightBlue = Color(0xFFEAF2FF)
+private val Green = Color(0xFF20A96B)
+private val Orange = Color(0xFFFF9F1C)
+private val Purple = Color(0xFF7954E8)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val db = SchoolDb(this)
+        setContent { MaterialTheme { SchoolApp(db) } }
+    }
+}
+
+data class Student(val id: Long, val reg: String, val name: String, val father: String, val bform: String, val grade: String, val phone: String)
+data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String)
+
+class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 1) {
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT)")
+        db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT)")
+        db.execSQL("CREATE TABLE attendance(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, day TEXT, status TEXT, marked_at TEXT, UNIQUE(student_id,day))")
+    }
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    fun students(): List<Student> {
+        val out = mutableListOf<Student>()
+        readableDatabase.rawQuery("SELECT id,reg,name,father,bform,grade,phone FROM students ORDER BY name", null).use {
+            while (it.moveToNext()) out.add(Student(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: ""))
+        }; return out
+    }
+    fun addStudent(reg:String,name:String,father:String,bform:String,grade:String,phone:String) {
+        val v=ContentValues().apply { put("reg",reg);put("name",name);put("father",father);put("bform",bform);put("grade",grade);put("phone",phone) }
+        writableDatabase.insert("students",null,v)
+    }
+    fun teachers(): List<Teacher> {
+        val out=mutableListOf<Teacher>()
+        readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade FROM teachers ORDER BY name",null).use {
+            while(it.moveToNext()) out.add(Teacher(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: ""))
+        }; return out
+    }
+    fun addTeacher(name:String,father:String,cnic:String,qualification:String,grade:String) {
+        val v=ContentValues().apply { put("name",name);put("father",father);put("cnic",cnic);put("qualification",qualification);put("grade",grade);put("username",cnic);put("password","1234") }
+        writableDatabase.insertWithOnConflict("teachers",null,v,SQLiteDatabase.CONFLICT_REPLACE)
+    }
+    fun mark(studentId:Long,status:String) {
+        val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+        val now=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
+        val v=ContentValues().apply { put("student_id",studentId);put("day",day);put("status",status);put("marked_at",now) }
+        writableDatabase.insertWithOnConflict("attendance",null,v,SQLiteDatabase.CONFLICT_REPLACE)
+    }
+    fun status(studentId:Long):String {
+        val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+        readableDatabase.rawQuery("SELECT status FROM attendance WHERE student_id=? AND day=?", arrayOf(studentId.toString(),day)).use { return if(it.moveToFirst()) it.getString(0) else "Not marked" }
+    }
+    fun todayCount(status:String):Int {
+        val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM attendance WHERE day=? AND status=?",arrayOf(day,status)).use { it.moveToFirst();return it.getInt(0) }
+    }
+}
+
+@Composable
+fun SchoolApp(db: SchoolDb) {
+    var loggedIn by remember { mutableStateOf(false) }
+    var role by remember { mutableStateOf("Admin") }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var page by remember { mutableStateOf("Home") }
+    var refresh by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf("") }
+
+    if (!loggedIn) {
+        Column(Modifier.fillMaxSize().background(Color(0xFFF7F9FE)).padding(24.dp), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center) {
+            Text("🎓", fontSize=64.sp)
+            Text("AL JAFFAR", fontSize=30.sp, fontWeight=FontWeight.ExtraBold, color=Blue)
+            Text("PUBLIC SCHOOL", fontSize=24.sp, fontWeight=FontWeight.Bold, color=Blue)
+            Text("Smart Attendance System", color=Color.DarkGray)
+            Spacer(Modifier.height(26.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected=role=="Admin",onClick={role="Admin"},label={Text("Admin")},modifier=Modifier.weight(1f))
+                FilterChip(selected=role=="Teacher",onClick={role="Teacher"},label={Text("Teacher")},modifier=Modifier.weight(1f))
+            }
+            OutlinedTextField(username,{username=it},label={Text(if(role=="Admin") "Admin username" else "Teacher CNIC / username")},modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(password,{password=it},label={Text("Password")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
+            if(error.isNotBlank()) Text(error,color=Color.Red)
+            Button(onClick={
+                val ok = if(role=="Admin") username=="admin" && password=="admin123"
+                         else db.teachers().any { it.cnic==username && password=="1234" }
+                if(ok){loggedIn=true;error=""}else error="Login details are incorrect."
+            },modifier=Modifier.fillMaxWidth().padding(top=16.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue)) { Text("LOGIN",fontSize=18.sp) }
+            Text("Initial Admin: admin / admin123",modifier=Modifier.padding(top=14.dp),color=Color.Gray,fontSize=12.sp)
+        }
+    } else {
+        Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
+            NavigationBar {
+                listOf("Home","Students","Teachers","Attendance","Reports").forEach { item ->
+                    NavigationBarItem(selected=page==item,onClick={page=item;refresh++},icon={
+                        Icon(when(item){"Home"->Icons.Default.Home;"Students"->Icons.Default.People;"Teachers"->Icons.Default.School;"Attendance"->Icons.Default.CheckCircle;else->Icons.Default.Assessment},null)
+                    },label={Text(item)})
+                }
+            }
+        }) { pad ->
+            Column(Modifier.padding(pad).fillMaxSize().background(Color(0xFFF6F8FD)).padding(14.dp)) {
+                when(page) {
+                    "Home" -> HomePage(db,role,{page="Attendance"})
+                    "Students" -> StudentsPage(db,role,{refresh++})
+                    "Teachers" -> TeachersPage(db,role,{refresh++})
+                    "Attendance" -> AttendancePage(db,role,{refresh++})
+                    else -> ReportsPage(db)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun TopAppBarSchool(page:String) {
+    TopAppBar(title={Column { Text("AL JAFFAR PUBLIC SCHOOL",fontWeight=FontWeight.Bold,fontSize=17.sp);Text(page,fontSize=12.sp) }},
+        navigationIcon={Icon(Icons.Default.Menu,null,Modifier.padding(start=12.dp),tint=Color.White)},
+        actions={Icon(Icons.Default.Notifications,null,Modifier.padding(end=16.dp),tint=Color.White)},
+        colors=TopAppBarDefaults.topAppBarColors(containerColor=Blue,titleContentColor=Color.White))
+}
+
+@Composable fun HomePage(db:SchoolDb,role:String,onScan:()->Unit) {
+    val total=db.students().size; val present=db.todayCount("Present"); val absent=db.todayCount("Absent")
+    Text("Welcome, $role",fontSize=22.sp,fontWeight=FontWeight.Bold)
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        StatCard("Total Students",total.toString(),Blue,Modifier.weight(1f))
+        StatCard("Present",present.toString(),Green,Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        StatCard("Absent",absent.toString(),Orange,Modifier.weight(1f))
+        StatCard("Attendance",if(total==0) "0%" else "${(present*100/total)}%",Purple,Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(18.dp))
+    Button(onClick=onScan,modifier=Modifier.fillMaxWidth().height(58.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue)) { Icon(Icons.Default.Face,null);Spacer(Modifier.width(10.dp));Text("FACE SCAN / MARK ATTENDANCE") }
+    Spacer(Modifier.height(12.dp))
+    Card { Column(Modifier.padding(16.dp)) { Text("Quick note",fontWeight=FontWeight.Bold);Text("Daily attendance is stored on this device. Set up a secure cloud backend before using multiple phones.") } }
+}
+
+@Composable fun StatCard(title:String,value:String,color:Color,modifier:Modifier=Modifier) {
+    Card(modifier=modifier,colors=CardDefaults.cardColors(containerColor=color),shape=RoundedCornerShape(18.dp)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            Text(title,color=Color.White,fontWeight=FontWeight.Medium);Text(value,color=Color.White,fontSize=28.sp,fontWeight=FontWeight.Bold)
+        }
+    }
+}
+
+@Composable fun StudentsPage(db:SchoolDb,role:String,onChange:()->Unit) {
+    var query by remember { mutableStateOf("") }; var show by remember { mutableStateOf(false) }
+    var reg by remember { mutableStateOf("") }; var name by remember { mutableStateOf("") }; var father by remember { mutableStateOf("") }
+    var bform by remember { mutableStateOf("") }; var grade by remember { mutableStateOf("Nursery") }; var phone by remember { mutableStateOf("") }
+    val grades=listOf("Nursery","Prep","1","2","3","4","5","6","7","8")
+    Text("Student Registration",fontSize=21.sp,fontWeight=FontWeight.Bold)
+    OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search name / class / registration no.")},leadingIcon={Icon(Icons.Default.Search,null)})
+    if(role=="Admin") Button(onClick={show=true},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Add,null);Text(" Add Student") }
+    val filtered=db.students().filter { it.name.contains(query,true)||it.grade.contains(query,true)||it.reg.contains(query,true) }
+    LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        items(filtered) { s ->
+            Card { Column(Modifier.padding(12.dp)) {
+                Text(s.name,fontWeight=FontWeight.Bold,fontSize=17.sp);Text("Reg: ${s.reg}  •  Class: ${s.grade}")
+                Text("Father: ${s.father}  •  B-Form: ${s.bform}");Text("Mobile: ${s.phone}")
+            } }
+        }
+    }
+    if(show) AlertDialog(onDismissRequest={show=false},title={Text("Add Student")},text={
+        Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            OutlinedTextField(reg,{reg=it},label={Text("Registration No.")})
+            OutlinedTextField(name,{name=it},label={Text("Student name")})
+            OutlinedTextField(father,{father=it},label={Text("Father name")})
+            OutlinedTextField(bform,{bform=it},label={Text("B-Form number")})
+            var expanded by remember { mutableStateOf(false) }
+            ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=!expanded}) {
+                OutlinedTextField(grade,{grade=it},readOnly=true,label={Text("Class")},modifier=Modifier.menuAnchor().fillMaxWidth())
+                ExposedDropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) { grades.forEach { DropdownMenuItem(text={Text(it)},onClick={grade=it;expanded=false}) } }
+            }
+            OutlinedTextField(phone,{phone=it},label={Text("Mobile number")})
+        }
+    },confirmButton={TextButton(onClick={if(name.isNotBlank()){db.addStudent(reg,name,father,bform,grade,phone);show=false;onChange()}}){Text("Save")}},dismissButton={TextButton(onClick={show=false}){Text("Cancel")}})
+}
+
+@Composable fun TeachersPage(db:SchoolDb,role:String,onChange:()->Unit) {
+    var show by remember { mutableStateOf(false) }; var name by remember { mutableStateOf("") };var father by remember { mutableStateOf("") }
+    var cnic by remember { mutableStateOf("") };var qual by remember { mutableStateOf("") };var grade by remember { mutableStateOf("") }
+    Text("Teachers",fontSize=22.sp,fontWeight=FontWeight.Bold)
+    if(role=="Admin") Button(onClick={show=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Add,null);Text(" Add Teacher")}
+    LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        items(db.teachers()) { t -> Card { Column(Modifier.padding(14.dp)) {
+            Text(t.name,fontWeight=FontWeight.Bold,fontSize=17.sp);Text("Father: ${t.father}");Text("CNIC / Default username: ${t.cnic}");Text("Qualification: ${t.qualification}  •  Class: ${t.grade}")
+        } } }
+    }
+    if(show) AlertDialog(onDismissRequest={show=false},title={Text("Add Teacher")},text={
+        Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            OutlinedTextField(name,{name=it},label={Text("Teacher name")})
+            OutlinedTextField(father,{father=it},label={Text("Father name")})
+            OutlinedTextField(cnic,{cnic=it},label={Text("CNIC")})
+            OutlinedTextField(qual,{qual=it},label={Text("Qualification")})
+            OutlinedTextField(grade,{grade=it},label={Text("Class assigned")})
+            Text("Default username = CNIC; default password = 1234",fontSize=12.sp)
+        }
+    },confirmButton={TextButton(onClick={if(name.isNotBlank()&&cnic.isNotBlank()){db.addTeacher(name,father,cnic,qual,grade);show=false;onChange()}}){Text("Save")}})
+}
+
+@Composable fun AttendancePage(db:SchoolDb,role:String,onChange:()->Unit) {
+    var q by remember { mutableStateOf("") }
+    Text("Daily Attendance",fontSize=22.sp,fontWeight=FontWeight.Bold)
+    Text(SimpleDateFormat("EEEE, dd MMM yyyy",Locale.getDefault()).format(Date()),color=Color.Gray)
+    OutlinedTextField(q,{q=it},modifier=Modifier.fillMaxWidth(),label={Text("Search student / class")},leadingIcon={Icon(Icons.Default.Search,null)})
+    LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        items(db.students().filter { it.name.contains(q,true)||it.grade.contains(q,true) }) { s ->
+            Card { Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(s.name,fontWeight=FontWeight.Bold);Text("${s.grade} • ${s.reg}");Text(db.status(s.id),color=if(db.status(s.id)=="Present") Green else Orange,fontSize=12.sp) }
+                TextButton(onClick={db.mark(s.id,"Present");onChange()}){Text("Present",color=Green)}
+                TextButton(onClick={db.mark(s.id,"Absent");onChange()}){Text("Absent",color=Color.Red)}
+            } }
+        }
+    }
+}
+
+@Composable fun ReportsPage(db:SchoolDb) {
+    val total=db.students().size;val p=db.todayCount("Present");val a=db.todayCount("Absent")
+    Text("Attendance Reports",fontSize=22.sp,fontWeight=FontWeight.Bold)
+    Text(SimpleDateFormat("dd MMMM yyyy",Locale.getDefault()).format(Date()),color=Color.Gray)
+    StatCard("Total Students",total.toString(),Blue,Modifier.fillMaxWidth())
+    Spacer(Modifier.height(8.dp));StatCard("Present Today",p.toString(),Green,Modifier.fillMaxWidth())
+    Spacer(Modifier.height(8.dp));StatCard("Absent Today",a.toString(),Orange,Modifier.fillMaxWidth())
+    Spacer(Modifier.height(12.dp))
+    Text("Detailed date-range reports, PDF/Excel export and parent SMS require the cloud/reporting module in the next build.",color=Color.DarkGray)
+}
