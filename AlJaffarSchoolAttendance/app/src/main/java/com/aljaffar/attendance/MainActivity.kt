@@ -74,13 +74,15 @@ class MainActivity : ComponentActivity() {
 data class Student(val id: Long, val reg: String, val name: String, val father: String, val bform: String, val grade: String, val phone: String, val photoUri:String="")
 data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String, val photoUri:String="")
 data class AttendanceRecord(val studentName:String, val fatherName:String, val grade:String, val day:String, val status:String, val markedAt:String)
+data class AttendanceAuditRecord(val studentName:String,val day:String,val oldStatus:String,val newStatus:String,val changedAt:String,val actorRole:String)
 
-class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 5) {
+class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 6) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT, active INTEGER NOT NULL DEFAULT 1, photo_uri TEXT)")
         db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT)")
         db.execSQL("CREATE TABLE attendance(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, day TEXT, status TEXT, marked_at TEXT, UNIQUE(student_id,day))")
         db.execSQL("CREATE TABLE teacher_permissions(teacher_id INTEGER PRIMARY KEY, attendance INTEGER NOT NULL DEFAULT 1, students INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0, sms INTEGER NOT NULL DEFAULT 0, teacher_manage INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(teacher_id) REFERENCES teachers(id) ON DELETE CASCADE)")
+        db.execSQL("CREATE TABLE attendance_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, student_name TEXT, day TEXT, old_status TEXT, new_status TEXT, changed_at TEXT, actor_role TEXT)")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
@@ -90,6 +92,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         if (oldVersion < 3) db.execSQL("ALTER TABLE students ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
         if (oldVersion < 4) db.execSQL("ALTER TABLE students ADD COLUMN photo_uri TEXT")
         if (oldVersion < 5) db.execSQL("ALTER TABLE teachers ADD COLUMN photo_uri TEXT")
+        if (oldVersion < 6) db.execSQL("CREATE TABLE attendance_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, student_name TEXT, day TEXT, old_status TEXT, new_status TEXT, changed_at TEXT, actor_role TEXT)")
     }
     fun students(): List<Student> {
         val out = mutableListOf<Student>()
@@ -206,11 +209,29 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         val values=ContentValues().apply { put(key,if(enabled) 1 else 0) }
         writableDatabase.update("teacher_permissions",values,"teacher_id=?", arrayOf(teacherId.toString()))
     }
-    fun mark(studentId:Long,status:String) {
+    fun mark(studentId:Long,status:String,actorRole:String="Unknown") {
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
         val now=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
-        val v=ContentValues().apply { put("student_id",studentId);put("day",day);put("status",status);put("marked_at",now) }
-        writableDatabase.insertWithOnConflict("attendance",null,v,SQLiteDatabase.CONFLICT_REPLACE)
+        val database=writableDatabase
+        database.beginTransaction()
+        try {
+            val old=database.rawQuery("SELECT status FROM attendance WHERE student_id=? AND day=?",arrayOf(studentId.toString(),day)).use { if(it.moveToFirst()) it.getString(0) else "Not marked" }
+            val studentName=database.rawQuery("SELECT name FROM students WHERE id=?",arrayOf(studentId.toString())).use { if(it.moveToFirst()) it.getString(0) ?: "" else "" }
+            val v=ContentValues().apply { put("student_id",studentId);put("day",day);put("status",status);put("marked_at",now) }
+            database.insertWithOnConflict("attendance",null,v,SQLiteDatabase.CONFLICT_REPLACE)
+            if(old!=status) {
+                val audit=ContentValues().apply { put("student_id",studentId);put("student_name",studentName);put("day",day);put("old_status",old);put("new_status",status);put("changed_at",now);put("actor_role",actorRole) }
+                database.insert("attendance_audit",null,audit)
+            }
+            database.setTransactionSuccessful()
+        } finally { database.endTransaction() }
+    }
+    fun auditHistory(limit:Int=300):List<AttendanceAuditRecord> {
+        val out=mutableListOf<AttendanceAuditRecord>()
+        readableDatabase.rawQuery("SELECT student_name,day,old_status,new_status,changed_at,actor_role FROM attendance_audit ORDER BY id DESC LIMIT ?",arrayOf(limit.toString())).use {
+            while(it.moveToNext()) out.add(AttendanceAuditRecord(it.getString(0) ?: "",it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: ""))
+        }
+        return out
     }
     fun status(studentId:Long):String {
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
@@ -242,6 +263,9 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             ids.forEach { id ->
                 val values=ContentValues().apply { put("student_id",id);put("day",day);put("status","Absent");put("marked_at",stamp) }
                 database.insertWithOnConflict("attendance",null,values,SQLiteDatabase.CONFLICT_IGNORE)
+                val name=database.rawQuery("SELECT name FROM students WHERE id=?",arrayOf(id.toString())).use { if(it.moveToFirst()) it.getString(0) ?: "" else "" }
+                val audit=ContentValues().apply { put("student_id",id);put("student_name",name);put("day",day);put("old_status","Not marked");put("new_status","Absent");put("changed_at",stamp);put("actor_role","System (auto cutoff)") }
+                database.insert("attendance_audit",null,audit)
             }
             database.setTransactionSuccessful()
         } finally { database.endTransaction() }
@@ -590,8 +614,8 @@ fun SchoolApp(db: SchoolDb) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text(s.name,fontWeight=FontWeight.Bold);Text("${s.grade} • ${s.reg}");Text(currentStatus,color=if(currentStatus=="Present") Green else if(currentStatus=="Absent") Color.Red else Color.Gray,fontSize=12.sp) }
                     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        FilledTonalButton(onClick={db.mark(s.id,"Present");onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=LightBlue,contentColor=Green)){ Text("Present",fontSize=11.sp) }
-                        FilledTonalButton(onClick={db.mark(s.id,"Absent");onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFEEEE),contentColor=Color.Red)){ Text("Absent",fontSize=11.sp) }
+                        FilledTonalButton(onClick={db.mark(s.id,"Present",role);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=LightBlue,contentColor=Green)){ Text("Present",fontSize=11.sp) }
+                        FilledTonalButton(onClick={db.mark(s.id,"Absent",role);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFEEEE),contentColor=Color.Red)){ Text("Absent",fontSize=11.sp) }
                     }
                 }
                 if(role=="Admin" && s.phone.isNotBlank()) {
