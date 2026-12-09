@@ -512,7 +512,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         if(currentMinutes < cutoffHour*60+cutoffMinute) return 0
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
         val stamp=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
-        val cursor=readableDatabase.rawQuery("SELECT id FROM students WHERE id NOT IN (SELECT student_id FROM attendance WHERE day=?)",arrayOf(day))
+        val cursor=readableDatabase.rawQuery("SELECT id FROM students WHERE active=1 AND id NOT IN (SELECT student_id FROM attendance WHERE day=?)",arrayOf(day))
         val ids=mutableListOf<Long>()
         cursor.use { while(it.moveToNext()) ids.add(it.getLong(0)) }
         val database=writableDatabase
