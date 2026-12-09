@@ -7,12 +7,12 @@
  * Never run this in the Android app or expose Admin credentials to clients.
  *
  * Usage:
- *   FIREBASE_PROJECT_ID=aljaffarschoolattendance node tools/firebase/set-custom-claims.mjs <uid> <schoolId> <admin|teacher> [class1,class2]
+ *   FIREBASE_PROJECT_ID=aljaffarschoolattendance node tools/firebase/set-custom-claims.mjs <uid> <schoolId> <admin|teacher> [class1,class2] [--enable-student-sync|--disable-student-sync]
  */
 import { applicationDefault, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 
-const [uid, schoolId, role, rawClasses = ""] = process.argv.slice(2);
+const [uid, schoolId, role, rawClasses = "", studentSyncOption = ""] = process.argv.slice(2);
 const projectId = process.env.FIREBASE_PROJECT_ID;
 
 if (!projectId) {
@@ -37,6 +37,12 @@ if (role === "teacher" && (classIds.length === 0 || classIds.some((value) => val
 if (role === "admin" && classIds.length > 0) {
   throw new Error("Do not pass class names for an admin account.");
 }
+if (studentSyncOption && !["--enable-student-sync", "--disable-student-sync"].includes(studentSyncOption)) {
+  throw new Error("Unknown student sync option.");
+}
+if (studentSyncOption && role !== "admin") {
+  throw new Error("Student directory mirroring can only be configured for an Admin account.");
+}
 
 initializeApp({
   credential: applicationDefault(),
@@ -58,9 +64,15 @@ if (role === "teacher") {
 } else {
   delete nextClaims.classIds;
 }
+if (studentSyncOption === "--enable-student-sync") {
+  nextClaims.studentCloudSyncEnabled = true;
+} else if (studentSyncOption === "--disable-student-sync") {
+  nextClaims.studentCloudSyncEnabled = false;
+}
 
 await auth.setCustomUserClaims(uid, nextClaims);
 console.log(`Updated trusted claims for UID ${uid} in project ${projectId}.`);
 console.log(`Role: ${role}; schoolId: ${schoolId}; cloudSyncEnabled: true`);
 if (role === "teacher") console.log(`Assigned classes: ${classIds.join(", ")}`);
+if (studentSyncOption) console.log(`Student directory mirroring: ${studentSyncOption === "--enable-student-sync" ? "enabled" : "disabled"}`);
 console.log("Ask the user to sign out and sign in again, or force-refresh their Firebase ID token.");
