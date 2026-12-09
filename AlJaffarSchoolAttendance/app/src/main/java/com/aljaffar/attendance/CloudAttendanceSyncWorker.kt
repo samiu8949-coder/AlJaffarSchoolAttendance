@@ -43,23 +43,32 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             try {
                 if (studentSyncEnabled) {
                     for (student in students.values) {
+                        // Registration number is the stable cross-device identity for cloud documents.
+                        if (!student.reg.matches(Regex("[A-Za-z0-9_-]{1,100}"))) continue
                         val fingerprint = studentFingerprint(student)
-                        if (db.cloudStudentFingerprint(student.id) != fingerprint) {
+                        val previousRegistration = db.cloudStudentRegistrationNumber(student.id)
+                        if (!previousRegistration.isNullOrBlank() && previousRegistration != student.reg) {
+                            repository.deleteStudent(schoolId, previousRegistration)
+                        }
+                        if (db.cloudStudentFingerprint(student.id) != fingerprint ||
+                            previousRegistration != student.reg) {
                             repository.uploadStudent(schoolId, student)
-                            db.markCloudStudentSynced(student.id, fingerprint)
+                            db.markCloudStudentSynced(student.id, fingerprint, student.reg)
                         }
                     }
                     val activeIds = students.keys
                     for (syncedId in db.cloudSyncedStudentIds()) {
                         if (syncedId !in activeIds) {
-                            repository.deleteStudent(schoolId, syncedId)
+                            val registration = db.cloudStudentRegistrationNumber(syncedId)
+                            if (!registration.isNullOrBlank()) repository.deleteStudent(schoolId, registration)
                             db.clearCloudStudentSync(syncedId)
                         }
                     }
                 } else {
                     // Revoking the opt-in claim also purges previously mirrored student records.
                     for (syncedId in db.cloudSyncedStudentIds()) {
-                        repository.deleteStudent(schoolId, syncedId)
+                        val registration = db.cloudStudentRegistrationNumber(syncedId)
+                        if (!registration.isNullOrBlank()) repository.deleteStudent(schoolId, registration)
                         db.clearCloudStudentSync(syncedId)
                     }
                 }
