@@ -33,6 +33,32 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             ?: emptySet()
         val db = SchoolDb(applicationContext)
         val students = db.students().associateBy { it.id }
+        val repository = CloudSchoolRepository()
+
+        // Admin maintains an idempotent cloud mirror of active student records.
+        // Fingerprints avoid rewriting unchanged student documents every 15 minutes.
+        // Archived students are removed from the cloud mirror; only Admin can do this.
+        if (role == "admin") {
+            try {
+                for (student in students.values) {
+                    val fingerprint = studentFingerprint(student)
+                    if (db.cloudStudentFingerprint(student.id) != fingerprint) {
+                        repository.uploadStudent(schoolId, student)
+                        db.markCloudStudentSynced(student.id, fingerprint)
+                    }
+                }
+                val activeIds = students.keys
+                for (syncedId in db.cloudSyncedStudentIds()) {
+                    if (syncedId !in activeIds) {
+                        repository.deleteStudent(schoolId, syncedId)
+                        db.clearCloudStudentSync(syncedId)
+                    }
+                }
+            } catch (_: Exception) {
+                return Result.retry()
+            }
+        }
+
         val database = db.writableDatabase
         val queue = mutableListOf<QueueItem>()
         database.rawQuery(
@@ -45,7 +71,6 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             )
         }
 
-        val repository = CloudSchoolRepository()
         for (item in queue) {
             val student = students[item.studentId]
             if (student == null) {
@@ -67,6 +92,16 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             }
         }
         return Result.success()
+    }
+
+    private fun studentFingerprint(student: Student): String {
+        val canonical = listOf(
+            student.id.toString(), student.reg, student.name, student.father,
+            student.bform, student.grade, student.phone
+        ).joinToString("\u001F")
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
     }
 
     private fun updateQueue(db: android.database.sqlite.SQLiteDatabase, id: Long,
