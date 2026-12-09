@@ -4,7 +4,8 @@ service firebase.storage {
     function schoolAdmin(schoolId) {
       return request.auth != null
         && request.auth.token.schoolId == schoolId
-        && request.auth.token.role == 'admin';
+        && request.auth.token.role == 'admin'
+        && request.auth.token.cloudSyncEnabled == true;
     }
 
     // Student/teacher photos are restricted to school admins until class-scoped
