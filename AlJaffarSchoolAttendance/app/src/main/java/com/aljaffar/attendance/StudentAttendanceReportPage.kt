@@ -37,6 +37,7 @@ fun StudentAttendanceReportPage(db: SchoolDb) {
     var toDay by remember { mutableStateOf(today) }
     var selectedGrade by remember { mutableStateOf("All Classes") }
     var search by remember { mutableStateOf("") }
+    var onlyLowAttendance by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var calendarStudent by remember { mutableStateOf<StudentAttendanceSummary?>(null) }
     val valid = remember(fromDay, toDay) {
@@ -49,7 +50,10 @@ fun StudentAttendanceReportPage(db: SchoolDb) {
         if (valid) db.studentAttendanceSummary(fromDay, toDay, if (selectedGrade == "All Classes") "" else selectedGrade) else emptyList()
     }
     val visible = remember(rows, search) {
-        rows.filter { it.studentName.contains(search, true) || it.fatherName.contains(search, true) }
+        rows.filter { item ->
+            (item.studentName.contains(search, true) || item.fatherName.contains(search, true)) &&
+                (!onlyLowAttendance || (item.markedDays > 0 && item.percentage < 75.0))
+        }
     }
     val totalPresent = visible.sumOf { it.present }
     val totalAbsent = visible.sumOf { it.absent }
@@ -91,18 +95,26 @@ fun StudentAttendanceReportPage(db: SchoolDb) {
             }
         }
         OutlinedTextField(search, { search = it }, label = { Text("Search student or father") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Low attendance alert", fontWeight = FontWeight.SemiBold)
+                Text("Show students below 75% attendance", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = onlyLowAttendance, onCheckedChange = { onlyLowAttendance = it })
+        }
         if (valid) {
             OutlinedButton(onClick = { exportLauncher.launch("Student_Attendance_${fromDay}_to_${toDay}.xlsx") }, modifier = Modifier.fillMaxWidth()) { Text("Export Attendance Report to Excel") }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Period Summary", fontWeight = FontWeight.Bold)
-                    Text("Students: ${visible.size}")
+                    Text("Students in current view: ${visible.size}")
+                    Text("Below 75% attendance: ${rows.count { it.markedDays > 0 && it.percentage < 75.0 }}")
                     Text("Marked attendance entries: $totalMarked")
                     Text("Present: $totalPresent   •   Absent: $totalAbsent")
                     Text("Present rate of marked entries: ${"%.1f".format(Locale.US, overallRate)}%")
                 }
             }
-            Text("Individual student details", fontWeight = FontWeight.Bold)
+            Text(if (onlyLowAttendance) "Students below 75% attendance" else "Individual student details", fontWeight = FontWeight.Bold)
             if (visible.isEmpty()) Text("No active students or attendance records found for this filter.")
             else LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(visible, key = { it.studentId }) { item ->
