@@ -40,6 +40,8 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val Blue = Color(0xFF0754C8)
 private val LightBlue = Color(0xFFEAF2FF)
@@ -263,7 +265,7 @@ fun SchoolApp(db: SchoolDb) {
                     "Home" -> HomePage(db,role,{page="Attendance"})
                     "Students" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentsPage(db,role,{refresh++}) else AccessDenied()
                     "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,{refresh++}) else AccessDenied()
-                    "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,{refresh++}) else AccessDenied()
+                    "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,refresh,{refresh++}) else AccessDenied()
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db) else AccessDenied()
                 }
             }
@@ -389,20 +391,26 @@ fun SchoolApp(db: SchoolDb) {
     },confirmButton={TextButton(onClick={if(name.isNotBlank()&&cnic.isNotBlank()){if(db.addTeacher(name,father,cnic,qual,grade)){show=false;onChange()}}}){Text("Save")}})
 }
 
-@Composable fun AttendancePage(db:SchoolDb,role:String,onChange:()->Unit) {
+@Composable fun AttendancePage(db:SchoolDb,role:String,refreshKey:Int,onChange:()->Unit) {
     var q by remember { mutableStateOf("") }
+    var autoMarked by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
-    val autoMarked = remember { db.markUnmarkedAbsentAfterCutoff(9) }
+    LaunchedEffect(Unit) { autoMarked = withContext(Dispatchers.IO) { db.markUnmarkedAbsentAfterCutoff(9) } }
+    val visibleStudents = remember(refreshKey,q) { db.students().filter { it.name.contains(q,true) || it.grade.contains(q,true) || it.reg.contains(q,true) } }
+    val statusById = remember(refreshKey,visibleStudents) { visibleStudents.associate { it.id to db.status(it.id) } }
     Text("Daily Attendance",fontSize=22.sp,fontWeight=FontWeight.Bold)
     if(autoMarked>0) Text("$autoMarked unmarked students were automatically marked absent after 9:00 AM.",color=Orange,fontSize=12.sp)
     Text(SimpleDateFormat("EEEE, dd MMM yyyy",Locale.getDefault()).format(Date()),color=Color.Gray)
     OutlinedTextField(q,{q=it},modifier=Modifier.fillMaxWidth(),label={Text("Search student / class")},leadingIcon={Icon(Icons.Default.Search,null)})
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        items(db.students().filter { it.name.contains(q,true)||it.grade.contains(q,true) }) { s ->
-            Card { Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text(s.name,fontWeight=FontWeight.Bold);Text("${s.grade} • ${s.reg}");Text(db.status(s.id),color=if(db.status(s.id)=="Present") Green else Orange,fontSize=12.sp) }
-                TextButton(onClick={db.mark(s.id,"Present");onChange()}){Text("Present",color=Green)}
-                TextButton(onClick={db.mark(s.id,"Absent");onChange()}){Text("Absent",color=Color.Red)}
+        items(visibleStudents,key={it.id}) { s ->
+            val currentStatus = statusById[s.id] ?: "Not marked"
+            Card { Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(s.name,fontWeight=FontWeight.Bold);Text("${s.grade} • ${s.reg}");Text(currentStatus,color=if(currentStatus=="Present") Green else if(currentStatus=="Absent") Color.Red else Color.Gray,fontSize=12.sp) }
+                Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    FilledTonalButton(onClick={db.mark(s.id,"Present");onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=LightBlue,contentColor=Green)){ Text("Present",fontSize=11.sp) }
+                    FilledTonalButton(onClick={db.mark(s.id,"Absent");onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFEEEE),contentColor=Color.Red)){ Text("Absent",fontSize=11.sp) }
+                }
                 if(role=="Admin") {
                     TextButton(onClick={
                         if(s.phone.isNotBlank()) {
