@@ -78,7 +78,7 @@ data class Teacher(val id: Long, val name: String, val father: String, val cnic:
 data class AttendanceRecord(val studentName:String, val fatherName:String, val grade:String, val day:String, val status:String, val markedAt:String)
 data class AttendanceAuditRecord(val studentName:String,val day:String,val oldStatus:String,val newStatus:String,val changedAt:String,val actorRole:String)
 
-class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 6) {
+class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 7) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT, active INTEGER NOT NULL DEFAULT 1, photo_uri TEXT)")
         db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT)")
@@ -94,9 +94,24 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         if (oldVersion < 3) db.execSQL("ALTER TABLE students ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
         if (oldVersion < 4) db.execSQL("ALTER TABLE students ADD COLUMN photo_uri TEXT")
         if (oldVersion < 5) db.execSQL("ALTER TABLE teachers ADD COLUMN photo_uri TEXT")
-        if (oldVersion < 6) db.execSQL("CREATE TABLE attendance_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, student_name TEXT, day TEXT, old_status TEXT, new_status TEXT, changed_at TEXT, actor_role TEXT)")
+        if (oldVersion < 6) db.execSQL("CREATE TABLE attendance_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, student_name TEXT, day TEXT, old_status TEXT, new_status TEXT, changed_at TEXT, actor_role TEXT)")\n        if (oldVersion < 7) db.execSQL("CREATE TABLE face_consent(student_id INTEGER PRIMARY KEY, guardian_name TEXT NOT NULL, relationship TEXT NOT NULL, consent_status TEXT NOT NULL, recorded_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
     }
-    fun students(): List<Student> {
+
+    fun saveFaceConsent(studentId:Long, guardian:String, relationship:String, consent:Boolean):Boolean {
+        if(guardian.isBlank() || relationship.isBlank()) return false
+        val values=ContentValues().apply {
+            put("student_id",studentId);put("guardian_name",guardian.trim())
+            put("relationship",relationship.trim());put("consent_status",if(consent) "CONSENTED" else "WITHDRAWN")
+            put("recorded_at",SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date()))
+        }
+        return writableDatabase.insertWithOnConflict("face_consent",null,values,SQLiteDatabase.CONFLICT_REPLACE) != -1L
+    }
+    fun faceConsent(studentId:Long):Array<String>? {
+        readableDatabase.rawQuery("SELECT guardian_name,relationship,consent_status,recorded_at FROM face_consent WHERE student_id=?",arrayOf(studentId.toString())).use {
+            return if(it.moveToFirst()) arrayOf(it.getString(0),it.getString(1),it.getString(2),it.getString(3)) else null
+        }
+    }
+\n    fun students(): List<Student> {
         val out = mutableListOf<Student>()
         readableDatabase.rawQuery("SELECT id,reg,name,father,bform,grade,phone,photo_uri FROM students WHERE active=1 ORDER BY name", null).use {
             while (it.moveToNext()) out.add(Student(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "",it.getString(7) ?: ""))
@@ -358,7 +373,7 @@ fun SchoolApp(db: SchoolDb) {
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
             NavigationBar {
-                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Backup") else buildList {
+                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Backup","Face Consent") else buildList {
                     add("Home")
                     if(db.permission(teacherId,"students")) add("Students")
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
@@ -380,7 +395,7 @@ fun SchoolApp(db: SchoolDb) {
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,refresh,{refresh++}) else AccessDenied()
                     "Face Scan" -> if(role=="Admin" || db.permission(teacherId,"attendance")) FaceCameraScreen() else AccessDenied()
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db) else AccessDenied()\n 
-                    "Backup" -> if(role=="Admin") BackupRestorePage(db) else AccessDenied()
+                    "Backup" -> if(role=="Admin") BackupRestorePage(db) else AccessDenied()\n                    "Face Consent" -> if(role=="Admin") FaceConsentPage(db) else AccessDenied()
                     "Account" -> if(role=="Teacher") TeacherAccountPage(db,teacherId,username,{username=it}) else AccessDenied()
                 }
             }
