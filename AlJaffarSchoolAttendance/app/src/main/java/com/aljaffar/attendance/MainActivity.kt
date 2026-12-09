@@ -266,6 +266,12 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         val values=ContentValues().apply { put("password",TeacherPassword.hash("1234")) }
         return writableDatabase.update("teachers",values,"id=?",arrayOf(id.toString())) > 0
     }
+    fun teacherNeedsPasswordChange(id:Long):Boolean {
+        val stored=readableDatabase.rawQuery("SELECT password FROM teachers WHERE id=?",arrayOf(id.toString())).use {
+            if(it.moveToFirst()) it.getString(0) ?: "" else return false
+        }
+        return TeacherPassword.verify("1234",stored)
+    }
     fun authenticateTeacher(login:String, pass:String):Teacher? {
         val row = readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade,password FROM teachers WHERE username=? OR cnic=? LIMIT 1", arrayOf(login,login)).use {
             if(it.moveToFirst()) arrayOf(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "") else null
@@ -444,6 +450,7 @@ fun SchoolApp(db: SchoolDb) {
     var refresh by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
+    var mustChangeTeacherPassword by remember { mutableStateOf(false) }
 
     if (!loggedIn) {
         Column(Modifier.fillMaxSize().background(Color(0xFFF7F9FE)).padding(24.dp), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center) {
@@ -486,6 +493,8 @@ fun SchoolApp(db: SchoolDb) {
                     if (teacher != null) {
                         loggedIn = true
                         teacherId = teacher.id
+                        mustChangeTeacherPassword = db.teacherNeedsPasswordChange(teacher.id)
+                        page = if(mustChangeTeacherPassword) "Account" else "Home"
                         error = ""
                     } else {
                         error = "Teacher login details are incorrect."
@@ -499,7 +508,7 @@ fun SchoolApp(db: SchoolDb) {
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
             NavigationBar {
-                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Student Report","Class Summary","Attendance Audit","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","CCTV Setup","Notifications","Teacher Performance") else buildList {
+                (if(mustChangeTeacherPassword) listOf("Account") else if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Student Report","Class Summary","Attendance Audit","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","CCTV Setup","Notifications","Teacher Performance") else buildList {
                     add("Home")
                     if(db.permission(teacherId,"students")) add("Students")
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
@@ -534,7 +543,7 @@ fun SchoolApp(db: SchoolDb) {
                     "CCTV Setup" -> if(role=="Admin") CameraConfigurationPage() else AccessDenied()
                     "Notifications" -> if(role=="Admin") SchoolNotificationPage() else AccessDenied()
                     "Teacher Performance" -> if(role=="Admin") TeacherPerformancePage(db) else AccessDenied()
-                    "Account" -> if(role=="Teacher") TeacherAccountPage(db,teacherId,username,{username=it}) else AccessDenied()
+                    "Account" -> if(role=="Teacher") TeacherAccountPage(db,teacherId,username,{username=it;if(mustChangeTeacherPassword){mustChangeTeacherPassword=false;page="Home"}}) else AccessDenied()
                 }
             }
         }
@@ -997,6 +1006,7 @@ fun SchoolApp(db: SchoolDb) {
     var saved by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("My Teacher Account",fontSize=22.sp,fontWeight=FontWeight.Bold)
+        if(db.teacherNeedsPasswordChange(teacherId)) Text("Security notice: Your password is still the temporary default. Change it now to continue using the app.",color=Orange,fontWeight=FontWeight.SemiBold)
         OutlinedTextField(username,{username=it},label={Text("Login username")},modifier=Modifier.fillMaxWidth())
         OutlinedTextField(oldPassword,{oldPassword=it},label={Text("Current password")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
         OutlinedTextField(newPassword,{newPassword=it},label={Text("New password (minimum 8 characters)")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
