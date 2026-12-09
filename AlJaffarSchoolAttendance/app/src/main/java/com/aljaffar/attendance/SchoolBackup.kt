@@ -39,7 +39,7 @@ object SchoolBackup {
         val stagedDb=File(databaseFile.parentFile,"restore_stage.db")
         val stagedPhotos=File(databaseFile.parentFile,"restore_photos_stage")
         stagedDb.delete(); stagedPhotos.deleteRecursively()
-        var total=0L; var entries=0; var hasManifest=false; var hasDb=false
+        var total=0L; var entries=0; var hasManifest=false; var hasDb=false; val manifestBytes=ByteArrayOutputStream()
         try {
             ZipInputStream(ByteArrayInputStream(payload)).use { zip ->
                 while(true) {
@@ -49,7 +49,7 @@ object SchoolBackup {
                     require(!name.startsWith("/") && !name.split("/").any { it==".." } && !name.contains("\\"))
                     if(!entry.isDirectory) {
                         val out=when {
-                            name=="manifest.txt" -> ByteArrayOutputStream()
+                            name=="manifest.txt" -> manifestBytes
                             name=="school.db" -> stagedDb.outputStream()
                             name.startsWith("photos/") && name.length>7 -> {
                                 val target=File(stagedPhotos,name.removePrefix("photos/"))
@@ -65,7 +65,7 @@ object SchoolBackup {
                                 total+=count; require(total<=100L*1024*1024) { "Backup exceeds 100 MB." }
                                 stream.write(buffer,0,count)
                             }
-                            if(name=="manifest.txt") hasManifest=out.toByteArray().toString(Charsets.UTF_8)==ARCHIVE_MARKER
+                            if(name=="manifest.txt") hasManifest=manifestBytes.toByteArray().toString(Charsets.UTF_8)==ARCHIVE_MARKER
                         }
                         if(name=="school.db") hasDb=true
                     }
