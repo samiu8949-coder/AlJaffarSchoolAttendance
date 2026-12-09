@@ -78,6 +78,7 @@ data class Teacher(val id: Long, val name: String, val father: String, val cnic:
 data class AttendanceRecord(val studentName:String, val fatherName:String, val grade:String, val day:String, val status:String, val markedAt:String)
 data class AttendanceAuditRecord(val studentName:String,val day:String,val oldStatus:String,val newStatus:String,val changedAt:String,val actorRole:String)
 data class TeacherAttendanceSummary(val teacherId:Long,val teacherName:String,val changes:Int,val present:Int,val absent:Int)
+data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val markedStudents:Int,val present:Int,val absent:Int) { val rate:Double get()=if(markedStudents==0) 0.0 else present*100.0/markedStudents }
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else present*100.0/markedDays }
  }
 
@@ -372,6 +373,14 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         }
         return out
     }
+    fun classAttendanceSummary(fromDay:String,toDay:String):List<ClassAttendanceSummary> {
+        val out=mutableListOf<ClassAttendanceSummary>()
+        val sql="SELECT s.grade,COUNT(DISTINCT s.id),COUNT(DISTINCT CASE WHEN a.id IS NOT NULL THEN s.id END),COALESCE(SUM(CASE WHEN a.status='Present' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.status='Absent' THEN 1 ELSE 0 END),0) FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.day>=? AND a.day<=? WHERE s.active=1 GROUP BY s.grade ORDER BY s.grade"
+        readableDatabase.rawQuery(sql,arrayOf(fromDay,toDay)).use {
+            while(it.moveToNext()) out.add(ClassAttendanceSummary(it.getString(0) ?: "",it.getInt(1),it.getInt(2),it.getInt(3),it.getInt(4)))
+        }
+        return out
+    }
     fun attendanceHistory(fromDay:String, toDay:String, gradeFilter:String = ""):List<AttendanceRecord> {
         val out=mutableListOf<AttendanceRecord>()
         val sql = "SELECT s.name,s.father,s.grade,a.day,a.status,a.marked_at FROM attendance a INNER JOIN students s ON s.id=a.student_id WHERE a.day>=? AND a.day<=? AND (?='' OR s.grade=?) ORDER BY a.day DESC,s.grade,s.name"
@@ -473,7 +482,7 @@ fun SchoolApp(db: SchoolDb) {
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
             NavigationBar {
-                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Student Report","Attendance Audit","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","CCTV Setup","Notifications","Teacher Performance") else buildList {
+                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Student Report","Class Summary","Attendance Audit","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","CCTV Setup","Notifications","Teacher Performance") else buildList {
                     add("Home")
                     if(db.permission(teacherId,"students")) add("Students")
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
@@ -497,6 +506,7 @@ fun SchoolApp(db: SchoolDb) {
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db) else AccessDenied()
                     "Student Report" -> if(role=="Admin" || db.permission(teacherId,"reports")) StudentAttendanceReportPage(db) else AccessDenied()
                     "Attendance Audit" -> if(role=="Admin") AttendanceAuditPage(db) else AccessDenied()
+                    "Class Summary" -> if(role=="Admin" || db.permission(teacherId,"reports")) ClassAttendanceSummaryPage(db) else AccessDenied()
  
                     "Backup" -> if(role=="Admin") BackupRestorePage(db) else AccessDenied()
                     "Face Consent" -> if(role=="Admin") FaceConsentPage(db) else AccessDenied()
