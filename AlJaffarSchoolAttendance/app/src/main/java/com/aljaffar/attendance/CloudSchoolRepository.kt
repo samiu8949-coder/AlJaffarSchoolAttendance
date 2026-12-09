@@ -45,10 +45,7 @@ class CloudSchoolRepository(
         require(student.name.isNotBlank() && student.grade.isNotBlank()) {
             "Student name and class are required for cloud sync."
         }
-        require(student.reg.length <= 100 && student.name.length <= 200 && student.father.length <= 200) {
-            "Student details exceed the supported cloud field length."
-        }
-        require(student.grade.length <= 80 && student.phone.length <= 40 && student.bform.length <= 40) {
+        require(student.reg.length <= 100 && student.name.length <= 200 && student.grade.length <= 80) {
             "Student details exceed the supported cloud field length."
         }
     }
