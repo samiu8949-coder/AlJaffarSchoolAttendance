@@ -4,6 +4,8 @@ package com.aljaffar.attendance
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Bundle
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -348,6 +351,7 @@ fun SchoolApp(db: SchoolDb) {
 
 @Composable fun AttendancePage(db:SchoolDb,role:String,onChange:()->Unit) {
     var q by remember { mutableStateOf("") }
+    val context = LocalContext.current
     val autoMarked = remember { db.markUnmarkedAbsentAfterCutoff(9) }
     Text("Daily Attendance",fontSize=22.sp,fontWeight=FontWeight.Bold)
     if(autoMarked>0) Text("$autoMarked unmarked students were automatically marked absent after 9:00 AM.",color=Orange,fontSize=12.sp)
@@ -359,6 +363,15 @@ fun SchoolApp(db: SchoolDb) {
                 Column(Modifier.weight(1f)) { Text(s.name,fontWeight=FontWeight.Bold);Text("${s.grade} • ${s.reg}");Text(db.status(s.id),color=if(db.status(s.id)=="Present") Green else Orange,fontSize=12.sp) }
                 TextButton(onClick={db.mark(s.id,"Present");onChange()}){Text("Present",color=Green)}
                 TextButton(onClick={db.mark(s.id,"Absent");onChange()}){Text("Absent",color=Color.Red)}
+                if(role=="Admin") {
+                    TextButton(onClick={
+                        if(s.phone.isNotBlank()) {
+                            val message = "Dear Parent, undefined (undefined) is marked absent today. Please contact AL JAFFAR PUBLIC SCHOOL for details."
+                            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${s.phone}")).putExtra("sms_body", message)
+                            runCatching { context.startActivity(intent) }
+                        }
+                    },enabled=s.phone.isNotBlank()) { Text("SMS",color=Blue) }
+                }
             } }
         }
     }
