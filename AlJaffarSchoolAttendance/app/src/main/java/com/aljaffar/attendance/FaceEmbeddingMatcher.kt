@@ -1,0 +1,85 @@
+package com.aljaffar.attendance
+
+import kotlin.math.sqrt
+
+/**
+ * Compares face embeddings produced by a real face-embedding model.
+ *
+ * Important: ML Kit Face Detection only locates faces; it does not produce identity
+ * embeddings. Do not pass landmarks, bounding boxes, or raw pixels as embeddings.
+ * A vetted on-device embedding model and consent-gated enrollment pipeline must be
+ * integrated before this matcher can identify students.
+ */
+data class FaceTemplate(
+    val studentId: Long,
+    val embedding: FloatArray,
+    val consentRecorded: Boolean
+)
+
+data class FaceMatchResult(
+    val studentId: Long?,
+    val confidence: Float,
+    val status: MatchStatus
+)
+
+enum class MatchStatus {
+    MATCHED,
+    UNKNOWN,
+    AMBIGUOUS,
+    NO_CONSENT,
+    INVALID_EMBEDDING
+}
+
+class FaceEmbeddingMatcher(
+    private val minimumSimilarity: Float = 0.82f,
+    private val minimumMargin: Float = 0.08f
+) {
+    init {
+        require(minimumSimilarity in -1f..1f)
+        require(minimumMargin >= 0f)
+    }
+
+    fun match(
+        probe: FloatArray,
+        templates: List<FaceTemplate>
+    ): FaceMatchResult {
+        if (probe.isEmpty() || probe.any { !it.isFinite() } || norm(probe) == 0f) {
+            return FaceMatchResult(null, 0f, MatchStatus.INVALID_EMBEDDING)
+        }
+
+        val eligible = templates.filter { it.consentRecorded }
+        if (eligible.isEmpty()) return FaceMatchResult(null, 0f, MatchStatus.NO_CONSENT)
+
+        val scores = eligible.mapNotNull { template ->
+            if (template.embedding.size != probe.size ||
+                template.embedding.isEmpty() ||
+                template.embedding.any { !it.isFinite() } ||
+                norm(template.embedding) == 0f
+            ) null else template.studentId to cosine(probe, template.embedding)
+        }.sortedByDescending { it.second }
+
+        if (scores.isEmpty()) return FaceMatchResult(null, 0f, MatchStatus.INVALID_EMBEDDING)
+        val best = scores.first()
+        val secondScore = scores.getOrNull(1)?.second ?: -1f
+
+        if (best.second < minimumSimilarity) {
+            return FaceMatchResult(null, best.second, MatchStatus.UNKNOWN)
+        }
+        if (best.second - secondScore < minimumMargin) {
+            return FaceMatchResult(null, best.second, MatchStatus.AMBIGUOUS)
+        }
+        return FaceMatchResult(best.first, best.second, MatchStatus.MATCHED)
+    }
+
+    private fun cosine(a: FloatArray, b: FloatArray): Float {
+        var dot = 0.0
+        for (i in a.indices) dot += a[i].toDouble() * b[i].toDouble()
+        return (dot / (norm(a).toDouble() * norm(b).toDouble())).toFloat()
+    }
+
+    private fun norm(values: FloatArray): Float {
+        var sum = 0.0
+        values.forEach { sum += it.toDouble() * it.toDouble() }
+        return sqrt(sum).toFloat()
+    }
+}
