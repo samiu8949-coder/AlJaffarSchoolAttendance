@@ -1,0 +1,127 @@
+package com.aljaffar.attendance
+
+import android.util.Xml
+import org.xmlpull.v1.XmlPullParser
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+object StudentXlsx {
+    private val headers = listOf("Registration No", "Student Name", "Father Name", "B-Form", "Class", "Mobile")
+
+    fun write(students: List<Student>, output: OutputStream) {
+        ZipOutputStream(output).use { zip ->
+            fun entry(name: String, body: String) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(body.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            entry("[Content_Types].xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>""")
+            entry("_rels/.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>""")
+            entry("xl/workbook.xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Students" sheetId="1" r:id="rId1"/></sheets></workbook>""")
+            entry("xl/_rels/workbook.xml.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""")
+            val rows = mutableListOf(headers)
+            students.forEach { rows.add(listOf(it.reg,it.name,it.father,it.bform,it.grade,it.phone)) }
+            val sheet = buildString {
+                append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
+                rows.forEachIndexed { index, row ->
+                    append("<row r=\"").append(index + 1).append("\">")
+                    row.forEachIndexed { col, value ->
+                        val ref = columnName(col + 1) + (index + 1)
+                        append("<c r=\"").append(ref).append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
+                        append(escape(value))
+                        append("</t></is></c>")
+                    }
+                    append("</row>")
+                }
+                append("</sheetData></worksheet>")
+            }
+            entry("xl/worksheets/sheet1.xml", sheet)
+        }
+    }
+
+    fun read(input: InputStream): List<List<String>> {
+        val files = mutableMapOf<String, ByteArray>()
+        ZipInputStream(input).use { zip ->
+            var item = zip.nextEntry
+            while (item != null) {
+                if (!item.isDirectory && (item.name == "xl/worksheets/sheet1.xml" || item.name == "xl/sharedStrings.xml")) files[item.name] = zip.readBytes()
+                zip.closeEntry()
+                item = zip.nextEntry
+            }
+        }
+        val sheet = files["xl/worksheets/sheet1.xml"] ?: error("Invalid Excel workbook: worksheet not found.")
+        val shared = files["xl/sharedStrings.xml"]?.let { parseSharedStrings(it) } ?: emptyList()
+        val parser = Xml.newPullParser()
+        parser.setInput(sheet.inputStream(), "UTF-8")
+        val result = mutableListOf<List<String>>()
+        var row = mutableListOf<String>()
+        var cellType = ""
+        var cellText = StringBuilder()
+        var inValue = false
+        var column = 0
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> when (parser.name) {
+                    "row" -> row = MutableList(6) { "" }
+                    "c" -> {
+                        cellType = parser.getAttributeValue(null, "t") ?: ""
+                        val ref = parser.getAttributeValue(null, "r") ?: ""
+                        column = ref.takeWhile { it.isLetter() }.fold(0) { acc, ch -> acc * 26 + (ch.uppercaseChar() - 'A' + 1) } - 1
+                        cellText = StringBuilder()
+                    }
+                    "v", "t" -> inValue = true
+                }
+                XmlPullParser.TEXT -> if (inValue) cellText.append(parser.text)
+                XmlPullParser.END_TAG -> when (parser.name) {
+                    "v", "t" -> inValue = false
+                    "c" -> if (column in 0..5) {
+                        val raw = cellText.toString()
+                        row[column] = if (cellType == "s") shared.getOrNull(raw.toIntOrNull() ?: -1) ?: "" else raw
+                    }
+                    "row" -> if (result.isEmpty() || row.any { it.isNotBlank() }) result.add(row.toList())
+                }
+            }
+            event = parser.next()
+        }
+        if (result.isEmpty()) error("No student rows found in Excel file.")
+        val first = result.first().map { it.trim().lowercase() }
+        if (first.size < 6 || !first[1].contains("student")) error("Excel columns must be: Registration No, Student Name, Father Name, B-Form, Class, Mobile.")
+        return result.drop(1)
+    }
+
+    private fun parseSharedStrings(bytes: ByteArray): List<String> {
+        val parser = Xml.newPullParser()
+        parser.setInput(bytes.inputStream(), "UTF-8")
+        val values = mutableListOf<String>()
+        var current = StringBuilder()
+        var inItem = false
+        var inText = false
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> when (parser.name) {
+                    "si" -> { current = StringBuilder(); inItem = true }
+                    "t" -> if (inItem) inText = true
+                }
+                XmlPullParser.TEXT -> if (inText) current.append(parser.text)
+                XmlPullParser.END_TAG -> when (parser.name) {
+                    "t" -> inText = false
+                    "si" -> { values.add(current.toString()); inItem = false }
+                }
+            }
+            event = parser.next()
+        }
+        return values
+    }
+    private fun columnName(number: Int): String {
+        var n = number
+        var out = ""
+        while (n > 0) { val rem = (n - 1) % 26; out = ('A'.code + rem).toChar() + out; n = (n - 1) / 26 }
+        return out
+    }
+    private fun escape(value: String) = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
+}
