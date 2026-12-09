@@ -23,7 +23,7 @@ if (projectId !== "aljaffarschoolattendance") {
 }
 if (!uid || !schoolId || !["admin", "teacher"].includes(role)) {
   throw new Error(
-    "Usage: node tools/firebase/set-custom-claims.mjs <uid> <schoolId> <admin|teacher> [class1,class2]"
+    "Usage: node tools/firebase/set-custom-claims.mjs <uid> <schoolId> <admin|teacher> [class1,class2] [--enable-student-sync|--disable-student-sync]"
   );
 }
 if (!/^[A-Za-z0-9_-]{3,64}$/.test(schoolId)) {
