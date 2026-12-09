@@ -23,12 +23,14 @@ fun CloudSyncStatusPage(db: SchoolDb) {
     var authEmail by remember { mutableStateOf("Checking Firebase account…") }
     var claimStatus by remember { mutableStateOf("Checking trusted school permissions…") }
     var claimsReady by remember { mutableStateOf(false) }
+    var studentSyncEnabled by remember { mutableStateOf(false) }
     var actionMessage by remember { mutableStateOf("") }
     val pending = remember(refresh) { db.pendingSyncCount() }
     val failed = remember(refresh) { db.failedSyncCount() }
 
     LaunchedEffect(refresh) {
         claimsReady = false
+        studentSyncEnabled = false
         val user = FirebaseAuth.getInstance().currentUser
         authEmail = user?.email ?: "No Firebase account signed in"
         if (user == null) {
@@ -40,10 +42,11 @@ fun CloudSyncStatusPage(db: SchoolDb) {
                     val schoolId = claims["schoolId"] as? String
                     val role = claims["role"] as? String
                     val enabled = claims["cloudSyncEnabled"] as? Boolean == true
+                    studentSyncEnabled = claims["studentCloudSyncEnabled"] as? Boolean == true && role == "admin"
                     val validSchool = schoolId?.matches(Regex("[A-Za-z0-9_-]{3,64}")) == true
                     claimsReady = enabled && validSchool && (role == "admin" || role == "teacher")
                     claimStatus = if (claimsReady) {
-                        "Trusted claims detected: $role • school $schoolId. Deployment and end-to-end access still need verification."
+                        "Trusted claims detected: $role • school $schoolId. Student mirror: ${if (studentSyncEnabled) "enabled" else "off"}. Deployment and end-to-end access still need verification."
                     } else {
                         "Required trusted claims are missing or invalid. Ask the Firebase project administrator to provision schoolId, role and cloudSyncEnabled on the server."
                     }
@@ -84,11 +87,11 @@ fun CloudSyncStatusPage(db: SchoolDb) {
                     ExistingWorkPolicy.REPLACE,
                     request
                 )
-                actionMessage = "Attendance sync work queued. Refresh after the worker has run."
+                actionMessage = "Cloud sync work queued. Refresh after the worker has run."
             },
-            enabled = claimsReady && pending > 0,
+            enabled = claimsReady && (pending > 0 || studentSyncEnabled),
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Sync Pending Attendance Now") }
+        ) { Text("Run Cloud Sync Now") }
         OutlinedButton(
             onClick = { actionMessage = ""; refresh++ },
             modifier = Modifier.fillMaxWidth()
@@ -97,13 +100,14 @@ fun CloudSyncStatusPage(db: SchoolDb) {
         Text("Offline protection", fontWeight = FontWeight.Bold)
         Text("Attendance continues to save in the phone's local SQLite database. Each attendance change is added to a local outbox. The background worker uploads queued attendance when a signed-in Firebase user has valid trusted claims.")
         Text("Current cloud scope", fontWeight = FontWeight.Bold)
-        Text("The current worker uploads attendance records only. Student/teacher records are not yet synchronized back to devices. Conflict resolution and production end-to-end verification are still pending.")
+        Text("The worker uploads attendance records and, for Admin only, can mirror changed student name/registration/class records when the separate studentCloudSyncEnabled claim is explicitly enabled. Student cloud mirroring is off by default. Cloud-to-device student sync, teacher records and conflict resolution are not implemented yet.")
         Text("Privacy boundary", fontWeight = FontWeight.Bold)
         Text("Student photos, teacher photos, guardian consent records, biometric templates and face images are not included in this sync queue.")
         Text("Production setup still required", fontWeight = FontWeight.Bold)
         listOf(
             "Add the real google-services.json locally; do not commit it to GitHub",
             "Provision schoolId, role, cloudSyncEnabled and teacher classIds using a trusted server-side Firebase Admin process",
+            "Only after privacy approval, explicitly set studentCloudSyncEnabled for an Admin account if student directory mirroring is required",
             "Deploy and emulator-test the restrictive Firestore and Storage rules",
             "Test admin and teacher access, including cross-school and unassigned-class denial",
             "Verify offline upload, reconnect, retries, duplicate safety and backup/restore on real devices"
