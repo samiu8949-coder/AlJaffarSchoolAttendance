@@ -26,6 +26,7 @@ fun StudentAttendanceReportPage(db: SchoolDb) {
     var selectedGrade by remember { mutableStateOf("All Classes") }
     var search by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
+    var calendarStudent by remember { mutableStateOf<StudentAttendanceSummary?>(null) }
     val valid = remember(fromDay, toDay) {
         runCatching {
             val f = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
@@ -102,11 +103,13 @@ fun StudentAttendanceReportPage(db: SchoolDb) {
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
                             )
+                            TextButton(onClick = { calendarStudent = item }) { Text("View Monthly Calendar") }
                         }
                     }
                 }
             }
         }
+        calendarStudent?.let { StudentMonthlyCalendar(db, it) { calendarStudent = null } }
         HorizontalDivider()
         Text(
             "Calculation note: percentage = Present ÷ (Present + Absent) × 100. Only dates with a saved attendance entry are included. Unmarked days, holidays and school closure days are not counted, so this is not a percentage of all calendar or school days.",
