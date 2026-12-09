@@ -1,0 +1,88 @@
+package com.aljaffar.attendance
+
+import android.content.Context
+import android.content.ContentValues
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.tasks.await
+
+/**
+ * Fail-closed attendance outbox uploader.
+ * It intentionally requires trusted Firebase custom claims; a local app login is not cloud identity.
+ */
+class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
+    CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        val auth = FirebaseAuth.getInstance()
+        val user = auth.currentUser ?: return Result.retry()
+        val claims = try {
+            user.getIdToken(true).await().claims
+        } catch (_: Exception) {
+            return Result.retry()
+        }
+
+        val schoolId = claims["schoolId"] as? String ?: return Result.retry()
+        val role = claims["role"] as? String ?: return Result.retry()
+        val enabled = claims["cloudSyncEnabled"] as? Boolean ?: false
+        if (!enabled || role !in setOf("admin", "teacher") ||
+            !schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}"))) return Result.retry()
+
+        val assignedClasses = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.toSet()
+            ?: emptySet()
+        val db = SchoolDb(applicationContext)
+        val students = db.students().associateBy { it.id }
+        val database = db.writableDatabase
+        val queue = mutableListOf<QueueItem>()
+        database.rawQuery(
+            "SELECT id,student_id,day,status,marked_at,attempts FROM sync_outbox WHERE state='PENDING' ORDER BY id LIMIT 50",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) queue += QueueItem(
+                cursor.getLong(0), cursor.getLong(1), cursor.getString(2),
+                cursor.getString(3), cursor.getString(4), cursor.getInt(5)
+            )
+        }
+
+        val repository = CloudSchoolRepository()
+        for (item in queue) {
+            val student = students[item.studentId]
+            if (student == null) {
+                updateQueue(database, item.id, "FAILED", item.attempts + 1, "Student is missing or inactive.")
+                continue
+            }
+            if (role == "teacher" && student.grade !in assignedClasses) {
+                updateQueue(database, item.id, "FAILED", item.attempts + 1, "Student class is not assigned to this teacher.")
+                continue
+            }
+            try {
+                repository.uploadAttendance(schoolId, student, item.day, item.status, item.markedAt)
+                database.delete("sync_outbox", "id=?", arrayOf(item.id.toString()))
+            } catch (e: Exception) {
+                val attempts = item.attempts + 1
+                val state = if (attempts >= MAX_ATTEMPTS) "FAILED" else "PENDING"
+                updateQueue(database, item.id, state, attempts, e.message.orEmpty().take(500))
+                if (state == "PENDING") return Result.retry()
+            }
+        }
+        return Result.success()
+    }
+
+    private fun updateQueue(db: android.database.sqlite.SQLiteDatabase, id: Long,
+                            state: String, attempts: Int, error: String) {
+        val values = ContentValues().apply {
+            put("state", state)
+            put("attempts", attempts)
+            put("last_error", error)
+        }
+        db.update("sync_outbox", values, "id=?", arrayOf(id.toString()))
+    }
+
+    private data class QueueItem(
+        val id: Long, val studentId: Long, val day: String,
+        val status: String, val markedAt: String, val attempts: Int
+    )
+
+    companion object { private const val MAX_ATTEMPTS = 8 }
+}
