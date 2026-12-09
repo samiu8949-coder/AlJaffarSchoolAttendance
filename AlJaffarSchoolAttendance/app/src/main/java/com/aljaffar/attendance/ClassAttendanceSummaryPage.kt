@@ -1,0 +1,88 @@
+package com.aljaffar.attendance
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun ClassAttendanceSummaryPage(db: SchoolDb) {
+    val today=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+    var fromDay by remember { mutableStateOf(today) }
+    var toDay by remember { mutableStateOf(today) }
+    val valid=remember(fromDay,toDay) {
+        runCatching {
+            val f=SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }
+            val a=f.parse(fromDay) ?: error("from")
+            val b=f.parse(toDay) ?: error("to")
+            f.format(a)==fromDay && f.format(b)==toDay && a.time<=b.time
+        }.getOrDefault(false)
+    }
+    val summaries=if(valid) db.classAttendanceSummary(fromDay,toDay) else emptyList()
+    val totalStudents=summaries.sumOf { it.totalStudents }
+    val marked=summaries.sumOf { it.markedStudents }
+    val present=summaries.sumOf { it.present }
+    val absent=summaries.sumOf { it.absent }
+    val rate=if(marked==0) 0.0 else present*100.0/marked
+    fun quickRange(type:String) {
+        val cal=Calendar.getInstance()
+        when(type) {
+            "Week" -> cal.add(Calendar.DAY_OF_YEAR,-6)
+            "Month" -> cal.set(Calendar.DAY_OF_MONTH,1)
+            "Year" -> { cal.set(Calendar.MONTH,Calendar.JANUARY);cal.set(Calendar.DAY_OF_MONTH,1) }
+        }
+        fromDay=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(cal.time)
+        toDay=today
+    }
+    Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text("Class-wise Attendance Summary",fontSize=22.sp,fontWeight=FontWeight.Bold)
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf("Today","Week","Month","Year").forEach { item ->
+                FilterChip(selected=false,onClick={
+                    if(item=="Today"){fromDay=today;toDay=today}else quickRange(item)
+                },label={Text(item)})
+            }
+        }
+        OutlinedTextField(fromDay,{fromDay=it},modifier=Modifier.fillMaxWidth(),label={Text("From date (YYYY-MM-DD)")},singleLine=true)
+        OutlinedTextField(toDay,{toDay=it},modifier=Modifier.fillMaxWidth(),label={Text("To date (YYYY-MM-DD)")},singleLine=true)
+        if(!valid) Text("Enter valid dates and ensure the start date is not after the end date.",color=MaterialTheme.colorScheme.error)
+        else {
+            Card { Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                Text("School overview",fontWeight=FontWeight.Bold)
+                Text("Active students: $totalStudents")
+                Text("Students with attendance marked: $marked")
+                Text("Present records: $present  •  Absent records: $absent")
+                Text("Attendance rate: ${"%.1f".format(Locale.US,rate)}%",fontSize=20.sp,fontWeight=FontWeight.Bold)
+                Text("Rate = Present records ÷ (Present + Absent records). Unmarked days are excluded.",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            } }
+            LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                items(summaries,key={it.grade}) { item ->
+                    Card { Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text("Class ${item.grade}",fontWeight=FontWeight.Bold,fontSize=18.sp)
+                        Text("Students: ${item.totalStudents} • Marked: ${item.markedStudents}")
+                        Text("Present: ${item.present} • Absent: ${item.absent}")
+                        Text("Attendance: ${"%.1f".format(Locale.US,item.rate)}%",fontWeight=FontWeight.SemiBold)
+                    } }
+                }
+                if(summaries.isEmpty()) item { Text("No active students found for this period.") }
+            }
+        }
+    }
+}
