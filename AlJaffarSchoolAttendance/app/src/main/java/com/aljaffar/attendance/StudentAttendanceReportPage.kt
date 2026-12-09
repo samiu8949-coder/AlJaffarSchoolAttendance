@@ -1,5 +1,9 @@
 package com.aljaffar.attendance
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,6 +20,14 @@ import java.util.Locale
 
 @Composable
 fun StudentAttendanceReportPage(db: SchoolDb) {
+    val context = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
+        if (uri != null) runCatching {
+            val output = context.contentResolver.openOutputStream(uri) ?: error("Could not open selected file.")
+            output.use { AttendanceXlsx.write(visible, fromDay, toDay, it) }
+        }.onSuccess { Toast.makeText(context, "Attendance Excel report exported.", Toast.LENGTH_LONG).show() }
+         .onFailure { Toast.makeText(context, "Export failed: ${it.localizedMessage}", Toast.LENGTH_LONG).show() }
+    }
     val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     val startOfMonth = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(
         Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }.time
@@ -80,6 +92,7 @@ fun StudentAttendanceReportPage(db: SchoolDb) {
         }
         OutlinedTextField(search, { search = it }, label = { Text("Search student or father") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         if (valid) {
+            OutlinedButton(onClick = { exportLauncher.launch("Student_Attendance_${fromDay}_to_${toDay}.xlsx") }, modifier = Modifier.fillMaxWidth()) { Text("Export Attendance Report to Excel") }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Period Summary", fontWeight = FontWeight.Bold)
