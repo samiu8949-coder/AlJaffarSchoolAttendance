@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
 
 data class Student(val id: Long, val reg: String, val name: String, val father: String, val bform: String, val grade: String, val phone: String)
 data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String)
+data class AttendanceRecord(val studentName:String, val fatherName:String, val grade:String, val day:String, val status:String, val markedAt:String)
 
 class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
@@ -113,6 +114,33 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
     fun todayCount(status:String):Int {
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
         readableDatabase.rawQuery("SELECT COUNT(*) FROM attendance WHERE day=? AND status=?",arrayOf(day,status)).use { it.moveToFirst();return it.getInt(0) }
+    }
+    fun attendanceHistory(fromDay:String, toDay:String, gradeFilter:String = ""):List<AttendanceRecord> {
+        val out=mutableListOf<AttendanceRecord>()
+        val sql = "SELECT s.name,s.father,s.grade,a.day,a.status,a.marked_at FROM attendance a INNER JOIN students s ON s.id=a.student_id WHERE a.day>=? AND a.day<=? AND (?='' OR s.grade=?) ORDER BY a.day DESC,s.grade,s.name"
+        readableDatabase.rawQuery(sql,arrayOf(fromDay,toDay,gradeFilter,gradeFilter)).use {
+            while(it.moveToNext()) out.add(AttendanceRecord(it.getString(0) ?: "",it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: ""))
+        }
+        return out
+    }
+    fun markUnmarkedAbsentAfterCutoff(cutoffHour:Int = 9):Int {
+        val now=java.util.Calendar.getInstance()
+        if(now.get(java.util.Calendar.HOUR_OF_DAY) < cutoffHour) return 0
+        val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+        val stamp=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
+        val cursor=readableDatabase.rawQuery("SELECT id FROM students WHERE id NOT IN (SELECT student_id FROM attendance WHERE day=?)",arrayOf(day))
+        val ids=mutableListOf<Long>()
+        cursor.use { while(it.moveToNext()) ids.add(it.getLong(0)) }
+        val database=writableDatabase
+        database.beginTransaction()
+        try {
+            ids.forEach { id ->
+                val values=ContentValues().apply { put("student_id",id);put("day",day);put("status","Absent");put("marked_at",stamp) }
+                database.insertWithOnConflict("attendance",null,values,SQLiteDatabase.CONFLICT_IGNORE)
+            }
+            database.setTransactionSuccessful()
+        } finally { database.endTransaction() }
+        return ids.size
     }
 }
 
@@ -310,7 +338,9 @@ fun SchoolApp(db: SchoolDb) {
 
 @Composable fun AttendancePage(db:SchoolDb,role:String,onChange:()->Unit) {
     var q by remember { mutableStateOf("") }
+    val autoMarked = remember { db.markUnmarkedAbsentAfterCutoff(9) }
     Text("Daily Attendance",fontSize=22.sp,fontWeight=FontWeight.Bold)
+    if(autoMarked>0) Text("$autoMarked unmarked students were automatically marked absent after 9:00 AM.",color=Orange,fontSize=12.sp)
     Text(SimpleDateFormat("EEEE, dd MMM yyyy",Locale.getDefault()).format(Date()),color=Color.Gray)
     OutlinedTextField(q,{q=it},modifier=Modifier.fillMaxWidth(),label={Text("Search student / class")},leadingIcon={Icon(Icons.Default.Search,null)})
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -333,12 +363,35 @@ fun SchoolApp(db: SchoolDb) {
 }
 
 @Composable fun ReportsPage(db:SchoolDb) {
-    val total=db.students().size;val p=db.todayCount("Present");val a=db.todayCount("Absent")
+    val today=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+    var fromDay by remember { mutableStateOf(today) }
+    var toDay by remember { mutableStateOf(today) }
+    var grade by remember { mutableStateOf("All") }
+    val grades=listOf("All","Nursery","Prep","1","2","3","4","5","6","7","8")
+    val records=db.attendanceHistory(fromDay,toDay,if(grade=="All") "" else grade)
+    val present=records.count { it.status=="Present" }
+    val absent=records.count { it.status=="Absent" }
     Text("Attendance Reports",fontSize=22.sp,fontWeight=FontWeight.Bold)
-    Text(SimpleDateFormat("dd MMMM yyyy",Locale.getDefault()).format(Date()),color=Color.Gray)
-    StatCard("Total Students",total.toString(),Blue,Modifier.fillMaxWidth())
-    Spacer(Modifier.height(8.dp));StatCard("Present Today",p.toString(),Green,Modifier.fillMaxWidth())
-    Spacer(Modifier.height(8.dp));StatCard("Absent Today",a.toString(),Orange,Modifier.fillMaxWidth())
-    Spacer(Modifier.height(12.dp))
-    Text("Detailed date-range reports, PDF/Excel export and parent SMS require the cloud/reporting module in the next build.",color=Color.DarkGray)
+    Text("Date range: YYYY-MM-DD",color=Color.Gray,fontSize=12.sp)
+    OutlinedTextField(fromDay,{fromDay=it},label={Text("From date")},modifier=Modifier.fillMaxWidth())
+    OutlinedTextField(toDay,{toDay=it},label={Text("To date")},modifier=Modifier.fillMaxWidth())
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=!expanded}) {
+        OutlinedTextField(grade,{grade=it},readOnly=true,label={Text("Class")},modifier=Modifier.menuAnchor().fillMaxWidth())
+        ExposedDropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) { grades.forEach { DropdownMenuItem(text={Text(it)},onClick={grade=it;expanded=false}) } }
+    }
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        StatCard("Present",present.toString(),Green,Modifier.weight(1f))
+        StatCard("Absent",absent.toString(),Orange,Modifier.weight(1f))
+    }
+    Text("Attendance history (${records.size} records)",fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=12.dp))
+    LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        items(records) { r ->
+            Card { Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                Text(r.studentName,fontWeight=FontWeight.Bold)
+                Text("${r.grade} • ${r.day} • ${r.status}")
+                Text("Father: ${r.fatherName} • Marked: ${r.markedAt}",fontSize=11.sp,color=Color.Gray)
+            } }
+        }
+    }
 }
