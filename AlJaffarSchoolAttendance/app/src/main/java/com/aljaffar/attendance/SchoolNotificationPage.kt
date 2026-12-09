@@ -1,0 +1,74 @@
+package com.aljaffar.attendance
+
+import android.Manifest
+import android.content.Context
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
+
+@Composable
+fun SchoolNotificationPage() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("school_notification_settings", Context.MODE_PRIVATE) }
+    var enabled by remember { mutableStateOf(prefs.getBoolean("attendance_reminder_enabled", false)) }
+    var message by remember { mutableStateOf("") }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        message = if (granted) "Notification permission granted." else "Permission denied. Android notifications remain unavailable."
+    }
+
+    fun scheduleReminder(turnOn: Boolean) {
+        val work = WorkManager.getInstance(context)
+        if (turnOn) {
+            val request = PeriodicWorkRequestBuilder<AttendanceReminderWorker>(24, TimeUnit.HOURS).build()
+            work.enqueueUniquePeriodicWork("aljaffar_attendance_reminder", ExistingPeriodicWorkPolicy.UPDATE, request)
+        } else {
+            work.cancelUniqueWork("aljaffar_attendance_reminder")
+        }
+        prefs.edit().putBoolean("attendance_reminder_enabled", turnOn).apply()
+        enabled = turnOn
+    }
+
+    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("School Notifications", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Local device reminders • No SMS or cloud messaging")
+        Card {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Daily attendance reminder", fontWeight = FontWeight.Bold)
+                Text(if (enabled) "Scheduled (Android may delay delivery)" else "Disabled")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { scheduleReminder(!enabled) }) { Text(if (enabled) "Turn Off" else "Turn On") }
+                    OutlinedButton(onClick = {
+                        if (Build.VERSION.SDK_INT >= 33) permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else message = "Notification permission is not required on this Android version."
+                    }) { Text("Notification Permission") }
+                }
+            }
+        }
+        OutlinedButton(onClick = {
+            if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                message = "Allow notifications, then tap Test Notification again."
+            } else {
+                val ok = SchoolNotifications.show(context, "AL JAFFAR PUBLIC SCHOOL", "This is a test notification from the school attendance app.", 3001)
+                message = if (ok) "Test notification sent to this device." else "Notification could not be displayed."
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Test Notification") }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
+        HorizontalDivider()
+        Text("Important limitations", fontWeight = FontWeight.Bold)
+        Text("The reminder is a periodic WorkManager task, not an exact clock alarm. Android battery controls may delay it. It does not send messages to parents or teachers and does not access contacts.")
+        Text("Parent SMS remains a separate user-confirmed action. Cloud push notifications are not enabled.")
+    }
+}
