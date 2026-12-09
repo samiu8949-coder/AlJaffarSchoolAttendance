@@ -45,7 +45,7 @@ class CloudSchoolRepository(
         require(student.name.isNotBlank() && student.grade.isNotBlank()) {
             "Student name and class are required for cloud sync."
         }
-        require(student.reg.length <= 100 && student.name.length <= 200 && student.grade.length <= 80) {
+        require(student.reg.matches(Regex("[A-Za-z0-9_-]{1,100}")) && student.name.length <= 200 && student.grade.length <= 80) {
             "Student details exceed the supported cloud field length."
         }
     }
@@ -75,16 +75,16 @@ class CloudSchoolRepository(
             "schemaVersion" to 1
         )
         schoolDocument(schoolId).collection("students")
-            .document("student-${student.id}")
+            .document("student-${student.reg}")
             .set(data, SetOptions.merge()).await()
     }
 
-    suspend fun deleteStudent(schoolId: String, studentId: Long) {
+    suspend fun deleteStudent(schoolId: String, registrationNumber: String) {
         validateSchoolId(schoolId)
-        require(studentId > 0L) { "Student identifier must be positive." }
+        require(registrationNumber.matches(Regex("[A-Za-z0-9_-]{1,100}"))) { "Invalid student registration number." }
         requireSignedInUid()
         schoolDocument(schoolId).collection("students")
-            .document("student-$studentId")
+            .document("student-$registrationNumber")
             .delete().await()
     }
 
@@ -95,7 +95,7 @@ class CloudSchoolRepository(
         val uid = requireSignedInUid()
         require(status == "Present" || status == "Absent") { "Attendance status must be Present or Absent." }
         validateDay(day)
-        val recordId = "${student.id}_$day"
+        val recordId = "${student.reg}_$day"
         val data = hashMapOf<String, Any>(
             "localStudentId" to student.id,
             "registrationNumber" to student.reg,
