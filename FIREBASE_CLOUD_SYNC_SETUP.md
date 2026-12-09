@@ -136,6 +136,8 @@ permission to manage Firebase Authentication users.
    user's UID (not their email address):
    - Admin: `node set-custom-claims.mjs <uid> <schoolId> admin`
    - Teacher: `node set-custom-claims.mjs <uid> <schoolId> teacher "Class 1,Class 2"`
+   - Optional Admin-only student mirror after privacy approval: `node set-custom-claims.mjs <uid> <schoolId> admin "" --enable-student-sync`
+   - Disable the mirror: `node set-custom-claims.mjs <uid> <schoolId> admin "" --disable-student-sync`
 5. Use a real, stable school identifier for `<schoolId>`. Teacher class names must
    exactly match the local student `grade` values, including spaces and spelling.
 6. Ask the test user to sign out and sign in again, then open the app's Cloud Sync
