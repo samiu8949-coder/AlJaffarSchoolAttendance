@@ -337,6 +337,28 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
         readableDatabase.rawQuery("SELECT status FROM attendance WHERE student_id=? AND day=?", arrayOf(studentId.toString(),day)).use { return if(it.moveToFirst()) it.getString(0) else "Not marked" }
     }
+    fun correctAttendanceForDate(studentId:Long,day:String,status:String,actorRole:String="Admin"):Boolean {
+        if(status !in setOf("Present","Absent") || !Regex("\\d{4}-\\d{2}-\\d{2}").matches(day)) return false
+        val parsed=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }.parse(day) }.getOrNull() ?: return false
+        if(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(parsed)!=day) return false
+        val database=writableDatabase
+        val now=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
+        database.beginTransaction()
+        try {
+            val student=database.rawQuery("SELECT name FROM students WHERE id=?",arrayOf(studentId.toString())).use { if(it.moveToFirst()) it.getString(0) ?: "" else return false }
+            val old=database.rawQuery("SELECT status FROM attendance WHERE student_id=? AND day=?",arrayOf(studentId.toString(),day)).use { if(it.moveToFirst()) it.getString(0) else "Not marked" }
+            val values=ContentValues().apply { put("student_id",studentId);put("day",day);put("status",status);put("marked_at",now) }
+            database.insertWithOnConflict("attendance",null,values,SQLiteDatabase.CONFLICT_REPLACE)
+            val outbox=ContentValues().apply { put("entity_type","attendance");put("entity_key","attendance_${studentId}_$day");put("student_id",studentId);put("day",day);put("status",status);put("marked_at",now);put("state","PENDING");put("created_at",now) }
+            database.insertWithOnConflict("sync_outbox",null,outbox,SQLiteDatabase.CONFLICT_REPLACE)
+            if(old!=status) {
+                val audit=ContentValues().apply { put("student_id",studentId);put("student_name",student);put("day",day);put("old_status",old);put("new_status",status);put("changed_at",now);put("actor_role","$actorRole (historical correction)") }
+                database.insert("attendance_audit",null,audit)
+            }
+            database.setTransactionSuccessful()
+            return true
+        } finally { database.endTransaction() }
+    }
     fun todayCount(status:String):Int {
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
         readableDatabase.rawQuery("SELECT COUNT(*) FROM attendance WHERE day=? AND status=?",arrayOf(day,status)).use { it.moveToFirst();return it.getInt(0) }
@@ -734,9 +756,40 @@ fun SchoolApp(db: SchoolDb) {
     val statusById = remember(refreshKey,allStudents) { allStudents.associate { it.id to db.status(it.id) } }
     // Bulk absent messaging always covers the whole school, independent of the search filter.
     val absentStudents = allStudents.filter { statusById[it.id] == "Absent" && it.phone.isNotBlank() }
+    var correctionDay by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())) }
+    var correctionSearch by remember { mutableStateOf("") }
+    var correctionStudentId by remember { mutableLongStateOf(-1L) }
+    var correctionMessage by remember { mutableStateOf("") }
     Text("Daily Attendance",fontSize=22.sp,fontWeight=FontWeight.Bold)
     if(autoMarked>0) Text("$autoMarked unmarked students were automatically marked absent after the configured cut-off time.",color=Orange,fontSize=12.sp)
     Text(SimpleDateFormat("EEEE, dd MMM yyyy",Locale.getDefault()).format(Date()),color=Color.Gray)
+    if(role=="Admin") {
+        Card { Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Historical Attendance Correction",fontWeight=FontWeight.Bold,fontSize=17.sp)
+            Text("Admin only • Correct a saved date; every change is recorded in the audit log.")
+            OutlinedTextField(correctionDay,{correctionDay=it},label={Text("Date (YYYY-MM-DD)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+            OutlinedTextField(correctionSearch,{correctionSearch=it;correctionStudentId=-1L},label={Text("Find student by name / registration")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+            val matches=allStudents.filter { correctionSearch.isNotBlank() && (it.name.contains(correctionSearch,true)||it.reg.contains(correctionSearch,true)) }.take(5)
+            matches.forEach { student ->
+                TextButton(onClick={correctionStudentId=student.id;correctionSearch=student.name},modifier=Modifier.fillMaxWidth()) { Text("${student.name} • ${student.grade} • ${student.reg}") }
+            }
+            if(correctionStudentId>0L) {
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Button(onClick={
+                        val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Present")
+                        correctionMessage=if(ok) "Historical attendance saved as Present." else "Check the date and student."
+                        if(ok) onChange()
+                    },modifier=Modifier.weight(1f)) { Text("Set Present") }
+                    Button(onClick={
+                        val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Absent")
+                        correctionMessage=if(ok) "Historical attendance saved as Absent." else "Check the date and student."
+                        if(ok) onChange()
+                    },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFB3261E))) { Text("Set Absent") }
+                }
+            }
+            if(correctionMessage.isNotBlank()) Text(correctionMessage,color=MaterialTheme.colorScheme.primary,fontSize=12.sp)
+        } }
+    }
     OutlinedTextField(q,{q=it},modifier=Modifier.fillMaxWidth(),label={Text("Search student / class")},leadingIcon={Icon(Icons.Default.Search,null)})
     if(role=="Admin") {
         OutlinedButton(
