@@ -266,10 +266,20 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             while(it.moveToNext()) out.add(Teacher(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: ""))
         }; return out
     }
+    var lastTemporaryTeacherPassword: String = ""
+        private set
+
+    private fun generateTemporaryTeacherPassword(): String {
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#"
+        val random = java.security.SecureRandom()
+        return (1..16).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
+    }
+
     fun addTeacher(name:String,father:String,cnic:String,qualification:String,grade:String,photoUri:String):Boolean {
-        val v=ContentValues().apply { put("name",name);put("father",father);put("cnic",cnic);put("qualification",qualification);put("grade",grade);put("photo_uri",photoUri);put("username",cnic);put("password","1234") }
+        lastTemporaryTeacherPassword = generateTemporaryTeacherPassword()
+        val v=ContentValues().apply { put("name",name);put("father",father);put("cnic",cnic);put("qualification",qualification);put("grade",grade);put("photo_uri",photoUri);put("username",cnic);put("password",TeacherPassword.hash(lastTemporaryTeacherPassword)) }
         val id=writableDatabase.insertWithOnConflict("teachers",null,v,SQLiteDatabase.CONFLICT_IGNORE)
-        if(id == -1L) return false
+        if(id == -1L) { lastTemporaryTeacherPassword = ""; return false }
         writableDatabase.execSQL("INSERT OR IGNORE INTO teacher_permissions(teacher_id) VALUES(?)", arrayOf(id))
         return true
     }
@@ -290,8 +300,11 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         } finally { writableDatabase.endTransaction() }
     }
     fun resetTeacherPassword(id:Long):Boolean {
-        val values=ContentValues().apply { put("password",TeacherPassword.hash("1234")) }
-        return writableDatabase.update("teachers",values,"id=?",arrayOf(id.toString())) > 0
+        lastTemporaryTeacherPassword = generateTemporaryTeacherPassword()
+        val values=ContentValues().apply { put("password",TeacherPassword.hash(lastTemporaryTeacherPassword)) }
+        val changed = writableDatabase.update("teachers",values,"id=?",arrayOf(id.toString())) > 0
+        if(!changed) lastTemporaryTeacherPassword = ""
+        return changed
     }
     fun teacherNeedsPasswordChange(id:Long):Boolean {
         val stored=readableDatabase.rawQuery("SELECT password FROM teachers WHERE id=?",arrayOf(id.toString())).use {
@@ -799,7 +812,7 @@ fun SchoolApp(db: SchoolDb) {
                         }) { Icon(Icons.Default.Edit,null);Text("Edit") }
                         TextButton(onClick={deletingId=t.id}) { Icon(Icons.Default.Delete,null);Text("Delete") }
                         TextButton(onClick={
-                            if(db.resetTeacherPassword(t.id)) feedback="Password reset for ${t.name}. Temporary password: 1234"
+                            if(db.resetTeacherPassword(t.id)) feedback="Password reset for ${t.name}. One-time temporary password: ${db.lastTemporaryTeacherPassword}"
                             onChange()
                         }) { Icon(Icons.Default.LockReset,null);Text("Reset password") }
                     }
@@ -828,7 +841,7 @@ fun SchoolApp(db: SchoolDb) {
                 OutlinedTextField(cnic,{cnic=it},label={Text("CNIC")})
                 OutlinedTextField(qual,{qual=it},label={Text("Qualification")})
                 OutlinedTextField(grade,{grade=it},label={Text("Class assigned")})
-                if(editingId==-1L) Text("Default username = CNIC; default password = 1234",fontSize=12.sp)
+                if(editingId==-1L) Text("Username = CNIC. A unique random temporary password will be shown after saving; teacher should change it immediately.",fontSize=12.sp)
                 else Text("Changing CNIC here updates the profile CNIC only; existing login username remains unchanged.",fontSize=12.sp,color=Color.Gray)
             }
         },
@@ -836,7 +849,7 @@ fun SchoolApp(db: SchoolDb) {
             if(name.isNotBlank() && cnic.isNotBlank()) {
                 val ok=if(editingId==-1L) db.addTeacher(name,father,cnic,qual,grade,photoUri)
                     else db.updateTeacher(editingId,name,father,cnic,qual,grade,photoUri)
-                if(ok) { feedback=if(editingId==-1L) "Teacher added." else "Teacher profile updated.";clearForm();onChange() }
+                if(ok) { feedback=if(editingId==-1L) "Teacher added. Username: $cnic • One-time temporary password: ${db.lastTemporaryTeacherPassword}" else "Teacher profile updated.";clearForm();onChange() }
                 else feedback="Could not save. Check required fields and duplicate CNIC."
             }
         }) { Text("Save") }},
