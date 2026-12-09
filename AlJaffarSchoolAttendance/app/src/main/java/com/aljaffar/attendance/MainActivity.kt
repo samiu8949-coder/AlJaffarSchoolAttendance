@@ -366,7 +366,7 @@ fun SchoolApp(db: SchoolDb) {
                 if(role=="Admin") {
                     TextButton(onClick={
                         if(s.phone.isNotBlank()) {
-                            val message = "Dear Parent, undefined (undefined) is marked absent today. Please contact AL JAFFAR PUBLIC SCHOOL for details."
+                            val message = "Dear Parent, ${s.name} (${s.grade}) is marked absent today. Please contact AL JAFFAR PUBLIC SCHOOL for details."
                             val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${s.phone}")).putExtra("sms_body", message)
                             runCatching { context.startActivity(intent) }
                         }
