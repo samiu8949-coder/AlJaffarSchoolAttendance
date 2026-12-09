@@ -1,0 +1,10 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Secure default: deny all uploads/downloads until authenticated,
+    // role-based access rules and file validation are implemented.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
