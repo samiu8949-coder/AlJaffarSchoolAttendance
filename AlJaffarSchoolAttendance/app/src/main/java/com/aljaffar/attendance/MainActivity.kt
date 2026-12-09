@@ -75,6 +75,15 @@ class MainActivity : ComponentActivity() {
 
 data class Student(val id: Long, val reg: String, val name: String, val father: String, val bform: String, val grade: String, val phone: String, val photoUri:String="")
 data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String, val photoUri:String="")
+private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri): String {
+    val directory=java.io.File(context.filesDir,"school_photos").apply { mkdirs() }
+    val extension=runCatching { context.contentResolver.getType(source)?.substringAfter("/")?.take(8) }.getOrNull()?.let { ".$it" } ?: ".img"
+    val target=java.io.File(directory,"photo_${java.util.UUID.randomUUID()}$extension")
+    context.contentResolver.openInputStream(source)?.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+        ?: error("Photo file read nahi ho saki.")
+    return Uri.fromFile(target).toString()
+}
+
 data class AttendanceRecord(val studentName:String, val fatherName:String, val grade:String, val day:String, val status:String, val markedAt:String)
 data class AttendanceAuditRecord(val studentName:String,val day:String,val oldStatus:String,val newStatus:String,val changedAt:String,val actorRole:String)
 data class TeacherAttendanceSummary(val teacherId:Long,val teacherName:String,val changes:Int,val present:Int,val absent:Int)
@@ -626,7 +635,7 @@ fun SchoolApp(db: SchoolDb) {
     var feedback by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf("") }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if(uri!=null) { runCatching { context.contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) }; photoUri=uri.toString() }
+        if(uri!=null) { photoUri=runCatching { copyPhotoToAppStorage(context,uri) }.getOrElse { feedback="Photo copy failed: ${it.localizedMessage}"; photoUri } }
     }
     val grades=listOf("Nursery","Prep","1","2","3","4","5","6","7","8")
     fun clearForm() { editingId=-1L;reg="";name="";father="";bform="";grade="Nursery";phone="";photoUri="";show=false }
@@ -732,7 +741,7 @@ fun SchoolApp(db: SchoolDb) {
     var feedback by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf("") }
     val context=LocalContext.current
-    val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if(uri!=null) { runCatching { context.contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) };photoUri=uri.toString() } }
+    val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if(uri!=null) { photoUri=runCatching { copyPhotoToAppStorage(context,uri) }.getOrElse { feedback="Photo copy failed: ${it.localizedMessage}"; photoUri } } }
     fun clearForm() {
         editingId=-1L;name="";father="";cnic="";qual="";grade="";photoUri="";show=false
     }
@@ -1049,7 +1058,8 @@ fun BackupRestorePage(db: SchoolDb) {
                     val file=context.getDatabasePath("aljaffar_school.db")
                     db.writableDatabase.rawQuery("PRAGMA wal_checkpoint(FULL)",null).use { it.moveToFirst() }
                     val bytes=file.readBytes()
-                    val encrypted=SchoolBackup.encrypt(bytes,backupPassword)
+                    val archive=SchoolBackup.createArchive(bytes,java.io.File(context.filesDir,"school_photos"))
+                    val encrypted=SchoolBackup.encrypt(archive,backupPassword)
                     context.contentResolver.openOutputStream(uri)?.use { it.write(encrypted) } ?: error("Backup file save nahi ho saki.")
                     "Encrypted backup successfully saved. Password safe rakhein."
                 }.getOrElse { "Backup failed: ${it.localizedMessage}" } }
@@ -1065,8 +1075,14 @@ fun BackupRestorePage(db: SchoolDb) {
                 val result=withContext(Dispatchers.IO) { runCatching {
                     val encrypted=context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Backup file read nahi ho saki.")
                     val plain=SchoolBackup.decrypt(encrypted,backupPassword)
+                    val isArchive=plain.size>=2 && plain[0]==0x50.toByte() && plain[1]==0x4b.toByte()
                     val temp=java.io.File(context.cacheDir,"restore_check.db")
-                    temp.writeBytes(plain)
+                    if(isArchive) {
+                        val stageDir=java.io.File(context.cacheDir,"restore_validation").apply { mkdirs() }
+                        val stageDb=java.io.File(stageDir,"school.db")
+                        SchoolBackup.restoreArchive(plain,stageDb,java.io.File(stageDir,"photos"))
+                        stageDb.copyTo(temp,overwrite=true)
+                    } else temp.writeBytes(plain)
                     val check=SQLiteDatabase.openDatabase(temp.absolutePath,null,SQLiteDatabase.OPEN_READONLY)
                     val required=setOf("students","teachers","attendance","teacher_permissions","attendance_audit")
                     val found=mutableSetOf<String>()
@@ -1078,7 +1094,12 @@ fun BackupRestorePage(db: SchoolDb) {
                     if(live.exists()) live.copyTo(previous,overwrite=true)
                     db.close()
                     try {
-                        temp.copyTo(live,overwrite=true)
+                        if(isArchive) {
+                            val restoreDir=java.io.File(context.cacheDir,"restore_apply").apply { mkdirs() }
+                            val stagedDb=java.io.File(restoreDir,"school.db")
+                            SchoolBackup.restoreArchive(plain,stagedDb,java.io.File(context.filesDir,"school_photos"))
+                            stagedDb.copyTo(live,overwrite=true)
+                        } else temp.copyTo(live,overwrite=true)
                         db.writableDatabase
                         previous.delete()
                         "Restore successful. App data updated."
@@ -1101,6 +1122,6 @@ fun BackupRestorePage(db: SchoolDb) {
         OutlinedButton(onClick={importLauncher.launch(arrayOf("application/octet-stream","application/zip","*/*"))},enabled=!busy && backupPassword.length>=10,modifier=Modifier.fillMaxWidth()) { Text("Restore From Backup") }
         if(busy) CircularProgressIndicator()
         if(message.isNotBlank()) Text(message,color=if(message.contains("successful") || message.contains("saved")) Green else Color.Red)
-        Text("Note: Is backup mein SQLite school records, teachers, attendance aur audit log shamil hain. Student/teacher photos external URI par hain, is version mein photo files include nahi hotin.",fontSize=12.sp,color=Color.Gray)
+        Text("Backup mein school database aur app ke private storage mein copied student/teacher photos encrypted form mein shamil hoti hain. Purane database-only backups bhi restore kiye ja sakte hain; un mein photos shamil nahi hotin.",fontSize=12.sp,color=Color.Gray)
     }
 }
