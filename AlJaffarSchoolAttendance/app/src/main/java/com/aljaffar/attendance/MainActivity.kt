@@ -372,10 +372,9 @@ fun SchoolApp(db: SchoolDb) {
 @Composable fun StudentsPage(db:SchoolDb,role:String,onChange:()->Unit) {
     val context = LocalContext.current
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        if(uri!=null) runCatching {
-            context.contentResolver.openOutputStream(uri)?.use { StudentCsv.write(db.students(),it) }
-        }.onSuccess { Toast.makeText(context,"Student CSV exported.",Toast.LENGTH_SHORT).show() }
-         .onFailure { Toast.makeText(context,"Export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+        if(uri!=null) runCatching { context.contentResolver.openOutputStream(uri)?.use { StudentCsv.write(db.students(),it) } }
+            .onSuccess { Toast.makeText(context,"Student CSV exported.",Toast.LENGTH_SHORT).show() }
+            .onFailure { Toast.makeText(context,"Export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) runCatching {
@@ -384,27 +383,40 @@ fun SchoolApp(db: SchoolDb) {
         }.onSuccess { count -> onChange();Toast.makeText(context,"Imported $count student rows.",Toast.LENGTH_LONG).show() }
          .onFailure { Toast.makeText(context,"Import failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
     }
-    var query by remember { mutableStateOf("") }; var show by remember { mutableStateOf(false) }
-    var reg by remember { mutableStateOf("") }; var name by remember { mutableStateOf("") }; var father by remember { mutableStateOf("") }
-    var bform by remember { mutableStateOf("") }; var grade by remember { mutableStateOf("Nursery") }; var phone by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    var show by remember { mutableStateOf(false) }
+    var editingId by remember { mutableLongStateOf(-1L) }
+    var archivingId by remember { mutableLongStateOf(-1L) }
+    var reg by remember { mutableStateOf("") }; var name by remember { mutableStateOf("") }
+    var father by remember { mutableStateOf("") }; var bform by remember { mutableStateOf("") }
+    var grade by remember { mutableStateOf("Nursery") }; var phone by remember { mutableStateOf("") }
+    var feedback by remember { mutableStateOf("") }
     val grades=listOf("Nursery","Prep","1","2","3","4","5","6","7","8")
+    fun clearForm() { editingId=-1L;reg="";name="";father="";bform="";grade="Nursery";phone="";show=false }
     Text("Student Registration",fontSize=21.sp,fontWeight=FontWeight.Bold)
     OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search name / class / registration no.")},leadingIcon={Icon(Icons.Default.Search,null)})
-    if(role=="Admin") Button(onClick={show=true},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Add,null);Text(" Add Student") }
+    if(role=="Admin") Button(onClick={clearForm();feedback="";show=true},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Add,null);Text(" Add Student") }
     if(role=="Admin") Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         OutlinedButton(onClick={exportLauncher.launch("AL_JAFFAR_students.csv")},modifier=Modifier.weight(1f)) { Text("Export CSV") }
         OutlinedButton(onClick={importLauncher.launch(arrayOf("text/*","application/csv","application/vnd.ms-excel"))},modifier=Modifier.weight(1f)) { Text("Import CSV") }
     }
+    if(feedback.isNotBlank()) Text(feedback,color=if(feedback.contains("success",true)) Green else Orange)
     val filtered=db.students().filter { it.name.contains(query,true)||it.grade.contains(query,true)||it.reg.contains(query,true) }
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        items(filtered) { s ->
-            Card { Column(Modifier.padding(12.dp)) {
-                Text(s.name,fontWeight=FontWeight.Bold,fontSize=17.sp);Text("Reg: ${s.reg}  •  Class: ${s.grade}")
-                Text("Father: ${s.father}  •  B-Form: ${s.bform}");Text("Mobile: ${s.phone}")
+        items(filtered,key={it.id}) { student ->
+            Card { Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                Text(student.name,fontWeight=FontWeight.Bold,fontSize=17.sp)
+                Text("Reg: ${student.reg}  •  Class: ${student.grade}")
+                Text("Father: ${student.father}  •  B-Form: ${student.bform}")
+                Text("Mobile: ${student.phone}")
+                if(role=="Admin") Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick={editingId=student.id;reg=student.reg;name=student.name;father=student.father;bform=student.bform;grade=student.grade;phone=student.phone;feedback="";show=true}) { Icon(Icons.Default.Edit,null);Text("Edit") }
+                    TextButton(onClick={archivingId=student.id}) { Icon(Icons.Default.Archive,null);Text("Archive") }
+                }
             } }
         }
     }
-    if(show) AlertDialog(onDismissRequest={show=false},title={Text("Add Student")},text={
+    if(show) AlertDialog(onDismissRequest={clearForm()},title={Text(if(editingId==-1L) "Add Student" else "Edit Student")},text={
         Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
             OutlinedTextField(reg,{reg=it},label={Text("Registration No.")})
             OutlinedTextField(name,{name=it},label={Text("Student name")})
@@ -417,9 +429,21 @@ fun SchoolApp(db: SchoolDb) {
             }
             OutlinedTextField(phone,{phone=it},label={Text("Mobile number")})
         }
-    },confirmButton={TextButton(onClick={if(name.isNotBlank()){db.addStudent(reg,name,father,bform,grade,phone);show=false;onChange()}}){Text("Save")}},dismissButton={TextButton(onClick={show=false}){Text("Cancel")}})
+    },confirmButton={TextButton(onClick={
+        if(name.isBlank()) feedback="Student name is required."
+        else if(editingId==-1L) {
+            if(db.addStudent(reg,name,father,bform,grade,phone)){feedback="Student added successfully.";clearForm();onChange()}
+            else feedback=db.studentNumberExists(reg,bform) ?: "Student could not be saved."
+        } else {
+            val error=db.updateStudent(editingId,reg,name,father,bform,grade,phone)
+            if(error==null){feedback="Student updated successfully.";clearForm();onChange()} else feedback=error
+        }
+    }) { Text("Save") }},dismissButton={TextButton(onClick={clearForm()}){Text("Cancel")}})
+    if(archivingId!=-1L) AlertDialog(onDismissRequest={archivingId=-1L},title={Text("Archive student?")},
+        text={Text("This student will be hidden from the active list. Existing attendance history will be retained.")},
+        confirmButton={TextButton(onClick={val ok=db.archiveStudent(archivingId);archivingId=-1L;feedback=if(ok) "Student archived successfully." else "Archive failed.";onChange()}){Text("Archive")}},
+        dismissButton={TextButton(onClick={archivingId=-1L}){Text("Cancel")}})
 }
-
 @Composable fun TeachersPage(db:SchoolDb,role:String,onChange:()->Unit) {
     var show by remember { mutableStateOf(false) }
     var editingId by remember { mutableLongStateOf(-1L) }
