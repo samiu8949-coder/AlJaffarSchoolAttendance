@@ -326,9 +326,10 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         }
         return out
     }
-    fun auditHistory(limit:Int=300):List<AttendanceAuditRecord> {
+    fun auditHistory(fromDay:String="",toDay:String="",search:String="",limit:Int=1000):List<AttendanceAuditRecord> {
         val out=mutableListOf<AttendanceAuditRecord>()
-        readableDatabase.rawQuery("SELECT student_name,day,old_status,new_status,changed_at,actor_role FROM attendance_audit ORDER BY id DESC LIMIT ?",arrayOf(limit.toString())).use {
+        val sql="SELECT student_name,day,old_status,new_status,changed_at,actor_role FROM attendance_audit WHERE (?='' OR day>=?) AND (?='' OR day<=?) AND (?='' OR student_name LIKE '%'||?||'%' OR actor_role LIKE '%'||?||'%') ORDER BY id DESC LIMIT ?"
+        readableDatabase.rawQuery(sql,arrayOf(fromDay,fromDay,toDay,toDay,search,search,search,limit.toString())).use {
             while(it.moveToNext()) out.add(AttendanceAuditRecord(it.getString(0) ?: "",it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: ""))
         }
         return out
@@ -472,7 +473,7 @@ fun SchoolApp(db: SchoolDb) {
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
             NavigationBar {
-                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Student Report","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","CCTV Setup","Notifications","Teacher Performance") else buildList {
+                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Student Report","Attendance Audit","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","CCTV Setup","Notifications","Teacher Performance") else buildList {
                     add("Home")
                     if(db.permission(teacherId,"students")) add("Students")
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
@@ -495,6 +496,7 @@ fun SchoolApp(db: SchoolDb) {
                     "Face Scan" -> if(role=="Admin" || db.permission(teacherId,"attendance")) FaceCameraScreen() else AccessDenied()
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db) else AccessDenied()
                     "Student Report" -> if(role=="Admin" || db.permission(teacherId,"reports")) StudentAttendanceReportPage(db) else AccessDenied()
+                    "Attendance Audit" -> if(role=="Admin") AttendanceAuditPage(db) else AccessDenied()
  
                     "Backup" -> if(role=="Admin") BackupRestorePage(db) else AccessDenied()
                     "Face Consent" -> if(role=="Admin") FaceConsentPage(db) else AccessDenied()
