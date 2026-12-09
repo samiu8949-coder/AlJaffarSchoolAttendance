@@ -175,9 +175,14 @@ The UID link is local to this device/database and must be added on each school
 device that uses that teacher. Deleting or unlinking a local teacher does not
 delete their Firebase Authentication account or revoke its claims; a trusted
 administrator must disable/revoke the Firebase account and claims separately.
-The cloud login currently enables trusted attendance outbox uploads. Teacher
-Firestore listeners are not yet connected to the Teacher screens, so student and
-attendance views still use local SQLite data.
+The cloud login enables trusted attendance outbox uploads and class-scoped
+Firestore listeners for the linked teacher's assigned local class. Mirrored student
+records and the current day's attendance are merged into local SQLite. Pending or
+failed local attendance changes are not overwritten by an incoming cloud record.
+For newly added or changed roster records to reach teacher devices, the Admin must
+enable the separate student mirror claim; otherwise the teacher device still needs
+a locally imported roster. Historical attendance/report downloads, teacher profile
+sync, and full bidirectional conflict resolution are not implemented yet.
 
 
 ## 4B. Student cloud mirror: explicit opt-in
