@@ -42,7 +42,9 @@ object SecureFaceTemplateCrypto {
         val buffer = ByteBuffer.wrap(plain)
         val count = buffer.int
         require(count in 1..4096 && buffer.remaining() == count * 4) { "Corrupt face template." }
-        return FloatArray(count) { buffer.float }
+        val embedding = FloatArray(count) { buffer.float }
+        require(embedding.all { it.isFinite() }) { "Corrupt face template values." }
+        return embedding
     }
 
     fun deleteKey() {
