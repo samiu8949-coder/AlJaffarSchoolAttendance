@@ -40,8 +40,19 @@ class CloudSchoolRepository(
         require(schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}"))) { "Invalid school identifier." }
     }
 
+    private fun validateStudent(student: Student) {
+        require(student.id > 0L) { "Student identifier must be positive." }
+        require(student.reg.length <= 100 && student.name.length <= 200 && student.father.length <= 200) {
+            "Student details exceed the supported cloud field length."
+        }
+        require(student.grade.length <= 80 && student.phone.length <= 40 && student.bform.length <= 40) {
+            "Student details exceed the supported cloud field length."
+        }
+    }
+
     suspend fun uploadStudent(schoolId: String, student: Student) {
         validateSchoolId(schoolId)
+        validateStudent(student)
         val uid = requireSignedInUid()
         val data = hashMapOf<String, Any>(
             "localId" to student.id,
@@ -61,6 +72,8 @@ class CloudSchoolRepository(
 
     suspend fun uploadAttendance(schoolId: String, student: Student, day: String, status: String, markedAt: String) {
         validateSchoolId(schoolId)
+        validateStudent(student)
+        require(markedAt.isNotBlank() && markedAt.length <= 64) { "Attendance timestamp is invalid." }
         val uid = requireSignedInUid()
         require(status == "Present" || status == "Absent") { "Attendance status must be Present or Absent." }
         validateDay(day)
