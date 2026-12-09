@@ -106,17 +106,17 @@ The Android app cannot assign its own roles. Use the repository utility
 Cloud Shell after authenticating with an administrator identity that has
 permission to manage Firebase Authentication users.
 
-1. Install Node.js and the Firebase Admin SDK in a temporary working directory:
-   `npm install firebase-admin`
+1. Install Node.js 18 or newer. From the repository root, install the isolated utility dependency:
+   `cd tools/firebase && npm install`
 2. Authenticate with Application Default Credentials using a trusted admin identity.
    On a workstation, use `gcloud auth application-default login`; in Cloud Shell,
    use the authenticated Cloud Shell identity.
 3. Set the project environment variable:
    `export FIREBASE_PROJECT_ID=aljaffarschoolattendance`
-4. Run the script from the repository root, supplying the Firebase Authentication
+4. From `tools/firebase`, run the script, supplying the Firebase Authentication
    user's UID (not their email address):
-   - Admin: `node tools/firebase/set-custom-claims.mjs <uid> <schoolId> admin`
-   - Teacher: `node tools/firebase/set-custom-claims.mjs <uid> <schoolId> teacher "Class 1,Class 2"`
+   - Admin: `node set-custom-claims.mjs <uid> <schoolId> admin`
+   - Teacher: `node set-custom-claims.mjs <uid> <schoolId> teacher "Class 1,Class 2"`
 5. Use a real, stable school identifier for `<schoolId>`. Teacher class names must
    exactly match the local student `grade` values, including spaces and spelling.
 6. Ask the test user to sign out and sign in again, then open the app's Cloud Sync
