@@ -48,10 +48,32 @@ object StudentXlsx {
 
     fun read(input: InputStream): List<List<String>> {
         val files = mutableMapOf<String, ByteArray>()
+        var expandedBytes = 0L
+        var entryCount = 0
         ZipInputStream(input).use { zip ->
             var item = zip.nextEntry
             while (item != null) {
-                if (!item.isDirectory && (item.name == "xl/worksheets/sheet1.xml" || item.name == "xl/sharedStrings.xml")) files[item.name] = zip.readBytes()
+                entryCount++
+                require(entryCount <= 100) { "Excel workbook contains too many ZIP entries." }
+                if (!item.isDirectory) {
+                    val keep = item.name == "xl/worksheets/sheet1.xml" || item.name == "xl/sharedStrings.xml"
+                    val limit = if (item.name == "xl/worksheets/sheet1.xml") 8 * 1024 * 1024 else 5 * 1024 * 1024
+                    val buffer = ByteArray(8192)
+                    val output = if (keep) java.io.ByteArrayOutputStream() else null
+                    var entryBytes = 0
+                    while (true) {
+                        val count = zip.read(buffer)
+                        if (count < 0) break
+                        expandedBytes += count
+                        entryBytes += count
+                        require(expandedBytes <= 12L * 1024 * 1024) { "Excel workbook is too large after decompression." }
+                        if (keep) {
+                            require(entryBytes <= limit) { "Excel worksheet/shared strings are too large." }
+                            output!!.write(buffer, 0, count)
+                        }
+                    }
+                    if (keep) files[item.name] = output!!.toByteArray()
+                }
                 zip.closeEntry()
                 item = zip.nextEntry
             }
@@ -86,7 +108,7 @@ object StudentXlsx {
                         val raw = cellText.toString()
                         row[column] = if (cellType == "s") shared.getOrNull(raw.toIntOrNull() ?: -1) ?: "" else raw
                     }
-                    "row" -> if (result.isEmpty() || row.any { it.isNotBlank() }) result.add(row.toList())
+                    "row" -> if (result.isEmpty() || row.any { it.isNotBlank() }) { require(result.size < 10001) { "Excel file exceeds the 10,000-row import limit." }; result.add(row.toList()) }
                 }
             }
             event = parser.next()
