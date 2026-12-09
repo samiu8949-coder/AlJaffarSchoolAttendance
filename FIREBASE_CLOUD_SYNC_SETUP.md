@@ -187,6 +187,7 @@ and uploads only changed records when the signed-in Admin token includes
 `studentCloudSyncEnabled: true`. Unchanged records are not rewritten on every run.
 When a previously mirrored student is archived locally, the Admin worker deletes
 that student's cloud document and clears its local sync marker.
+If the Admin revokes or disables `studentCloudSyncEnabled`, the next successful Admin worker run also deletes every student document previously mirrored by this device and clears its local markers.
 
 This is intentionally a separate trusted custom claim; the ordinary
 `cloudSyncEnabled` claim does **not** enable student mirroring. Set
