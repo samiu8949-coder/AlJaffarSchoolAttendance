@@ -63,18 +63,18 @@ This section supersedes older feature-status bullets above where they conflict. 
 - Student attendance XLSX export and class-wise attendance XLSX export.
 - Low-attendance filter/alert below 75% in the student attendance report.
 - Attendance audit history and teacher attendance activity summary.
-- Encrypted local database backup/restore UI using AES-GCM/PBKDF2. Current UI explicitly warns that external student/teacher photo files are not included in the backup.
+- Encrypted backup archive using AES-GCM/PBKDF2 includes the SQLite database and copied student/teacher photos from app-private storage; restore rollback logic is present but still needs device verification.
 - Camera configuration screen for manually supplied RTSP/ONVIF settings. It is not a live camera viewer and does not discover/test V380 Pro devices.
 - Face consent, encrypted template storage and privacy controls exist as foundations. ML Kit face detection is not identity recognition; no production recognition model is integrated.
 - Cloud outbox/status foundation exists. CloudSyncStatusPage explicitly reports cloud sync disabled; Firestore rules require trusted server-side claims and remain intentionally restrictive.
 - XLSX read/write utility exists in StudentXlsx.kt. The existence of the parser alone does not prove end-to-end import preview, validation, duplicate handling or UI wiring; verify those flows on-device before release.
-- Student/teacher photo URI fields and picker flows exist in the current app source, but external photo files are not included in the current encrypted DB backup.
+- Student/teacher photo URI fields and picker flows exist. The current encrypted archive includes the app-private photo directory; verify photo URI continuity after restore on a second device.
 
 ### Release blockers — do not mark project production-complete yet
 1. Build and resolve all compile/resource/dependency errors, then run unit/instrumentation checks.
 2. Test fresh install and database upgrades from every supported prior schema version; verify attendance, student/teacher CRUD, permissions, reports, Excel import/export and backup/restore.
 3. Complete a safe native XLSX import flow with preview, required-column mapping, row-level validation, duplicate summary and explicit confirmation; reject malformed/oversized workbooks safely.
-4. Decide and implement photo backup/export or document a supported photo migration/restore process; database-only backup does not include external photo files.
+4. Verify encrypted photo archive restore, photo URI continuity, WAL/SHM handling and rollback after an interrupted restore on target devices.
 5. Security review: remove/rework default teacher password 1234 as a production credential; ensure first-login password change and Admin-only reset are enforced. Validate teacher permissions at every sensitive action, not only navigation visibility.
 6. Cloud: provision identities and custom claims only from a trusted backend; implement retry-safe two-way sync and conflict policy; test Firestore/Storage rules in emulator, including cross-school denial. Keep cloud sync disabled until all are complete.
 7. CCTV: obtain exact V380 Pro camera model/firmware and determine whether ONVIF/RTSP is available; implement and test discovery/stream connection only against that supported device. Current camera screen is configuration-only.
