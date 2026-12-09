@@ -79,6 +79,7 @@ data class AttendanceRecord(val studentName:String, val fatherName:String, val g
 data class AttendanceAuditRecord(val studentName:String,val day:String,val oldStatus:String,val newStatus:String,val changedAt:String,val actorRole:String)
 data class TeacherAttendanceSummary(val teacherId:Long,val teacherName:String,val changes:Int,val present:Int,val absent:Int)
 data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val markedStudents:Int,val present:Int,val absent:Int) { val rate:Double get()=if(markedStudents==0) 0.0 else present*100.0/markedStudents }
+data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else present*100.0/markedDays }
  }
 
@@ -378,6 +379,22 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         val sql="SELECT s.grade,COUNT(DISTINCT s.id),COUNT(DISTINCT CASE WHEN a.id IS NOT NULL THEN s.id END),COALESCE(SUM(CASE WHEN a.status='Present' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.status='Absent' THEN 1 ELSE 0 END),0) FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.day>=? AND a.day<=? WHERE s.active=1 GROUP BY s.grade ORDER BY s.grade"
         readableDatabase.rawQuery(sql,arrayOf(fromDay,toDay)).use {
             while(it.moveToNext()) out.add(ClassAttendanceSummary(it.getString(0) ?: "",it.getInt(1),it.getInt(2),it.getInt(3),it.getInt(4)))
+        }
+        return out
+    }
+    fun studentMonthAttendance(studentId:Long,year:Int,month:Int):List<StudentDayAttendance> {
+        if(month !in 1..12 || year !in 2000..2100) return emptyList()
+        val start="$year-${month.toString().padStart(2,'0')}-01"
+        val cal=Calendar.getInstance().apply { set(year,month-1,1) }
+        val max=cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+        val end="$year-${month.toString().padStart(2,'0')}-${max.toString().padStart(2,'0')}"
+        val out=mutableListOf<StudentDayAttendance>()
+        readableDatabase.rawQuery("SELECT day,status FROM attendance WHERE student_id=? AND day>=? AND day<=?",arrayOf(studentId.toString(),start,end)).use {
+            while(it.moveToNext()) {
+                val day=it.getString(0) ?: ""
+                val number=day.takeLast(2).toIntOrNull() ?: continue
+                out.add(StudentDayAttendance(number,it.getString(1) ?: ""))
+            }
         }
         return out
     }
