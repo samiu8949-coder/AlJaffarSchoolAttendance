@@ -145,6 +145,66 @@ class CloudSchoolRepository(
             }
     }
 
+    /**
+     * Class-scoped listeners for Firebase-authenticated teachers.
+     *
+     * Firestore rules are authorization checks, not filters. These queries include
+     * the teacher's trusted classIds so Firestore can prove every returned document
+     * belongs to an assigned class. Never call the broad Admin listeners for a teacher.
+     */
+    fun observeStudentsForTeacher(
+        schoolId: String,
+        assignedClassIds: List<String>,
+        onData: (List<Map<String, Any>>) -> Unit,
+        onError: (Exception) -> Unit
+    ): ListenerRegistration {
+        validateSchoolId(schoolId)
+        requireSignedInUid()
+        val classes = assignedClassIds.map(String::trim).filter(String::isNotEmpty).distinct()
+        require(classes.isNotEmpty()) { "No classes are assigned to this teacher." }
+        require(classes.size <= 30) { "A teacher can subscribe to at most 30 classes at once." }
+        require(classes.all { it.length <= 80 }) { "An assigned class name is too long." }
+
+        val registration = schoolDocument(schoolId).collection("students")
+            .whereIn("className", classes)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    onError(error)
+                    return@addSnapshotListener
+                }
+                onData(snapshot?.documents?.mapNotNull { it.data } ?: emptyList())
+            }
+        return registration
+    }
+
+    fun observeAttendanceForTeacher(
+        schoolId: String,
+        day: String,
+        assignedClassIds: List<String>,
+        onData: (List<Map<String, Any>>) -> Unit,
+        onError: (Exception) -> Unit
+    ): ListenerRegistration {
+        validateSchoolId(schoolId)
+        requireSignedInUid()
+        validateDay(day)
+        val classes = assignedClassIds.map(String::trim).filter(String::isNotEmpty).distinct()
+        require(classes.isNotEmpty()) { "No classes are assigned to this teacher." }
+        require(classes.size <= 30) { "A teacher can subscribe to at most 30 classes at once." }
+        require(classes.all { it.length <= 80 }) { "An assigned class name is too long." }
+
+        val registration = schoolDocument(schoolId).collection("attendance")
+            .whereEqualTo("day", day)
+            .whereIn("className", classes)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    onError(error)
+                    return@addSnapshotListener
+                }
+                onData(snapshot?.documents?.mapNotNull { it.data } ?: emptyList())
+            }
+        return registration
+    }
+
     fun removeListener(registration: ListenerRegistration?) {
         registration?.remove()
     }
