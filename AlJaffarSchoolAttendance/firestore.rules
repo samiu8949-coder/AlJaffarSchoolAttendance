@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Secure default: no client can read or write school data until
+    // role-based rules are implemented and tested.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
