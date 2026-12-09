@@ -6,63 +6,110 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.InetSocketAddress
+import java.net.Socket
+
+private data class SavedCamera(val id:String,val name:String,val brand:String,val model:String,val protocol:String,val host:String,val port:Int,val path:String)
+
+private fun readSavedCameras(raw:String?):List<SavedCamera> = runCatching {
+    val array=JSONArray(raw ?: "[]")
+    (0 until array.length()).map { i ->
+        val o=array.getJSONObject(i)
+        SavedCamera(o.getString("id"),o.getString("name"),o.optString("brand"),o.optString("model"),o.getString("protocol"),o.getString("host"),o.getInt("port"),o.optString("path"))
+    }
+}.getOrDefault(emptyList())
 
 @Composable
 fun CameraConfigurationPage() {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("camera_setup", android.content.Context.MODE_PRIVATE) }
-    var cameraName by remember { mutableStateOf(prefs.getString("name", "") ?: "") }
-    var cameraType by remember { mutableStateOf(prefs.getString("type", "V380 Pro") ?: "V380 Pro") }
-    var protocol by remember { mutableStateOf(prefs.getString("protocol", "RTSP") ?: "RTSP") }
-    var host by remember { mutableStateOf(prefs.getString("host", "") ?: "") }
-    var port by remember { mutableStateOf(prefs.getString("port", "554") ?: "554") }
-    var streamPath by remember { mutableStateOf(prefs.getString("path", "") ?: "") }
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("") }
+    val context=LocalContext.current
+    val prefs=remember { context.getSharedPreferences("camera_setup",android.content.Context.MODE_PRIVATE) }
+    val scope=rememberCoroutineScope()
+    var cameras by remember { mutableStateOf(readSavedCameras(prefs.getString("cameras",null))) }
+    var name by remember { mutableStateOf("") }
+    var brand by remember { mutableStateOf("") }
+    var model by remember { mutableStateOf("") }
+    var protocol by remember { mutableStateOf("RTSP") }
+    var host by remember { mutableStateOf("") }
+    var port by remember { mutableStateOf("554") }
+    var path by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var testingId by remember { mutableStateOf("") }
+    var connectionResults by remember { mutableStateOf<Map<String,String>>(emptyMap()) }
 
-    Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("CCTV Camera Setup", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text("Manual configuration • V380 Pro / Hikvision", fontSize = 12.sp)
-        OutlinedTextField(cameraName, { cameraName = it }, label = { Text("Camera name") }, modifier = Modifier.fillMaxWidth())
-        Text("Camera type")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("V380 Pro", "Hikvision", "Other ONVIF").forEach { item ->
-                FilterChip(selected = cameraType == item, onClick = { cameraType = item }, label = { Text(item) })
+    fun persist(updated:List<SavedCamera>) {
+        cameras=updated
+        val array=JSONArray()
+        updated.forEach { c ->
+            array.put(JSONObject().put("id",c.id).put("name",c.name).put("brand",c.brand).put("model",c.model).put("protocol",c.protocol).put("host",c.host).put("port",c.port).put("path",c.path))
+        }
+        prefs.edit().putString("cameras",array.toString()).apply()
+    }
+
+    Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text("Universal Network Camera Setup",fontSize=22.sp,fontWeight=FontWeight.Bold)
+        Text("Add multiple IP cameras from different companies. Brand/model is optional; connection uses the camera's network address and enabled service.")
+        OutlinedTextField(name,{name=it},label={Text("Camera name (e.g. Main Gate)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        OutlinedTextField(brand,{brand=it},label={Text("Company / brand (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        OutlinedTextField(model,{model=it},label={Text("Model / firmware (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        Text("Network protocol")
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf("RTSP","ONVIF","HTTP-MJPEG").forEach { item ->
+                FilterChip(selected=protocol==item,onClick={protocol=item;port=when(item){"RTSP"->"554";"ONVIF"->"80";else->"80"}},label={Text(item)})
             }
         }
-        Text("Connection protocol")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("RTSP", "ONVIF").forEach { item ->
-                FilterChip(selected = protocol == item, onClick = { protocol = item }, label = { Text(item) })
+        OutlinedTextField(host,{host=it},label={Text("Camera IP address / hostname")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        OutlinedTextField(port,{port=it},label={Text("Service port")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        OutlinedTextField(path,{path=it},label={Text("Stream / service path (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        Text("Common defaults: RTSP 554, ONVIF often 80/8080, HTTP-MJPEG often 80. Use the actual port and path supplied by the manufacturer.")
+        Button(onClick={
+            val p=port.toIntOrNull()
+            if(name.isBlank() || host.isBlank() || p==null || p !in 1..65535) status="Camera name, IP/hostname aur valid port enter karein."
+            else {
+                val entry=SavedCamera(java.util.UUID.randomUUID().toString(),name.trim(),brand.trim(),model.trim(),protocol,host.trim(),p,path.trim())
+                persist(cameras+entry);name="";brand="";model="";host="";path=""
+                status="Camera configuration saved on this phone."
             }
-        }
-        OutlinedTextField(host, { host = it }, label = { Text("Camera IP / hostname") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(port, { port = it }, label = { Text("Port") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(streamPath, { streamPath = it }, label = { Text("RTSP stream path (optional)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(username, { username = it }, label = { Text("Camera username (not saved)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(password, { password = it }, label = { Text("Camera password (not saved)") }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(), singleLine = true)
-        Button(onClick = {
-            val portNumber = port.toIntOrNull()
-            if (cameraName.isBlank() || host.isBlank() || portNumber == null || portNumber !in 1..65535) {
-                message = "Camera name, IP/hostname aur valid port enter karein."
-            } else {
-                prefs.edit().putString("name", cameraName.trim()).putString("type", cameraType)
-                    .putString("protocol", protocol).putString("host", host.trim())
-                    .putString("port", portNumber.toString()).putString("path", streamPath.trim()).apply()
-                username = ""; password = ""
-                message = "Basic camera settings saved on this phone. Credentials were not saved."
-            }
-        }, modifier = Modifier.fillMaxWidth()) { Text("Save Camera Settings") }
-        OutlinedButton(onClick = { username = ""; password = ""; message = "Credential fields cleared. Connection testing is not enabled yet." }, modifier = Modifier.fillMaxWidth()) { Text("Clear Credentials") }
-        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
+        },modifier=Modifier.fillMaxWidth()) { Text("Add Camera") }
+        if(status.isNotBlank()) Text(status,color=MaterialTheme.colorScheme.primary)
         HorizontalDivider()
-        Text("Connection status: NOT TESTED", fontWeight = FontWeight.Bold)
-        Text("Live preview, ONVIF discovery and RTSP connection testing are not active in this foundation. Camera compatibility depends on exact model, firmware, enabled services and stream profile.")
-        Text("Security: username/password are intentionally not persisted. Do not enter real credentials until encrypted credential storage and connection testing are implemented.")
-        Text("Privacy: use cameras only in authorized school areas. Avoid toilets, changing areas and other private spaces. Follow local law and inform staff/guardians where required.")
+        Text("Saved cameras (${cameras.size})",fontWeight=FontWeight.Bold,fontSize=18.sp)
+        if(cameras.isEmpty()) Text("Abhi koi camera add nahi hua.")
+        cameras.forEach { camera ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                    Text(camera.name,fontWeight=FontWeight.Bold,fontSize=17.sp)
+                    Text(listOf(camera.brand,camera.model).filter{it.isNotBlank()}.joinToString(" • ").ifBlank{"Generic IP camera"})
+                    Text("${camera.protocol} • ${camera.host}:${camera.port}${camera.path}")
+                    Text(connectionResults[camera.id] ?: "Connection: Not tested",color=MaterialTheme.colorScheme.secondary)
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(enabled=testingId.isBlank(),onClick={
+                            testingId=camera.id
+                            connectionResults=connectionResults+(camera.id to "Testing TCP reachability…")
+                            scope.launch {
+                                val result=withContext(Dispatchers.IO) {
+                                    runCatching { Socket().use { socket -> socket.connect(InetSocketAddress(camera.host,camera.port),4000); "Network port reachable. Video/login is not yet verified." } }
+                                        .getOrElse {"Connection failed: ${it.localizedMessage ?: "host unreachable"}"}
+                                }
+                                connectionResults=connectionResults+(camera.id to result);testingId=""
+                            }
+                        }) { Text(if(testingId==camera.id) "Testing…" else "Test Network") }
+                        TextButton(onClick={persist(cameras.filterNot{it.id==camera.id});connectionResults=connectionResults-camera.id}) { Text("Remove") }
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+        Text("Compatibility & security",fontWeight=FontWeight.Bold)
+        Text("This is a general IP-camera configuration layer, not a guarantee every camera can stream. RTSP, ONVIF and MJPEG are common standards; cameras using private cloud/P2P apps or proprietary protocols may not allow direct local connection.")
+        Text("Test Network checks only whether the IP/port accepts a TCP connection. It does not confirm video, login, ONVIF discovery or stream decoding.")
+        Text("Camera and phone/tablet should share a reachable LAN. Router client isolation, VLAN/firewall rules, disabled services or changed ports can block access.")
+        Text("Credentials are not collected or stored. Do not expose camera ports to the public internet; prefer a trusted VPN. Use cameras only in authorized school areas and inform staff/guardians as required.")
     }
 }
