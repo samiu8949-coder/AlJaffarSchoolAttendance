@@ -40,7 +40,7 @@ import com.google.mlkit.vision.face.FaceDetectorOptions
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/** Live camera face DETECTION only; no student identity matching or attendance. */
+/** Live camera and still-image face DETECTION. Identity recognition is not enabled yet. */
 @Composable
 fun FaceCameraScreen() {
     val context = LocalContext.current
@@ -49,16 +49,52 @@ fun FaceCameraScreen() {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     var faceCount by remember { mutableIntStateOf(0) }
+    var photoFaceCount by remember { mutableIntStateOf(0) }
+    var photoStatus by remember { mutableStateOf("No photo selected.") }
     var cameraError by remember { mutableStateOf("") }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         hasPermission = it
         if (!it) cameraError = "Camera permission is required to start the live preview."
     }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            photoStatus = "Analyzing selected image..."
+            try {
+                val image = InputImage.fromFilePath(context, uri)
+                val detector = FaceDetection.getClient(
+                    FaceDetectorOptions.Builder()
+                        .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+                        .build()
+                )
+                detector.process(image)
+                    .addOnSuccessListener { faces ->
+                        photoFaceCount = faces.size
+                        photoStatus = "Photo analysis complete. Faces detected: ${faces.size}. Identity matching is not active."
+                        detector.close()
+                    }
+                    .addOnFailureListener { error ->
+                        photoStatus = error.localizedMessage ?: "Could not analyze this photo."
+                        detector.close()
+                    }
+            } catch (error: Exception) {
+                photoStatus = error.localizedMessage ?: "Could not open selected photo."
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Live Camera — Face Detection", style = MaterialTheme.typography.titleLarge)
-        Text("This test detects how many faces are visible. It does NOT identify students or mark attendance yet.")
+        Text("Student Face Scan", style = MaterialTheme.typography.titleLarge)
+        Text("Live video and photo face detection. This screen does not identify students or mark attendance.")
+        Button(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+            Text("Select Single / Group Photo")
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp)) {
+                Text(photoStatus)
+                Text("Faces detected in selected photo: $photoFaceCount")
+            }
+        }
         if (!hasPermission) {
             Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) { Text("Allow Camera") }
         } else {
@@ -74,8 +110,8 @@ fun FaceCameraScreen() {
             )
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
-                    Text("Faces currently detected: $faceCount", style = MaterialTheme.typography.titleMedium)
-                    Text("Student identity matching and attendance are intentionally disabled in this first milestone.")
+                    Text("Faces currently detected in live video: $faceCount", style = MaterialTheme.typography.titleMedium)
+                    Text("Student identity matching and attendance are not enabled.")
                 }
             }
         }
