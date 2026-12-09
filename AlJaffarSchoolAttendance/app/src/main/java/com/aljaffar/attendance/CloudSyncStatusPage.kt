@@ -41,7 +41,7 @@ fun CloudSyncStatusPage(db: SchoolDb) {
                     val role = claims["role"] as? String
                     val enabled = claims["cloudSyncEnabled"] as? Boolean == true
                     val validSchool = schoolId?.matches(Regex("[A-Za-z0-9_-]{3,64}")) == true
-                    claimsReady = enabled && validSchool && role in setOf("admin", "teacher")
+                    claimsReady = enabled && validSchool && (role == "admin" || role == "teacher")
                     claimStatus = if (claimsReady) {
                         "Trusted claims detected: $role • school $schoolId. Deployment and end-to-end access still need verification."
                     } else {
