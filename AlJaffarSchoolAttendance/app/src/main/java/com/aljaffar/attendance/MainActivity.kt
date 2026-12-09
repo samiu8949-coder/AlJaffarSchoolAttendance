@@ -926,13 +926,13 @@ fun SchoolApp(db: SchoolDb) {
         }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize().background(Color(0xFFF6F8FD)).padding(14.dp)) {
                 when(page) {
-                    "Home" -> HomePage(db,role,{page="Face Scan"})
+                    "Home" -> HomePage(db,role,teacherId,{page="Face Scan"})
                     "Students" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentsPage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,{refresh++}) else AccessDenied()
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Attendance Timing" -> if(role=="Admin") AttendanceTimingPage() else AccessDenied()
                     "Face Scan" -> if(role=="Admin" || db.permission(teacherId,"attendance")) FaceCameraScreen() else AccessDenied()
-                    "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db) else AccessDenied()
+                    "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db,role,teacherId,refresh) else AccessDenied()
                     "Student Report" -> if(role=="Admin" || db.permission(teacherId,"reports")) StudentAttendanceReportPage(db) else AccessDenied()
                     "Attendance Audit" -> if(role=="Admin") AttendanceAuditPage(db) else AccessDenied()
                     "Class Summary" -> if(role=="Admin" || db.permission(teacherId,"reports")) ClassAttendanceSummaryPage(db) else AccessDenied()
@@ -961,8 +961,11 @@ fun SchoolApp(db: SchoolDb) {
         colors=TopAppBarDefaults.topAppBarColors(containerColor=Blue,titleContentColor=Color.White))
 }
 
-@Composable fun HomePage(db:SchoolDb,role:String,onScan:()->Unit) {
-    val total=db.students().size; val present=db.todayCount("Present"); val absent=db.todayCount("Absent")
+@Composable fun HomePage(db:SchoolDb,role:String,teacherId:Long,onScan:()->Unit) {
+    val visibleStudents=if(role=="Teacher") db.studentsForTeacher(teacherId) else db.students()
+    val total=visibleStudents.size
+    val present=visibleStudents.count { db.status(it.id)=="Present" }
+    val absent=visibleStudents.count { db.status(it.id)=="Absent" }
     Text("Welcome, $role",fontSize=22.sp,fontWeight=FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -1331,13 +1334,14 @@ fun SchoolApp(db: SchoolDb) {
     }
 }
 
-@Composable fun ReportsPage(db:SchoolDb) {
+@Composable fun ReportsPage(db:SchoolDb,role:String,teacherId:Long,refreshKey:Int) {
     val today=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+    val assignedGrade=if(role=="Teacher") db.teacherAssignedGrade(teacherId) else ""
     var fromDay by remember { mutableStateOf(today) }
     var toDay by remember { mutableStateOf(today) }
-    var grade by remember { mutableStateOf("All") }
+    var grade by remember(role,teacherId) { mutableStateOf(if(role=="Teacher") assignedGrade else "All") }
     var dateError by remember { mutableStateOf("") }
-    val grades=listOf("All","Nursery","Prep","1","2","3","4","5","6","7","8")
+    val grades=if(role=="Teacher") listOf(assignedGrade).filter { it.isNotBlank() } else listOf("All","Nursery","Prep","1","2","3","4","5","6","7","8")
     val validDates = remember(fromDay,toDay) {
         runCatching {
             val format=SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }
@@ -1346,7 +1350,8 @@ fun SchoolApp(db: SchoolDb) {
             from.time <= to.time
         }.getOrDefault(false)
     }
-    val records=if(validDates) db.attendanceHistory(fromDay,toDay,if(grade=="All") "" else grade) else emptyList()
+    val reportGrade=if(role=="Teacher") assignedGrade else if(grade=="All") "" else grade
+    val records=remember(fromDay,toDay,reportGrade,validDates,refreshKey) { if(validDates) db.attendanceHistory(fromDay,toDay,reportGrade) else emptyList() }
     val present=records.count { it.status=="Present" }
     val absent=records.count { it.status=="Absent" }
     val classSummaries=records.groupBy { it.grade }.toSortedMap().map { (className,items) ->
