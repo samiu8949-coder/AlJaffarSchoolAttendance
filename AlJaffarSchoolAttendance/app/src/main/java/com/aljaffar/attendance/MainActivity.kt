@@ -417,7 +417,7 @@ fun SchoolApp(db: SchoolDb) {
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
             NavigationBar {
-                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Backup","Face Consent","Face Enroll") else buildList {
+                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Backup","Face Consent","Face Enroll","Biometric Privacy") else buildList {
                     add("Home")
                     if(db.permission(teacherId,"students")) add("Students")
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
@@ -443,6 +443,7 @@ fun SchoolApp(db: SchoolDb) {
                     "Backup" -> if(role=="Admin") BackupRestorePage(db) else AccessDenied()
                     "Face Consent" -> if(role=="Admin") FaceConsentPage(db) else AccessDenied()
                     "Face Enroll" -> if(role=="Admin") FaceEnrollmentPage(db) else AccessDenied()
+                    "Biometric Privacy" -> if(role=="Admin") BiometricPrivacyPage(db) else AccessDenied()
                     "Account" -> if(role=="Teacher") TeacherAccountPage(db,teacherId,username,{username=it}) else AccessDenied()
                 }
             }
