@@ -357,9 +357,10 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         }
         return out
     }
-    fun markUnmarkedAbsentAfterCutoff(cutoffHour:Int = 9):Int {
+    fun markUnmarkedAbsentAfterCutoff(cutoffHour:Int = 9, cutoffMinute:Int = 0):Int {
         val now=java.util.Calendar.getInstance()
-        if(now.get(java.util.Calendar.HOUR_OF_DAY) < cutoffHour) return 0
+        val currentMinutes=now.get(java.util.Calendar.HOUR_OF_DAY)*60+now.get(java.util.Calendar.MINUTE)
+        if(currentMinutes < cutoffHour*60+cutoffMinute) return 0
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
         val stamp=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
         val cursor=readableDatabase.rawQuery("SELECT id FROM students WHERE id NOT IN (SELECT student_id FROM attendance WHERE day=?)",arrayOf(day))
@@ -722,14 +723,19 @@ fun SchoolApp(db: SchoolDb) {
     var q by remember { mutableStateOf("") }
     var autoMarked by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
-    LaunchedEffect(Unit) { autoMarked = withContext(Dispatchers.IO) { db.markUnmarkedAbsentAfterCutoff(9) } }
+    LaunchedEffect(Unit) {
+        val cutoffPrefs=context.getSharedPreferences("school_notification_settings",Context.MODE_PRIVATE)
+        val cutoffHour=cutoffPrefs.getInt("attendance_cutoff_hour",9)
+        val cutoffMinute=cutoffPrefs.getInt("attendance_cutoff_minute",0)
+        autoMarked = withContext(Dispatchers.IO) { db.markUnmarkedAbsentAfterCutoff(cutoffHour,cutoffMinute) }
+    }
     val allStudents = remember(refreshKey) { db.students() }
     val visibleStudents = remember(allStudents,q) { allStudents.filter { it.name.contains(q,true) || it.grade.contains(q,true) || it.reg.contains(q,true) } }
     val statusById = remember(refreshKey,allStudents) { allStudents.associate { it.id to db.status(it.id) } }
     // Bulk absent messaging always covers the whole school, independent of the search filter.
     val absentStudents = allStudents.filter { statusById[it.id] == "Absent" && it.phone.isNotBlank() }
     Text("Daily Attendance",fontSize=22.sp,fontWeight=FontWeight.Bold)
-    if(autoMarked>0) Text("$autoMarked unmarked students were automatically marked absent after 9:00 AM.",color=Orange,fontSize=12.sp)
+    if(autoMarked>0) Text("$autoMarked unmarked students were automatically marked absent after the configured cut-off time.",color=Orange,fontSize=12.sp)
     Text(SimpleDateFormat("EEEE, dd MMM yyyy",Locale.getDefault()).format(Date()),color=Color.Gray)
     OutlinedTextField(q,{q=it},modifier=Modifier.fillMaxWidth(),label={Text("Search student / class")},leadingIcon={Icon(Icons.Default.Search,null)})
     if(role=="Admin") {
