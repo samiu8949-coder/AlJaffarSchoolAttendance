@@ -3,7 +3,6 @@
 package com.aljaffar.attendance
 
 import android.graphics.BitmapFactory
-import android.graphics.BitmapFactory
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -16,9 +15,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.Toast
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -90,7 +86,6 @@ data class TeacherAttendanceSummary(val teacherId:Long,val teacherName:String,va
 data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val markedStudents:Int,val present:Int,val absent:Int) { val rate:Double get()=if(markedStudents==0) 0.0 else present*100.0/markedStudents }
 data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else present*100.0/markedDays }
- }
 
 class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 10) {
     override fun onCreate(db: SQLiteDatabase) {
