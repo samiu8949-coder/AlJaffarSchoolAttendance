@@ -47,13 +47,19 @@ class MainActivity : ComponentActivity() {
 data class Student(val id: Long, val reg: String, val name: String, val father: String, val bform: String, val grade: String, val phone: String)
 data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String)
 
-class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 1) {
+class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT)")
         db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT)")
         db.execSQL("CREATE TABLE attendance(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, day TEXT, status TEXT, marked_at TEXT, UNIQUE(student_id,day))")
+        db.execSQL("CREATE TABLE teacher_permissions(teacher_id INTEGER PRIMARY KEY, attendance INTEGER NOT NULL DEFAULT 1, students INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0, sms INTEGER NOT NULL DEFAULT 0, teacher_manage INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(teacher_id) REFERENCES teachers(id) ON DELETE CASCADE)")
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS teacher_permissions(teacher_id INTEGER PRIMARY KEY, attendance INTEGER NOT NULL DEFAULT 1, students INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0, sms INTEGER NOT NULL DEFAULT 0, teacher_manage INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(teacher_id) REFERENCES teachers(id) ON DELETE CASCADE)")
+            db.execSQL("INSERT OR IGNORE INTO teacher_permissions(teacher_id) SELECT id FROM teachers")
+        }
+    }
     fun students(): List<Student> {
         val out = mutableListOf<Student>()
         readableDatabase.rawQuery("SELECT id,reg,name,father,bform,grade,phone FROM students ORDER BY name", null).use {
@@ -70,9 +76,28 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             while(it.moveToNext()) out.add(Teacher(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: ""))
         }; return out
     }
-    fun addTeacher(name:String,father:String,cnic:String,qualification:String,grade:String) {
+    fun addTeacher(name:String,father:String,cnic:String,qualification:String,grade:String):Boolean {
         val v=ContentValues().apply { put("name",name);put("father",father);put("cnic",cnic);put("qualification",qualification);put("grade",grade);put("username",cnic);put("password","1234") }
-        writableDatabase.insertWithOnConflict("teachers",null,v,SQLiteDatabase.CONFLICT_REPLACE)
+        val id=writableDatabase.insertWithOnConflict("teachers",null,v,SQLiteDatabase.CONFLICT_IGNORE)
+        if(id == -1L) return false
+        writableDatabase.execSQL("INSERT OR IGNORE INTO teacher_permissions(teacher_id) VALUES(?)", arrayOf(id))
+        return true
+    }
+    fun authenticateTeacher(login:String, pass:String):Teacher? {
+        readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade FROM teachers WHERE (username=? OR cnic=?) AND password=?", arrayOf(login,login,pass)).use {
+            return if(it.moveToFirst()) Teacher(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "") else null
+        }
+    }
+    fun permission(teacherId:Long, key:String):Boolean {
+        val allowed=setOf("attendance","students","reports","sms","teacher_manage")
+        if(key !in allowed) return false
+        readableDatabase.rawQuery("SELECT $key FROM teacher_permissions WHERE teacher_id=?", arrayOf(teacherId.toString())).use { return it.moveToFirst() && it.getInt(0)==1 }
+    }
+    fun setPermission(teacherId:Long,key:String,enabled:Boolean) {
+        val allowed=setOf("attendance","students","reports","sms","teacher_manage")
+        if(key !in allowed) return
+        val values=ContentValues().apply { put(key,if(enabled) 1 else 0) }
+        writableDatabase.update("teacher_permissions",values,"teacher_id=?", arrayOf(teacherId.toString()))
     }
     fun mark(studentId:Long,status:String) {
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
@@ -94,6 +119,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
 fun SchoolApp(db: SchoolDb) {
     var loggedIn by remember { mutableStateOf(false) }
     var role by remember { mutableStateOf("Admin") }
+    var teacherId by remember { mutableLongStateOf(-1L) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var page by remember { mutableStateOf("Home") }
@@ -115,16 +141,22 @@ fun SchoolApp(db: SchoolDb) {
             OutlinedTextField(password,{password=it},label={Text("Password")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
             if(error.isNotBlank()) Text(error,color=Color.Red)
             Button(onClick={
-                val ok = if(role=="Admin") username=="admin" && password=="admin123"
-                         else db.teachers().any { it.cnic==username && password=="1234" }
-                if(ok){loggedIn=true;error=""}else error="Login details are incorrect."
+                val teacher = if(role=="Teacher") db.authenticateTeacher(username.trim(),password) else null
+                val ok = if(role=="Admin") username=="admin" && password=="admin123" else teacher != null
+                if(ok){loggedIn=true;error="";if(teacher!=null) teacherId=teacher.id}else error="Login details are incorrect."
             },modifier=Modifier.fillMaxWidth().padding(top=16.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue)) { Text("LOGIN",fontSize=18.sp) }
             Text("Initial Admin: admin / admin123",modifier=Modifier.padding(top=14.dp),color=Color.Gray,fontSize=12.sp)
         }
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
             NavigationBar {
-                listOf("Home","Students","Teachers","Attendance","Reports").forEach { item ->
+                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports") else buildList {
+                    add("Home")
+                    if(db.permission(teacherId,"students")) add("Students")
+                    if(db.permission(teacherId,"teacher_manage")) add("Teachers")
+                    if(db.permission(teacherId,"attendance")) add("Attendance")
+                    if(db.permission(teacherId,"reports")) add("Reports")
+                }).forEach { item ->
                     NavigationBarItem(selected=page==item,onClick={page=item;refresh++},icon={
                         Icon(when(item){"Home"->Icons.Default.Home;"Students"->Icons.Default.People;"Teachers"->Icons.Default.School;"Attendance"->Icons.Default.CheckCircle;else->Icons.Default.Assessment},null)
                     },label={Text(item)})
@@ -134,10 +166,10 @@ fun SchoolApp(db: SchoolDb) {
             Column(Modifier.padding(pad).fillMaxSize().background(Color(0xFFF6F8FD)).padding(14.dp)) {
                 when(page) {
                     "Home" -> HomePage(db,role,{page="Attendance"})
-                    "Students" -> StudentsPage(db,role,{refresh++})
-                    "Teachers" -> TeachersPage(db,role,{refresh++})
-                    "Attendance" -> AttendancePage(db,role,{refresh++})
-                    else -> ReportsPage(db)
+                    "Students" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentsPage(db,role,{refresh++}) else AccessDenied()
+                    "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,{refresh++}) else AccessDenied()
+                    "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,{refresh++}) else AccessDenied()
+                    "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db) else AccessDenied()
                 }
             }
         }
@@ -231,7 +263,7 @@ fun SchoolApp(db: SchoolDb) {
             OutlinedTextField(grade,{grade=it},label={Text("Class assigned")})
             Text("Default username = CNIC; default password = 1234",fontSize=12.sp)
         }
-    },confirmButton={TextButton(onClick={if(name.isNotBlank()&&cnic.isNotBlank()){db.addTeacher(name,father,cnic,qual,grade);show=false;onChange()}}){Text("Save")}})
+    },confirmButton={TextButton(onClick={if(name.isNotBlank()&&cnic.isNotBlank()){if(db.addTeacher(name,father,cnic,qual,grade)){show=false;onChange()}}}){Text("Save")}})
 }
 
 @Composable fun AttendancePage(db:SchoolDb,role:String,onChange:()->Unit) {
@@ -247,6 +279,14 @@ fun SchoolApp(db: SchoolDb) {
                 TextButton(onClick={db.mark(s.id,"Absent");onChange()}){Text("Absent",color=Color.Red)}
             } }
         }
+    }
+}
+
+@Composable fun AccessDenied() {
+    Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+        Icon(Icons.Default.Lock,null,tint=Orange,modifier=Modifier.size(44.dp))
+        Text("Access not allowed",fontWeight=FontWeight.Bold,fontSize=20.sp)
+        Text("Please contact Admin to enable this permission.")
     }
 }
 
