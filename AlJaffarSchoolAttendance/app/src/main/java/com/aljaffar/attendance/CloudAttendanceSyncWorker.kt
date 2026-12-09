@@ -123,8 +123,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
 
     private fun studentFingerprint(student: Student): String {
         val canonical = listOf(
-            student.id.toString(), student.reg, student.name, student.father,
-            student.bform, student.grade, student.phone
+            student.id.toString(), student.reg, student.name, student.grade
         ).joinToString("\u001F")
         val digest = java.security.MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
