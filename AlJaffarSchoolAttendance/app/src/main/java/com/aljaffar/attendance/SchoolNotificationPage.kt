@@ -13,6 +13,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -24,6 +26,8 @@ fun SchoolNotificationPage() {
     val prefs = remember { context.getSharedPreferences("school_notification_settings", Context.MODE_PRIVATE) }
     var enabled by remember { mutableStateOf(prefs.getBoolean("attendance_reminder_enabled", false)) }
     var message by remember { mutableStateOf("") }
+    var cutoffHour by remember { mutableStateOf(prefs.getInt("attendance_cutoff_hour",9).toString().padStart(2,'0')) }
+    var cutoffMinute by remember { mutableStateOf(prefs.getInt("attendance_cutoff_minute",0).toString().padStart(2,'0')) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         message = if (granted) "Notification permission granted." else "Permission denied. Android notifications remain unavailable."
     }
@@ -45,6 +49,22 @@ fun SchoolNotificationPage() {
         Text("Local device reminders • No SMS or cloud messaging")
         Card {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Automatic absent cut-off", fontWeight = FontWeight.Bold)
+                Text("Students without a saved attendance entry are marked Absent after this local school time. Default: 09:00 AM.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(cutoffHour,{cutoffHour=it.filter(Char::isDigit).take(2)},label={Text("Hour (00–23)")},modifier=Modifier.weight(1f),singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+                    OutlinedTextField(cutoffMinute,{cutoffMinute=it.filter(Char::isDigit).take(2)},label={Text("Minute (00–59)")},modifier=Modifier.weight(1f),singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+                }
+                Button(onClick={
+                    val h=cutoffHour.toIntOrNull(); val m=cutoffMinute.toIntOrNull()
+                    if(h==null || m==null || h !in 0..23 || m !in 0..59) message="Enter a valid 24-hour time."
+                    else {
+                        prefs.edit().putInt("attendance_cutoff_hour",h).putInt("attendance_cutoff_minute",m).apply()
+                        cutoffHour=h.toString().padStart(2,'0');cutoffMinute=m.toString().padStart(2,'0')
+                        message="Attendance cut-off saved: " + cutoffHour + ":" + cutoffMinute + ". It applies when the worker next runs."
+                    }
+                },modifier=Modifier.fillMaxWidth()) { Text("Save Cut-off Time") }
+                HorizontalDivider()
                 Text("Daily attendance reminder", fontWeight = FontWeight.Bold)
                 Text(if (enabled) "Scheduled (Android may delay delivery)" else "Disabled")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
