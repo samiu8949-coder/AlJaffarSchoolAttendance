@@ -26,6 +26,25 @@ service cloud.firestore {
         && className in request.auth.token.classIds;
     }
 
+    function validStudent(data) {
+      return data.keys().hasOnly([
+          'localId', 'registrationNumber', 'name', 'className',
+          'updatedBy', 'schemaVersion'
+        ])
+        && data.localId is int
+        && data.localId > 0
+        && data.registrationNumber is string
+        && data.registrationNumber.size() <= 100
+        && data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 200
+        && data.className is string
+        && data.className.size() > 0
+        && data.className.size() <= 80
+        && data.updatedBy == request.auth.uid
+        && data.schemaVersion == 1;
+    }
+
     function validAttendance(data) {
       return data.keys().hasOnly([
           'localStudentId', 'registrationNumber', 'studentName', 'className',
@@ -57,7 +76,8 @@ service cloud.firestore {
         allow read: if schoolAdmin(schoolId)
           || (resource.data.className is string
               && assignedTeacher(schoolId, resource.data.className));
-        allow create, update, delete: if schoolAdmin(schoolId);
+        allow create, update: if schoolAdmin(schoolId) && validStudent(request.resource.data);
+        allow delete: if schoolAdmin(schoolId);
       }
 
       match /attendance/{recordId} {
