@@ -179,6 +179,16 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         readableDatabase.rawQuery("SELECT COUNT(*) FROM sync_outbox WHERE state='FAILED'",null).use { it.moveToFirst(); return it.getInt(0) }
     }
 
+    fun teacherAssignedGrade(teacherId:Long):String {
+        readableDatabase.rawQuery("SELECT trim(grade) FROM teachers WHERE id=?",arrayOf(teacherId.toString())).use {
+            return if(it.moveToFirst()) it.getString(0)?.trim() ?: "" else ""
+        }
+    }
+    fun studentsForTeacher(teacherId:Long):List<Student> {
+        val assigned=teacherAssignedGrade(teacherId)
+        if(assigned.isBlank()) return emptyList()
+        return students().filter { it.grade.trim().equals(assigned,true) }
+    }
     fun students(): List<Student> {
         val out = mutableListOf<Student>()
         readableDatabase.rawQuery("SELECT id,reg,name,father,bform,grade,phone,photo_uri FROM students WHERE active=1 ORDER BY name", null).use {
@@ -334,8 +344,10 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         if(status !in setOf("Present","Absent")) return
         if(actorRole=="Teacher" && (teacherId==null || !permission(teacherId,"attendance"))) return
         if(actorRole!="Admin" && actorRole!="Teacher") return
-        val activeStudent=readableDatabase.rawQuery("SELECT 1 FROM students WHERE id=? AND active=1",arrayOf(studentId.toString())).use { it.moveToFirst() }
-        if(!activeStudent) return
+        val activeStudent=readableDatabase.rawQuery("SELECT grade FROM students WHERE id=? AND active=1",arrayOf(studentId.toString())).use {
+            if(it.moveToFirst()) it.getString(0)?.trim() ?: "" else null
+        } ?: return
+        if(actorRole=="Teacher" && !activeStudent.equals(teacherAssignedGrade(teacherId!!),true)) return
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
         val now=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
         val database=writableDatabase
@@ -376,8 +388,10 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
     fun correctAttendanceForDate(studentId:Long,day:String,status:String,actorRole:String="Admin",teacherId:Long?=null):Boolean {
         if(actorRole=="Teacher" && (teacherId==null || !permission(teacherId,"attendance"))) return false
         if(actorRole!="Admin" && actorRole!="Teacher") return false
-        val activeStudent=readableDatabase.rawQuery("SELECT 1 FROM students WHERE id=? AND active=1",arrayOf(studentId.toString())).use { it.moveToFirst() }
-        if(!activeStudent) return false
+        val activeStudent=readableDatabase.rawQuery("SELECT grade FROM students WHERE id=? AND active=1",arrayOf(studentId.toString())).use {
+            if(it.moveToFirst()) it.getString(0)?.trim() ?: "" else null
+        } ?: return false
+        if(actorRole=="Teacher" && !activeStudent.equals(teacherAssignedGrade(teacherId!!),true)) return false
         if(status !in setOf("Present","Absent") || !Regex("\\d{4}-\\d{2}-\\d{2}").matches(day)) return false
         val parsed=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }.parse(day) }.getOrNull() ?: return false
         if(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(parsed)!=day) return false
@@ -851,7 +865,7 @@ fun SchoolApp(db: SchoolDb) {
         val cutoffMinute=cutoffPrefs.getInt("attendance_cutoff_minute",0)
         autoMarked = withContext(Dispatchers.IO) { db.markUnmarkedAbsentAfterCutoff(cutoffHour,cutoffMinute) }
     }
-    val allStudents = remember(refreshKey) { db.students() }
+    val allStudents = remember(refreshKey,role,teacherId) { if(role=="Teacher") db.studentsForTeacher(teacherId) else db.students() }
     val visibleStudents = remember(allStudents,q) { allStudents.filter { it.name.contains(q,true) || it.grade.contains(q,true) || it.reg.contains(q,true) } }
     val statusById = remember(refreshKey,allStudents) { allStudents.associate { it.id to db.status(it.id) } }
     // Bulk absent messaging always covers the whole school, independent of the search filter.
