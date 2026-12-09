@@ -122,6 +122,26 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         writableDatabase.execSQL("INSERT OR IGNORE INTO teacher_permissions(teacher_id) VALUES(?)", arrayOf(id))
         return true
     }
+    fun updateTeacher(id:Long,name:String,father:String,cnic:String,qualification:String,grade:String):Boolean {
+        if(name.isBlank() || cnic.isBlank()) return false
+        val values=ContentValues().apply {
+            put("name",name.trim());put("father",father.trim());put("cnic",cnic.trim())
+            put("qualification",qualification.trim());put("grade",grade.trim())
+        }
+        return writableDatabase.update("teachers",values,"id=?",arrayOf(id.toString())) > 0
+    }
+    fun deleteTeacher(id:Long) {
+        writableDatabase.beginTransaction()
+        try {
+            writableDatabase.delete("teacher_permissions","teacher_id=?",arrayOf(id.toString()))
+            writableDatabase.delete("teachers","id=?",arrayOf(id.toString()))
+            writableDatabase.setTransactionSuccessful()
+        } finally { writableDatabase.endTransaction() }
+    }
+    fun resetTeacherPassword(id:Long):Boolean {
+        val values=ContentValues().apply { put("password",TeacherPassword.hash("1234")) }
+        return writableDatabase.update("teachers",values,"id=?",arrayOf(id.toString())) > 0
+    }
     fun authenticateTeacher(login:String, pass:String):Teacher? {
         val row = readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade,password FROM teachers WHERE username=? OR cnic=? LIMIT 1", arrayOf(login,login)).use {
             if(it.moveToFirst()) arrayOf(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "") else null
@@ -383,35 +403,85 @@ fun SchoolApp(db: SchoolDb) {
 }
 
 @Composable fun TeachersPage(db:SchoolDb,role:String,onChange:()->Unit) {
-    var show by remember { mutableStateOf(false) }; var name by remember { mutableStateOf("") };var father by remember { mutableStateOf("") }
-    var cnic by remember { mutableStateOf("") };var qual by remember { mutableStateOf("") };var grade by remember { mutableStateOf("") }
+    var show by remember { mutableStateOf(false) }
+    var editingId by remember { mutableLongStateOf(-1L) }
+    var deletingId by remember { mutableLongStateOf(-1L) }
+    var name by remember { mutableStateOf("") }
+    var father by remember { mutableStateOf("") }
+    var cnic by remember { mutableStateOf("") }
+    var qual by remember { mutableStateOf("") }
+    var grade by remember { mutableStateOf("") }
+    var feedback by remember { mutableStateOf("") }
+    fun clearForm() {
+        editingId=-1L;name="";father="";cnic="";qual="";grade="";show=false
+    }
     Text("Teachers",fontSize=22.sp,fontWeight=FontWeight.Bold)
-    if(role=="Admin") Button(onClick={show=true},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Add,null);Text(" Add Teacher")}
+    if(feedback.isNotBlank()) Text(feedback,color=Green,fontSize=12.sp)
+    if(role=="Admin") Button(onClick={clearForm();show=true},modifier=Modifier.fillMaxWidth()){
+        Icon(Icons.Default.Add,null);Text(" Add Teacher")
+    }
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        items(db.teachers()) { t -> Card { Column(Modifier.padding(14.dp)) {
-            Text(t.name,fontWeight=FontWeight.Bold,fontSize=17.sp);Text("Father: ${t.father}");Text("CNIC / Default username: ${t.cnic}");Text("Qualification: ${t.qualification}  •  Class: ${t.grade}")
-            if(role=="Admin") {
-                Text("Teacher permissions",fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(top=8.dp))
-                listOf("attendance" to "Attendance", "students" to "Students", "reports" to "Reports", "sms" to "SMS", "teacher_manage" to "Manage teachers").forEach { (key,label) ->
-                    var enabled by remember(t.id,key) { mutableStateOf(db.permission(t.id,key)) }
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        Text(label,modifier=Modifier.weight(1f))
-                        Switch(checked=enabled,onCheckedChange={value -> enabled=value;db.setPermission(t.id,key,value);onChange()})
+        items(db.teachers(),key={it.id}) { t ->
+            Card { Column(Modifier.padding(14.dp)) {
+                Text(t.name,fontWeight=FontWeight.Bold,fontSize=17.sp)
+                Text("Father: ${t.father}")
+                Text("CNIC / Default username: ${t.cnic}")
+                Text("Qualification: ${t.qualification}  •  Class: ${t.grade}")
+                if(role=="Admin") {
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick={
+                            editingId=t.id;name=t.name;father=t.father;cnic=t.cnic
+                            qual=t.qualification;grade=t.grade;show=true;feedback=""
+                        }) { Icon(Icons.Default.Edit,null);Text("Edit") }
+                        TextButton(onClick={deletingId=t.id}) { Icon(Icons.Default.Delete,null);Text("Delete") }
+                        TextButton(onClick={
+                            if(db.resetTeacherPassword(t.id)) feedback="Password reset for ${t.name}. Temporary password: 1234"
+                            onChange()
+                        }) { Icon(Icons.Default.LockReset,null);Text("Reset password") }
+                    }
+                    Text("Teacher permissions",fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(top=8.dp))
+                    listOf("attendance" to "Attendance", "students" to "Students", "reports" to "Reports", "sms" to "SMS", "teacher_manage" to "Manage teachers").forEach { (key,label) ->
+                        var enabled by remember(t.id,key) { mutableStateOf(db.permission(t.id,key)) }
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                            Text(label,modifier=Modifier.weight(1f))
+                            Switch(checked=enabled,onCheckedChange={value -> enabled=value;db.setPermission(t.id,key,value);onChange()})
+                        }
                     }
                 }
-            }
-        } } }
-    }
-    if(show) AlertDialog(onDismissRequest={show=false},title={Text("Add Teacher")},text={
-        Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            OutlinedTextField(name,{name=it},label={Text("Teacher name")})
-            OutlinedTextField(father,{father=it},label={Text("Father name")})
-            OutlinedTextField(cnic,{cnic=it},label={Text("CNIC")})
-            OutlinedTextField(qual,{qual=it},label={Text("Qualification")})
-            OutlinedTextField(grade,{grade=it},label={Text("Class assigned")})
-            Text("Default username = CNIC; default password = 1234",fontSize=12.sp)
+            } }
         }
-    },confirmButton={TextButton(onClick={if(name.isNotBlank()&&cnic.isNotBlank()){if(db.addTeacher(name,father,cnic,qual,grade)){show=false;onChange()}}}){Text("Save")}})
+    }
+    if(show) AlertDialog(
+        onDismissRequest={clearForm()},
+        title={Text(if(editingId==-1L) "Add Teacher" else "Edit Teacher")},
+        text={
+            Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                OutlinedTextField(name,{name=it},label={Text("Teacher name")})
+                OutlinedTextField(father,{father=it},label={Text("Father name")})
+                OutlinedTextField(cnic,{cnic=it},label={Text("CNIC")})
+                OutlinedTextField(qual,{qual=it},label={Text("Qualification")})
+                OutlinedTextField(grade,{grade=it},label={Text("Class assigned")})
+                if(editingId==-1L) Text("Default username = CNIC; default password = 1234",fontSize=12.sp)
+                else Text("Changing CNIC here updates the profile CNIC only; existing login username remains unchanged.",fontSize=12.sp,color=Color.Gray)
+            }
+        },
+        confirmButton={TextButton(onClick={
+            if(name.isNotBlank() && cnic.isNotBlank()) {
+                val ok=if(editingId==-1L) db.addTeacher(name,father,cnic,qual,grade)
+                    else db.updateTeacher(editingId,name,father,cnic,qual,grade)
+                if(ok) { feedback=if(editingId==-1L) "Teacher added." else "Teacher profile updated.";clearForm();onChange() }
+                else feedback="Could not save. Check required fields and duplicate CNIC."
+            }
+        }) { Text("Save") }},
+        dismissButton={TextButton(onClick={clearForm()}) { Text("Cancel") }}
+    )
+    if(deletingId!=-1L) AlertDialog(
+        onDismissRequest={deletingId=-1L},
+        title={Text("Delete teacher?")},
+        text={Text("This permanently removes this teacher login and permissions from this device. Attendance history is retained.")},
+        confirmButton={TextButton(onClick={db.deleteTeacher(deletingId);deletingId=-1L;feedback="Teacher deleted.";onChange()}) { Text("Delete") }},
+        dismissButton={TextButton(onClick={deletingId=-1L}) { Text("Cancel") }}
+    )
 }
 
 @Composable fun AttendancePage(db:SchoolDb,role:String,refreshKey:Int,onChange:()->Unit) {
