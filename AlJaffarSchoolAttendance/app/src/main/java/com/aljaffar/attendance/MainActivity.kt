@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 import com.google.firebase.auth.FirebaseAuth
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -686,22 +687,63 @@ fun SchoolApp(db: SchoolDb) {
     var fromDay by remember { mutableStateOf(today) }
     var toDay by remember { mutableStateOf(today) }
     var grade by remember { mutableStateOf("All") }
+    var dateError by remember { mutableStateOf("") }
     val grades=listOf("All","Nursery","Prep","1","2","3","4","5","6","7","8")
-    val records=db.attendanceHistory(fromDay,toDay,if(grade=="All") "" else grade)
+    val validDates = remember(fromDay,toDay) {
+        runCatching {
+            val format=SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }
+            val from=format.parse(fromDay) ?: error("Invalid start date")
+            val to=format.parse(toDay) ?: error("Invalid end date")
+            from.time <= to.time
+        }.getOrDefault(false)
+    }
+    val records=if(validDates) db.attendanceHistory(fromDay,toDay,if(grade=="All") "" else grade) else emptyList()
     val present=records.count { it.status=="Present" }
     val absent=records.count { it.status=="Absent" }
+    val classSummaries=records.groupBy { it.grade }.toSortedMap().map { (className,items) ->
+        Triple(className,items.count { it.status=="Present" },items.count { it.status=="Absent" })
+    }
+    fun setRange(kind:String) {
+        val calendar=Calendar.getInstance()
+        val end=calendar.time
+        when(kind) {
+            "Week" -> calendar.add(Calendar.DAY_OF_YEAR,-6)
+            "Month" -> calendar.set(Calendar.DAY_OF_MONTH,1)
+            "Year" -> { calendar.set(Calendar.MONTH,Calendar.JANUARY);calendar.set(Calendar.DAY_OF_MONTH,1) }
+            "Today" -> Unit
+        }
+        fromDay=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(calendar.time)
+        toDay=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(end)
+        dateError=""
+    }
     Text("Attendance Reports",fontSize=22.sp,fontWeight=FontWeight.Bold)
-    Text("Date range: YYYY-MM-DD",color=Color.Gray,fontSize=12.sp)
-    OutlinedTextField(fromDay,{fromDay=it},label={Text("From date")},modifier=Modifier.fillMaxWidth())
-    OutlinedTextField(toDay,{toDay=it},label={Text("To date")},modifier=Modifier.fillMaxWidth())
+    Text("Quick date ranges",fontWeight=FontWeight.Medium)
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        listOf("Today","Week","Month","Year").forEach { range ->
+            FilterChip(selected=false,onClick={setRange(range)},label={Text(range)},modifier=Modifier.weight(1f))
+        }
+    }
+    Text("Custom date range: YYYY-MM-DD",color=Color.Gray,fontSize=12.sp)
+    OutlinedTextField(fromDay,{fromDay=it;dateError=""},label={Text("From date")},modifier=Modifier.fillMaxWidth(),isError=fromDay.isNotBlank() && !validDates)
+    OutlinedTextField(toDay,{toDay=it;dateError=""},label={Text("To date")},modifier=Modifier.fillMaxWidth(),isError=toDay.isNotBlank() && !validDates)
+    if(!validDates) Text("Please enter valid dates (YYYY-MM-DD) and ensure From date is not after To date.",color=Color.Red,fontSize=12.sp)
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded=expanded,onExpandedChange={expanded=!expanded}) {
-        OutlinedTextField(grade,{grade=it},readOnly=true,label={Text("Class")},modifier=Modifier.menuAnchor().fillMaxWidth())
+        OutlinedTextField(grade,{grade=it},readOnly=true,label={Text("Class filter")},modifier=Modifier.menuAnchor().fillMaxWidth())
         ExposedDropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) { grades.forEach { DropdownMenuItem(text={Text(it)},onClick={grade=it;expanded=false}) } }
     }
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         StatCard("Present",present.toString(),Green,Modifier.weight(1f))
         StatCard("Absent",absent.toString(),Orange,Modifier.weight(1f))
+        StatCard("Total",records.size.toString(),Blue,Modifier.weight(1f))
+    }
+    Text("Class-wise summary",fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=12.dp))
+    if(classSummaries.isEmpty()) Text("No attendance records for this date range.",color=Color.Gray,fontSize=12.sp)
+    classSummaries.forEach { (className,p,a) ->
+        Card { Row(Modifier.fillMaxWidth().padding(10.dp),horizontalArrangement=Arrangement.SpaceBetween) {
+            Text("Class $className",fontWeight=FontWeight.SemiBold)
+            Text("Present: $p  •  Absent: $a",fontSize=12.sp)
+        } }
     }
     Text("Attendance history (${records.size} records)",fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=12.dp))
     LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -712,9 +754,7 @@ fun SchoolApp(db: SchoolDb) {
                 Text("Father: ${r.fatherName} • Marked: ${r.markedAt}",fontSize=11.sp,color=Color.Gray)
             } }
         }
-        item {
-            Text("Attendance Audit Log (latest 300 changes)",fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=16.dp))
-        }
+        item { Text("Attendance Audit Log (latest 300 changes)",fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=16.dp)) }
         items(db.auditHistory()) { a ->
             Card { Column(Modifier.fillMaxWidth().padding(10.dp)) {
                 Text(a.studentName,fontWeight=FontWeight.Bold)
