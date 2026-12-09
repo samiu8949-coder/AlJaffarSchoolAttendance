@@ -123,9 +123,29 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         return true
     }
     fun authenticateTeacher(login:String, pass:String):Teacher? {
-        readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade FROM teachers WHERE (username=? OR cnic=?) AND password=?", arrayOf(login,login,pass)).use {
-            return if(it.moveToFirst()) Teacher(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "") else null
+        val row = readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade,password FROM teachers WHERE username=? OR cnic=? LIMIT 1", arrayOf(login,login)).use {
+            if(it.moveToFirst()) arrayOf(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "") else null
+        } ?: return null
+        val stored = row[6] as String
+        if(!TeacherPassword.verify(pass,stored)) return null
+        if(!TeacherPassword.isHashed(stored)) {
+            val upgraded = ContentValues().apply { put("password",TeacherPassword.hash(pass)) }
+            writableDatabase.update("teachers",upgraded,"id=?",arrayOf((row[0] as Long).toString()))
         }
+        return Teacher(row[0] as Long,row[1] as String,row[2] as String,row[3] as String,row[4] as String,row[5] as String)
+    }
+    fun changeTeacherCredentials(id:Long,newUsername:String,oldPassword:String,newPassword:String):String? {
+        if(newUsername.isBlank()) return "Username cannot be blank."
+        if(newPassword.length<8) return "New password must be at least 8 characters."
+        val stored = readableDatabase.rawQuery("SELECT password FROM teachers WHERE id=?",arrayOf(id.toString())).use {
+            if(it.moveToFirst()) it.getString(0) ?: "" else return "Teacher account not found."
+        }
+        if(!TeacherPassword.verify(oldPassword,stored)) return "Current password is incorrect."
+        val duplicate = readableDatabase.rawQuery("SELECT id FROM teachers WHERE username=? AND id<>?",arrayOf(newUsername,id.toString())).use { it.moveToFirst() }
+        if(duplicate) return "That username is already in use."
+        val values=ContentValues().apply { put("username",newUsername);put("password",TeacherPassword.hash(newPassword)) }
+        writableDatabase.update("teachers",values,"id=?",arrayOf(id.toString()))
+        return null
     }
     fun permission(teacherId:Long, key:String):Boolean {
         val allowed=setOf("attendance","students","reports","sms","teacher_manage")
@@ -253,6 +273,7 @@ fun SchoolApp(db: SchoolDb) {
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
                     if(db.permission(teacherId,"attendance")) add("Attendance")
                     if(db.permission(teacherId,"reports")) add("Reports")
+                    add("Account")
                 }).forEach { item ->
                     NavigationBarItem(selected=page==item,onClick={page=item;refresh++},icon={
                         Icon(when(item){"Home"->Icons.Default.Home;"Students"->Icons.Default.People;"Teachers"->Icons.Default.School;"Attendance"->Icons.Default.CheckCircle;else->Icons.Default.Assessment},null)
@@ -267,6 +288,7 @@ fun SchoolApp(db: SchoolDb) {
                     "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,{refresh++}) else AccessDenied()
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,refresh,{refresh++}) else AccessDenied()
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db) else AccessDenied()
+                    "Account" -> if(role=="Teacher") TeacherAccountPage(db,teacherId,username,{username=it}) else AccessDenied()
                 }
             }
         }
