@@ -44,9 +44,13 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                 if (studentSyncEnabled) {
                     for (student in students.values) {
                         // Registration number is the stable cross-device identity for cloud documents.
-                        if (!student.reg.matches(Regex("[A-Za-z0-9_-]{1,100}"))) continue
-                        val fingerprint = studentFingerprint(student)
                         val previousRegistration = db.cloudStudentRegistrationNumber(student.id)
+                        if (!student.reg.matches(Regex("[A-Za-z0-9_-]{1,100}"))) {
+                            if (!previousRegistration.isNullOrBlank()) repository.deleteStudent(schoolId, previousRegistration)
+                            db.clearCloudStudentSync(student.id)
+                            continue
+                        }
+                        val fingerprint = studentFingerprint(student)
                         if (!previousRegistration.isNullOrBlank() && previousRegistration != student.reg) {
                             repository.deleteStudent(schoolId, previousRegistration)
                         }
