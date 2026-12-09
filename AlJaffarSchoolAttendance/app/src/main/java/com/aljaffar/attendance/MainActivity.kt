@@ -926,7 +926,7 @@ fun SchoolApp(db: SchoolDb) {
         }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize().background(Color(0xFFF6F8FD)).padding(14.dp)) {
                 when(page) {
-                    "Home" -> HomePage(db,role,teacherId,{page="Face Scan"})
+                    "Home" -> HomePage(db,role,teacherId,refresh,{page="Face Scan"})
                     "Students" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentsPage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,teacherId,{refresh++}) else AccessDenied()
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
@@ -961,8 +961,8 @@ fun SchoolApp(db: SchoolDb) {
         colors=TopAppBarDefaults.topAppBarColors(containerColor=Blue,titleContentColor=Color.White))
 }
 
-@Composable fun HomePage(db:SchoolDb,role:String,teacherId:Long,onScan:()->Unit) {
-    val visibleStudents=if(role=="Teacher") db.studentsForTeacher(teacherId) else db.students()
+@Composable fun HomePage(db:SchoolDb,role:String,teacherId:Long,refreshKey:Int,onScan:()->Unit) {
+    val visibleStudents=remember(refreshKey,role,teacherId) { if(role=="Teacher") db.studentsForTeacher(teacherId) else db.students() }
     val total=visibleStudents.size
     val present=visibleStudents.count { db.status(it.id)=="Present" }
     val absent=visibleStudents.count { db.status(it.id)=="Absent" }
