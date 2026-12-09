@@ -3,6 +3,7 @@
 package com.aljaffar.attendance
 
 import android.graphics.BitmapFactory
+import android.graphics.BitmapFactory
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -15,6 +16,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -396,8 +400,12 @@ fun SchoolApp(db: SchoolDb) {
     var father by remember { mutableStateOf("") }; var bform by remember { mutableStateOf("") }
     var grade by remember { mutableStateOf("Nursery") }; var phone by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf("") }
+    var photoUri by remember { mutableStateOf("") }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) { runCatching { context.contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION) }; photoUri=uri.toString() }
+    }
     val grades=listOf("Nursery","Prep","1","2","3","4","5","6","7","8")
-    fun clearForm() { editingId=-1L;reg="";name="";father="";bform="";grade="Nursery";phone="";show=false }
+    fun clearForm() { editingId=-1L;reg="";name="";father="";bform="";grade="Nursery";phone="";photoUri="";show=false }
     Text("Student Registration",fontSize=21.sp,fontWeight=FontWeight.Bold)
     OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search name / class / registration no.")},leadingIcon={Icon(Icons.Default.Search,null)})
     if(role=="Admin") Button(onClick={clearForm();feedback="";show=true},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Add,null);Text(" Add Student") }
@@ -410,12 +418,14 @@ fun SchoolApp(db: SchoolDb) {
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(filtered,key={it.id}) { student ->
             Card { Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                val studentBitmap = remember(student.photoUri) { runCatching { if(student.photoUri.isNotBlank()) context.contentResolver.openInputStream(Uri.parse(student.photoUri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } else null }.getOrNull() }
+                if(studentBitmap!=null) Image(bitmap=studentBitmap,contentDescription="Student photo",modifier=Modifier.size(76.dp),contentScale=ContentScale.Crop)
                 Text(student.name,fontWeight=FontWeight.Bold,fontSize=17.sp)
                 Text("Reg: ${student.reg}  •  Class: ${student.grade}")
                 Text("Father: ${student.father}  •  B-Form: ${student.bform}")
                 Text("Mobile: ${student.phone}")
                 if(role=="Admin") Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick={editingId=student.id;reg=student.reg;name=student.name;father=student.father;bform=student.bform;grade=student.grade;phone=student.phone;feedback="";show=true}) { Icon(Icons.Default.Edit,null);Text("Edit") }
+                    TextButton(onClick={editingId=student.id;reg=student.reg;name=student.name;father=student.father;bform=student.bform;grade=student.grade;phone=student.phone;photoUri=student.photoUri;feedback="";show=true}) { Icon(Icons.Default.Edit,null);Text("Edit") }
                     TextButton(onClick={archivingId=student.id}) { Icon(Icons.Default.Archive,null);Text("Archive") }
                 }
             } }
@@ -423,6 +433,9 @@ fun SchoolApp(db: SchoolDb) {
     }
     if(show) AlertDialog(onDismissRequest={clearForm()},title={Text(if(editingId==-1L) "Add Student" else "Edit Student")},text={
         Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            val previewBitmap = remember(photoUri) { runCatching { if(photoUri.isNotBlank()) context.contentResolver.openInputStream(Uri.parse(photoUri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } else null }.getOrNull() }
+            if(previewBitmap!=null) Image(bitmap=previewBitmap,contentDescription="Selected student photo",modifier=Modifier.size(88.dp),contentScale=ContentScale.Crop)
+            OutlinedButton(onClick={photoPicker.launch(arrayOf("image/*"))}) { Icon(Icons.Default.PhotoCamera,null);Text(if(photoUri.isBlank()) "Choose Student Photo" else "Change Student Photo") }
             OutlinedTextField(reg,{reg=it},label={Text("Registration No.")})
             OutlinedTextField(name,{name=it},label={Text("Student name")})
             OutlinedTextField(father,{father=it},label={Text("Father name")})
@@ -437,10 +450,10 @@ fun SchoolApp(db: SchoolDb) {
     },confirmButton={TextButton(onClick={
         if(name.isBlank()) feedback="Student name is required."
         else if(editingId==-1L) {
-            if(db.addStudent(reg,name,father,bform,grade,phone)){feedback="Student added successfully.";clearForm();onChange()}
+            if(db.addStudent(reg,name,father,bform,grade,phone,photoUri)){feedback="Student added successfully.";clearForm();onChange()}
             else feedback=db.studentNumberExists(reg,bform) ?: "Student could not be saved."
         } else {
-            val error=db.updateStudent(editingId,reg,name,father,bform,grade,phone)
+            val error=db.updateStudent(editingId,reg,name,father,bform,grade,phone,photoUri)
             if(error==null){feedback="Student updated successfully.";clearForm();onChange()} else feedback=error
         }
     }) { Text("Save") }},dismissButton={TextButton(onClick={clearForm()}){Text("Cancel")}})
