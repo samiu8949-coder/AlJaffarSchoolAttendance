@@ -39,18 +39,26 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         // Admin maintains an idempotent cloud mirror of active student records.
         // Fingerprints avoid rewriting unchanged student documents every 15 minutes.
         // Archived students are removed from the cloud mirror; only Admin can do this.
-        if (role == "admin" && studentSyncEnabled) {
+        if (role == "admin") {
             try {
-                for (student in students.values) {
-                    val fingerprint = studentFingerprint(student)
-                    if (db.cloudStudentFingerprint(student.id) != fingerprint) {
-                        repository.uploadStudent(schoolId, student)
-                        db.markCloudStudentSynced(student.id, fingerprint)
+                if (studentSyncEnabled) {
+                    for (student in students.values) {
+                        val fingerprint = studentFingerprint(student)
+                        if (db.cloudStudentFingerprint(student.id) != fingerprint) {
+                            repository.uploadStudent(schoolId, student)
+                            db.markCloudStudentSynced(student.id, fingerprint)
+                        }
                     }
-                }
-                val activeIds = students.keys
-                for (syncedId in db.cloudSyncedStudentIds()) {
-                    if (syncedId !in activeIds) {
+                    val activeIds = students.keys
+                    for (syncedId in db.cloudSyncedStudentIds()) {
+                        if (syncedId !in activeIds) {
+                            repository.deleteStudent(schoolId, syncedId)
+                            db.clearCloudStudentSync(syncedId)
+                        }
+                    }
+                } else {
+                    // Revoking the opt-in claim also purges previously mirrored student records.
+                    for (syncedId in db.cloudSyncedStudentIds()) {
                         repository.deleteStudent(schoolId, syncedId)
                         db.clearCloudStudentSync(syncedId)
                     }
