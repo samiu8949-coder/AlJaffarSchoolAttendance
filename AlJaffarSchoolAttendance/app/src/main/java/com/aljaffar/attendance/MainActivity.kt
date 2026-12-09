@@ -339,6 +339,14 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
         readableDatabase.rawQuery("SELECT COUNT(*) FROM attendance WHERE day=? AND status=?",arrayOf(day,status)).use { it.moveToFirst();return it.getInt(0) }
     }
+    fun studentAttendanceSummary(fromDay:String,toDay:String,gradeFilter:String=""):List<StudentAttendanceSummary> {
+        val out=mutableListOf<StudentAttendanceSummary>()
+        val sql="SELECT s.id,s.name,s.father,s.grade,COUNT(a.id),COALESCE(SUM(CASE WHEN a.status='Present' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.status='Absent' THEN 1 ELSE 0 END),0) FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.day>=? AND a.day<=? WHERE s.active=1 AND (?='' OR s.grade=?) GROUP BY s.id,s.name,s.father,s.grade ORDER BY s.grade,s.name"
+        readableDatabase.rawQuery(sql,arrayOf(fromDay,toDay,gradeFilter,gradeFilter)).use {
+            while(it.moveToNext()) out.add(StudentAttendanceSummary(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getInt(4),it.getInt(5),it.getInt(6)))
+        }
+        return out
+    }
     fun attendanceHistory(fromDay:String, toDay:String, gradeFilter:String = ""):List<AttendanceRecord> {
         val out=mutableListOf<AttendanceRecord>()
         val sql = "SELECT s.name,s.father,s.grade,a.day,a.status,a.marked_at FROM attendance a INNER JOIN students s ON s.id=a.student_id WHERE a.day>=? AND a.day<=? AND (?='' OR s.grade=?) ORDER BY a.day DESC,s.grade,s.name"
