@@ -16,17 +16,23 @@ This branch is still a development build. A GitHub Actions run for an earlier co
 - Initial Firestore repository methods for student and attendance upload/listeners, scoped by a school identifier.
 
 ### Still not implemented or verified
-- Full bidirectional Firestore synchronization, secure role/teacher-to-class authorization, conflict resolution and cloud photo storage.
+- Full bidirectional Firestore synchronization, teacher Firebase identity linking, trusted custom-claim provisioning, conflict resolution and cloud photo upload/download.
 - Native Excel (.xlsx) import/export and import preview/validation (CSV is available, but XLSX is not).
 - Student and teacher photo capture, storage and editing.
 - Face recognition/matching. A camera permission or face-detection library alone is not face recognition.
 - CCTV live viewing/ingestion. RTSP/ONVIF/Hikvision/V380 support depends on the exact camera/NVR model, firmware, credentials and network access.
 - SMS gateway automation, delivery reports and provider credentials. Current feature only opens the phone's SMS composer.
 - Admin teacher password reset workflow and server-side role enforcement.
-- Full audit logs, backup/restore, consent and biometric retention controls.
+- Local/cloud audit event coverage, backup/restore automation, consent records and biometric retention controls.
 
-## Firebase safety
-The included Firestore and Storage rules intentionally deny all access. Keep them that way until reviewed tenant/role-based rules and custom claims are implemented and tested. The repository class is a data-access foundation, not proof that cloud sync is live.
+## Firebase security rules added (not yet deployed)
+- Root firestore.rules and storage.rules now scope access to request.auth.token.schoolId and request.auth.token.role.
+- Admin claim can manage school data; teacher claim is limited to assigned classIds for attendance and read access.
+- Audit log documents are append-only for members and readable only by Admin.
+- Student/teacher photo Storage paths are limited to Admin writes, image MIME types and 5 MB files. Face-data Storage is explicitly denied.
+- Deploy with firebase deploy --only firestore:rules,storage from the repository root after configuring the Firebase CLI project.
+- IMPORTANT: these rules require trusted server-issued custom claims (schoolId, role, and teacher classIds). Do not set claims from the Android client. Existing teacher accounts use local SQLite login and are not yet Firebase-authenticated, so cloud sync is not live and teachers will not pass these cloud rules until a secure identity-linking/backend flow is implemented.
+- Rules have not been deployed or emulator-tested. Keep the existing deny-all production rules until a Firebase Admin SDK claims-provisioning process and emulator tests are complete. The repository class remains a data-access foundation, not proof that cloud sync is live.
 
 ## Local setup
 1. Open the nested `AlJaffarSchoolAttendance` project folder in Android Studio.
