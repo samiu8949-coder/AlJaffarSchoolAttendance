@@ -1,34 +1,46 @@
 # AL JAFFAR PUBLIC SCHOOL Attendance App
 
-## Current status
-This repository is an early Android starter/foundation, not a finished school-management product.
-The current app includes local student/teacher records, basic attendance marking and a basic dashboard.
-Firebase Authentication has been wired for the configured Admin email, but Firestore/Storage syncing,
-role-based cloud authorization, face recognition, CCTV ingestion, SMS, Excel import/export and
-complete attendance reports/history are NOT implemented or verified yet.
+## Current development status — consolidated release in progress
+
+This branch is still a development build and has NOT yet been compiled or device-tested after the recent changes. Do not use it for live student records until the security and verification work below is complete.
+
+### Implemented in source so far
+- Local student and teacher registration records.
+- Teacher permission toggles controlled by Admin.
+- Daily Present/Absent attendance.
+- Date-range and class-filtered attendance history screen.
+- A 9:00 AM cutoff check in the attendance screen.
+- WorkManager periodic background cutoff worker (Android may delay periodic work; it is not an exact-time alarm).
+- Parent absence SMS composer launched from the attendance list. The user reviews and sends the SMS; the app does not silently send messages.
+- Firebase Admin email/password sign-in.
+- Initial Firestore repository methods for student and attendance upload/listeners, scoped by a school identifier.
+
+### Still not implemented or verified
+- Full bidirectional Firestore synchronization, secure role/teacher-to-class authorization, conflict resolution and cloud photo storage.
+- Excel (.xlsx) import/export and validation/preview.
+- Student and teacher photo capture, storage and editing.
+- Face recognition/matching. A camera permission or face-detection library alone is not face recognition.
+- CCTV live viewing/ingestion. RTSP/ONVIF/Hikvision/V380 support depends on the exact camera/NVR model, firmware, credentials and network access.
+- SMS gateway automation, delivery reports and provider credentials. Current feature only opens the phone's SMS composer.
+- Secure teacher account migration, password change/reset and server-side role enforcement.
+- Full audit logs, backup/restore, consent and biometric retention controls.
+
+## Firebase safety
+The included Firestore and Storage rules intentionally deny all access. Keep them that way until reviewed tenant/role-based rules and custom claims are implemented and tested. The repository class is a data-access foundation, not proof that cloud sync is live.
 
 ## Local setup
 1. Open the nested `AlJaffarSchoolAttendance` project folder in Android Studio.
 2. Put your own Firebase `google-services.json` in `app/google-services.json`.
-3. Never commit `google-services.json`, signing keys, or `local.properties` to this public repository.
+3. Never commit `google-services.json`, signing keys, student records or biometric data to this public repository.
 4. Build with `gradlew.bat assembleDebug` on Windows.
 5. APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
-## Firebase safety
-The included Firestore and Storage rules intentionally deny all access. Do not loosen them for live
-student data until authentication roles, teacher-to-class authorization, validation, audit logging,
-and backup/recovery have been implemented and tested.
+## CCTV compatibility
+The intended generic integration is RTSP/ONVIF where the camera/NVR exposes a compatible stream/API. Hikvision ISAPI/RTSP and V380 vendor-specific support require model/firmware verification. No camera brand or model can be guaranteed universally compatible.
 
-## CCTV compatibility plan
-The intended generic integration is RTSP/ONVIF where the camera/NVR exposes a compatible stream/API.
-Hikvision-specific ISAPI/RTSP and V380 vendor-specific support require model/firmware verification.
-No camera brand or model can be guaranteed universally compatible. A camera connection test is required.
-
-## Before production
-- Implement and test Firestore data model and offline conflict handling.
-- Replace local plaintext teacher passwords with secure authentication.
-- Implement admin/teacher role enforcement on the server, not only in the UI.
-- Implement student/teacher photo handling, consent and retention controls.
-- Implement attendance history, reports, Excel import/export and SMS provider integration.
-- Implement face matching only with explicit consent, encryption, strict access controls and manual fallback.
-- Test on the school's actual phones, network, cameras and backup process.
+## Production privacy and safety requirements
+- Obtain parent/guardian consent before processing children's face data.
+- Encrypt sensitive data in transit and at rest; strictly limit access and retention.
+- Keep manual attendance available at all times.
+- Do not upload face templates or student photos until secure rules, consent and retention are in place.
+- Test cloud access rules, offline conflicts, backups, SMS behavior, cutoff scheduling, supported cameras and the final APK on actual school devices.
