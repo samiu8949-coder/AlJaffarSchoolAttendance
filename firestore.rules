@@ -4,7 +4,8 @@ service cloud.firestore {
     function signedIn() {
       return request.auth != null
         && request.auth.token.schoolId is string
-        && request.auth.token.role is string;
+        && request.auth.token.role is string
+        && request.auth.token.cloudSyncEnabled == true;
     }
 
     function schoolMember(schoolId) {
