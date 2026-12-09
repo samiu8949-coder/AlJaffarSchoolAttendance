@@ -27,7 +27,7 @@ fun CloudSyncStatusPage(db: SchoolDb) {
         Text("Offline protection", fontWeight = FontWeight.Bold)
         Text("Attendance continues to save in the phone's local SQLite database. Each attendance change is also added to a local sync queue, so it can be considered for later upload when secure cloud access is configured.")
         Text("Cloud security is not ready", fontWeight = FontWeight.Bold)
-        Text("Current Firestore rules deny access. This screen intentionally does not upload student or attendance data. Cloud sync must remain off until trusted school-specific roles, schoolId custom claims, and tested Firestore rules are deployed.")
+        Text("Cloud sync remains gated until trusted school-specific roles, schoolId custom claims, and the root role-based Firestore rules are deployed and tested. The background worker leaves the local queue untouched when no Firebase account or valid cloud claims are available.")
         Text("Not included in this queue: student photos, teacher photos, guardian consent records, biometric templates or face images.")
         Text("Next setup required", fontWeight = FontWeight.Bold)
         listOf(
