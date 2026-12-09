@@ -119,7 +119,7 @@ object StudentXlsx {
         return result.drop(1)
     }
 
-    fun review(rows: List<List<String>>): StudentImportReview {
+    fun review(rows: List<List<String>>, existingRegistrations: Set<String> = emptySet(), existingBforms: Set<String> = emptySet()): StudentImportReview {
         val valid = mutableListOf<List<String>>()
         val invalid = mutableListOf<Pair<Int, String>>()
         val registrations = mutableSetOf<String>()
@@ -130,7 +130,9 @@ object StudentXlsx {
             val reason = when {
                 row[1].isBlank() -> "Student name is missing."
                 row[4].isBlank() -> "Class is missing."
+                row[0].isNotBlank() && row[0].lowercase() in existingRegistrations -> "Registration number already exists in school records."
                 row[0].isNotBlank() && !registrations.add(row[0].lowercase()) -> "Duplicate registration number in this file."
+                row[3].isNotBlank() && row[3].lowercase() in existingBforms -> "B-Form already exists in school records."
                 row[3].isNotBlank() && !bforms.add(row[3].lowercase()) -> "Duplicate B-Form in this file."
                 else -> null
             }
