@@ -1,29 +1,36 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    function schoolMember(schoolId) {
+    function schoolAdmin(schoolId) {
       return request.auth != null
         && request.auth.token.schoolId == schoolId
-        && request.auth.token.role in ['admin', 'teacher'];
+        && request.auth.token.role == 'admin';
     }
-    function schoolAdmin(schoolId) {
-      return schoolMember(schoolId) && request.auth.token.role == 'admin';
-    }
+
+    // Student/teacher photos are restricted to school admins until class-scoped
+    // photo authorization is implemented. Biometric data is never stored here.
     match /schools/{schoolId}/studentPhotos/{studentId}/{fileName} {
-      allow read: if schoolMember(schoolId);
+      allow read: if schoolAdmin(schoolId);
       allow write: if schoolAdmin(schoolId)
+        && request.resource != null
+        && request.resource.size > 0
         && request.resource.size < 5 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png|webp)');
     }
+
     match /schools/{schoolId}/teacherPhotos/{teacherId}/{fileName} {
-      allow read: if schoolMember(schoolId);
+      allow read: if schoolAdmin(schoolId);
       allow write: if schoolAdmin(schoolId)
+        && request.resource != null
+        && request.resource.size > 0
         && request.resource.size < 5 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png|webp)');
     }
+
     match /schools/{schoolId}/faceData/{fileName} {
       allow read, write: if false;
     }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }
