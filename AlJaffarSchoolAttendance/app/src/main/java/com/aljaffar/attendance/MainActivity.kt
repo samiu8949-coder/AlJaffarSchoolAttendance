@@ -268,6 +268,92 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         if(assigned.isBlank()) return emptyList()
         return students().filter { it.grade.trim().equals(assigned,true) }
     }
+
+    /** Merge only trusted class-scoped student documents into this device's local IDs. */
+    fun mergeCloudStudents(records:List<Map<String,Any>>, allowedClasses:Set<String>):Int {
+        if(allowedClasses.isEmpty()) return 0
+        val database=writableDatabase
+        var changed=0
+        database.beginTransaction()
+        try {
+            records.forEach { record ->
+                val reg=record["registrationNumber"] as? String ?: return@forEach
+                val name=record["name"] as? String ?: return@forEach
+                val grade=record["className"] as? String ?: return@forEach
+                if(!reg.matches(Regex("[A-Za-z0-9_-]{1,100}")) || name.isBlank() ||
+                    name.length>200 || grade !in allowedClasses || grade.length>80) return@forEach
+                val existingId=database.rawQuery(
+                    "SELECT id FROM students WHERE lower(trim(reg))=lower(trim(?)) LIMIT 1",
+                    arrayOf(reg)
+                ).use { if(it.moveToFirst()) it.getLong(0) else null }
+                val values=ContentValues().apply {
+                    put("reg",reg);put("name",name.trim());put("grade",grade.trim());put("active",1)
+                }
+                if(existingId==null) {
+                    values.put("father","");values.put("bform","");values.put("phone","")
+                    if(database.insert("students",null,values)!=-1L) changed++
+                } else {
+                    if(database.update("students",values,"id=?",arrayOf(existingId.toString()))>0) changed++
+                }
+            }
+            database.setTransactionSuccessful()
+        } finally { database.endTransaction() }
+        return changed
+    }
+
+    /** Apply cloud attendance without echoing it back into the local upload outbox. */
+    fun mergeCloudAttendance(records:List<Map<String,Any>>, teacherId:Long, allowedClasses:Set<String>):Int {
+        if(teacherId<=0L || allowedClasses.isEmpty()) return 0
+        val database=writableDatabase
+        var changed=0
+        database.beginTransaction()
+        try {
+            records.forEach { record ->
+                val reg=record["registrationNumber"] as? String ?: return@forEach
+                val grade=record["className"] as? String ?: return@forEach
+                val day=record["day"] as? String ?: return@forEach
+                val status=record["status"] as? String ?: return@forEach
+                val markedAt=record["markedAt"] as? String ?: return@forEach
+                if(!reg.matches(Regex("[A-Za-z0-9_-]{1,100}")) || grade !in allowedClasses ||
+                    status !in setOf("Present","Absent") ||
+                    !day.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) ||
+                    !markedAt.matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}"))) return@forEach
+                val parsed=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }.parse(day) }.getOrNull()
+                if(parsed==null || SimpleDateFormat("yyyy-MM-dd",Locale.US).format(parsed)!=day) return@forEach
+                val studentId=database.rawQuery(
+                    "SELECT id FROM students WHERE active=1 AND lower(trim(reg))=lower(trim(?)) AND lower(trim(grade))=lower(trim(?)) LIMIT 1",
+                    arrayOf(reg,grade)
+                ).use { if(it.moveToFirst()) it.getLong(0) else null } ?: return@forEach
+                val hasLocalChange=database.rawQuery(
+                    "SELECT 1 FROM sync_outbox WHERE student_id=? AND day=? AND state IN ('PENDING','FAILED') LIMIT 1",
+                    arrayOf(studentId.toString(),day)
+                ).use { it.moveToFirst() }
+                if(hasLocalChange) return@forEach
+                val oldStatus=database.rawQuery(
+                    "SELECT status FROM attendance WHERE student_id=? AND day=?",
+                    arrayOf(studentId.toString(),day)
+                ).use { if(it.moveToFirst()) it.getString(0) else "Not marked" }
+                val values=ContentValues().apply {
+                    put("student_id",studentId);put("day",day);put("status",status);put("marked_at",markedAt)
+                }
+                database.insertWithOnConflict("attendance",null,values,SQLiteDatabase.CONFLICT_REPLACE)
+                if(oldStatus!=status) {
+                    val studentName=database.rawQuery("SELECT name FROM students WHERE id=?",arrayOf(studentId.toString())).use {
+                        if(it.moveToFirst()) it.getString(0) ?: "" else ""
+                    }
+                    val audit=ContentValues().apply {
+                        put("student_id",studentId);put("student_name",studentName);put("day",day)
+                        put("old_status",oldStatus);put("new_status",status);put("changed_at",markedAt)
+                        put("actor_role","Cloud sync");put("teacher_id",teacherId)
+                    }
+                    database.insert("attendance_audit",null,audit)
+                }
+                changed++
+            }
+            database.setTransactionSuccessful()
+        } finally { database.endTransaction() }
+        return changed
+    }
     fun students(): List<Student> {
         val out = mutableListOf<Student>()
         readableDatabase.rawQuery("SELECT id,reg,name,father,bform,grade,phone,photo_uri FROM students WHERE active=1 ORDER BY name", null).use {
