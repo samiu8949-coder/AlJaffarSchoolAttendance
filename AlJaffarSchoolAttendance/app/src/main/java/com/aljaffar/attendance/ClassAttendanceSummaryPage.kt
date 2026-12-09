@@ -27,7 +27,7 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun ClassAttendanceSummaryPage(db: SchoolDb) {
+fun ClassAttendanceSummaryPage(db: SchoolDb, role:String, teacherId:Long, refreshKey:Int) {
     val context=LocalContext.current
     val today=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
     var fromDay by remember { mutableStateOf(today) }
@@ -40,7 +40,14 @@ fun ClassAttendanceSummaryPage(db: SchoolDb) {
             f.format(a)==fromDay && f.format(b)==toDay && a.time<=b.time
         }.getOrDefault(false)
     }
-    val summaries=if(valid) db.classAttendanceSummary(fromDay,toDay) else emptyList()
+    val assignedGrade=if(role=="Teacher") db.teacherAssignedGrade(teacherId) else ""
+    val summaries=remember(fromDay,toDay,valid,role,teacherId,refreshKey) {
+        if(!valid || (role=="Teacher" && assignedGrade.isBlank())) emptyList()
+        else {
+            val all=db.classAttendanceSummary(fromDay,toDay)
+            if(role=="Teacher") all.filter { it.grade.equals(assignedGrade,true) } else all
+        }
+    }
     val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
         if(uri!=null) runCatching {
             val stream=context.contentResolver.openOutputStream(uri) ?: error("Cannot open selected file.")
@@ -78,7 +85,7 @@ fun ClassAttendanceSummaryPage(db: SchoolDb) {
         else {
             androidx.compose.material3.OutlinedButton(onClick={exportLauncher.launch("Class_Attendance_" + fromDay + "_to_" + toDay + ".xlsx")},modifier=Modifier.fillMaxWidth()) { Text("Export Class Summary to Excel") }
             Card { Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                Text("School overview",fontWeight=FontWeight.Bold)
+                Text(if(role=="Teacher") "Assigned class overview" else "School overview",fontWeight=FontWeight.Bold)
                 Text("Active students: $totalStudents")
                 Text("Students with attendance marked: $marked")
                 Text("Present records: $present  •  Absent records: $absent")
