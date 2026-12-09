@@ -11,6 +11,9 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -84,6 +87,25 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
     fun addStudent(reg:String,name:String,father:String,bform:String,grade:String,phone:String) {
         val v=ContentValues().apply { put("reg",reg);put("name",name);put("father",father);put("bform",bform);put("grade",grade);put("phone",phone) }
         writableDatabase.insert("students",null,v)
+    }
+    fun importStudents(rows:List<List<String>>):Int {
+        var imported=0
+        val database=writableDatabase
+        database.beginTransaction()
+        try {
+            rows.forEach { row ->
+                if(row.size>=6 && row[1].isNotBlank()) {
+                    val values=ContentValues().apply {
+                        put("reg",row[0].trim());put("name",row[1].trim());put("father",row[2].trim())
+                        put("bform",row[3].trim());put("grade",row[4].trim());put("phone",row[5].trim())
+                    }
+                    database.insert("students",null,values)
+                    imported++
+                }
+            }
+            database.setTransactionSuccessful()
+        } finally { database.endTransaction() }
+        return imported
     }
     fun teachers(): List<Teacher> {
         val out=mutableListOf<Teacher>()
@@ -285,6 +307,20 @@ fun SchoolApp(db: SchoolDb) {
 }
 
 @Composable fun StudentsPage(db:SchoolDb,role:String,onChange:()->Unit) {
+    val context = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if(uri!=null) runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { StudentCsv.write(db.students(),it) }
+        }.onSuccess { Toast.makeText(context,"Student CSV exported.",Toast.LENGTH_SHORT).show() }
+         .onFailure { Toast.makeText(context,"Export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) runCatching {
+            val rows=context.contentResolver.openInputStream(uri)?.use { StudentCsv.read(it) } ?: emptyList()
+            db.importStudents(rows)
+        }.onSuccess { count -> onChange();Toast.makeText(context,"Imported $count student rows.",Toast.LENGTH_LONG).show() }
+         .onFailure { Toast.makeText(context,"Import failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+    }
     var query by remember { mutableStateOf("") }; var show by remember { mutableStateOf(false) }
     var reg by remember { mutableStateOf("") }; var name by remember { mutableStateOf("") }; var father by remember { mutableStateOf("") }
     var bform by remember { mutableStateOf("") }; var grade by remember { mutableStateOf("Nursery") }; var phone by remember { mutableStateOf("") }
@@ -292,6 +328,10 @@ fun SchoolApp(db: SchoolDb) {
     Text("Student Registration",fontSize=21.sp,fontWeight=FontWeight.Bold)
     OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search name / class / registration no.")},leadingIcon={Icon(Icons.Default.Search,null)})
     if(role=="Admin") Button(onClick={show=true},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Add,null);Text(" Add Student") }
+    if(role=="Admin") Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick={exportLauncher.launch("AL_JAFFAR_students.csv")},modifier=Modifier.weight(1f)) { Text("Export CSV") }
+        OutlinedButton(onClick={importLauncher.launch(arrayOf("text/*","application/csv","application/vnd.ms-excel"))},modifier=Modifier.weight(1f)) { Text("Import CSV") }
+    }
     val filtered=db.students().filter { it.name.contains(query,true)||it.grade.contains(query,true)||it.reg.contains(query,true) }
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(filtered) { s ->
