@@ -27,7 +27,7 @@ class CloudSchoolRepository(
         auth.currentUser?.uid ?: throw IllegalStateException("Please sign in before cloud sync.")
 
     private fun validateDay(day: String) {
-        require(day.matches(Regex("\\\\d{4}-\\\\d{2}-\\\\d{2}"))) { "Date must use YYYY-MM-DD." }
+        require(day.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "Date must use YYYY-MM-DD." }
         val parsed = runCatching {
             SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(day)
         }.getOrNull()
@@ -63,7 +63,7 @@ class CloudSchoolRepository(
         validateSchoolId(schoolId)
         val uid = requireSignedInUid()
         require(status == "Present" || status == "Absent") { "Attendance status must be Present or Absent." }
-        require(day.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "Date must use YYYY-MM-DD." }
+        validateDay(day)
         val recordId = "${student.id}_$day"
         val data = hashMapOf<String, Any>(
             "localStudentId" to student.id,
@@ -105,7 +105,7 @@ class CloudSchoolRepository(
     ): ListenerRegistration {
         validateSchoolId(schoolId)
         requireSignedInUid()
-        require(day.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) { "Date must use YYYY-MM-DD." }
+        validateDay(day)
         return schoolDocument(schoolId).collection("attendance")
             .whereEqualTo("day", day)
             .addSnapshotListener { snapshot, error ->
