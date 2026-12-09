@@ -24,13 +24,6 @@ import java.util.Locale
 @Composable
 fun StudentAttendanceReportPage(db: SchoolDb) {
     val context = LocalContext.current
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
-        if (uri != null) runCatching {
-            val output = context.contentResolver.openOutputStream(uri) ?: error("Could not open selected file.")
-            output.use { AttendanceXlsx.write(visible, fromDay, toDay, it) }
-        }.onSuccess { Toast.makeText(context, "Attendance Excel report exported.", Toast.LENGTH_LONG).show() }
-         .onFailure { Toast.makeText(context, "Export failed: ${it.localizedMessage}", Toast.LENGTH_LONG).show() }
-    }
     val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     val startOfMonth = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(
         Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }.time
@@ -57,6 +50,13 @@ fun StudentAttendanceReportPage(db: SchoolDb) {
             (item.studentName.contains(search, true) || item.fatherName.contains(search, true)) &&
                 (!onlyLowAttendance || (item.markedDays > 0 && item.percentage < 75.0))
         }
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
+        if (uri != null) runCatching {
+            val output = context.contentResolver.openOutputStream(uri) ?: error("Could not open selected file.")
+            output.use { AttendanceXlsx.write(visible, fromDay, toDay, it) }
+        }.onSuccess { Toast.makeText(context, "Attendance Excel report exported.", Toast.LENGTH_LONG).show() }
+         .onFailure { Toast.makeText(context, "Export failed: ${it.localizedMessage}", Toast.LENGTH_LONG).show() }
     }
     val totalPresent = visible.sumOf { it.present }
     val totalAbsent = visible.sumOf { it.absent }
