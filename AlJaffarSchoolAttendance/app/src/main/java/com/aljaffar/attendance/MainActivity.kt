@@ -913,10 +913,11 @@ fun SchoolApp(db: SchoolDb) {
     var grade by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf("") }
+    var firebaseUid by remember { mutableStateOf("") }
     val context=LocalContext.current
     val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if(uri!=null) { photoUri=runCatching { copyPhotoToAppStorage(context,uri) }.getOrElse { feedback="Photo copy failed: ${it.localizedMessage}"; photoUri } } }
     fun clearForm() {
-        editingId=-1L;name="";father="";cnic="";qual="";grade="";photoUri="";show=false
+        editingId=-1L;name="";father="";cnic="";qual="";grade="";photoUri="";firebaseUid="";show=false
     }
     Text("Teachers",fontSize=22.sp,fontWeight=FontWeight.Bold)
     if(feedback.isNotBlank()) Text(feedback,color=Green,fontSize=12.sp)
@@ -932,11 +933,12 @@ fun SchoolApp(db: SchoolDb) {
                 Text("Father: ${t.father}")
                 Text("CNIC / Default username: ${t.cnic}")
                 Text("Qualification: ${t.qualification}  •  Class: ${t.grade}")
+                Text("Firebase account: ${if(t.firebaseUid.isBlank()) "Not linked" else t.firebaseUid}",fontSize=11.sp,color=Color.Gray)
                 if(role=="Admin") {
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick={
                             editingId=t.id;name=t.name;father=t.father;cnic=t.cnic
-                            qual=t.qualification;grade=t.grade;photoUri=t.photoUri;show=true;feedback=""
+                            qual=t.qualification;grade=t.grade;photoUri=t.photoUri;firebaseUid=t.firebaseUid;show=true;feedback=""
                         }) { Icon(Icons.Default.Edit,null);Text("Edit") }
                         TextButton(onClick={deletingId=t.id}) { Icon(Icons.Default.Delete,null);Text("Delete") }
                         TextButton(onClick={
@@ -969,16 +971,26 @@ fun SchoolApp(db: SchoolDb) {
                 OutlinedTextField(cnic,{cnic=it},label={Text("CNIC")})
                 OutlinedTextField(qual,{qual=it},label={Text("Qualification")})
                 OutlinedTextField(grade,{grade=it},label={Text("Class assigned")})
+                OutlinedTextField(firebaseUid,{firebaseUid=it.trim()},label={Text("Firebase Authentication UID (optional)")},singleLine=true)
+                Text("Cloud login link: create the teacher in Firebase Authentication, assign trusted teacher claims, then paste that user UID here. Never paste a password or service-account key.",fontSize=11.sp,color=Color.Gray)
                 if(editingId==-1L) Text("Username = CNIC. A unique random temporary password will be shown after saving; teacher should change it immediately.",fontSize=12.sp)
                 else Text("Changing CNIC here updates the profile CNIC only; existing login username remains unchanged.",fontSize=12.sp,color=Color.Gray)
             }
         },
         confirmButton={TextButton(onClick={
             if(name.isNotBlank() && cnic.isNotBlank()) {
-                val ok=if(editingId==-1L) db.addTeacher(name,father,cnic,qual,grade,photoUri)
+                val creating=editingId==-1L
+                val ok=if(creating) db.addTeacher(name,father,cnic,qual,grade,photoUri)
                     else db.updateTeacher(editingId,name,father,cnic,qual,grade,photoUri)
-                if(ok) { feedback=if(editingId==-1L) "Teacher added. Username: $cnic • One-time temporary password: ${db.lastTemporaryTeacherPassword}" else "Teacher profile updated.";clearForm();onChange() }
-                else feedback="Could not save. Check required fields and duplicate CNIC."
+                if(ok) {
+                    val linkedTeacherId=if(creating) db.teachers().firstOrNull { it.cnic==cnic.trim() }?.id else editingId
+                    val linkError=linkedTeacherId?.let { db.linkTeacherFirebaseUid(it,firebaseUid) } ?: "Teacher was saved but its local record could not be found."
+                    if(linkError==null) {
+                        feedback=if(creating) "Teacher added. Username: $cnic • One-time temporary password: ${db.lastTemporaryTeacherPassword}" else "Teacher profile and Firebase link updated."
+                        clearForm()
+                    } else feedback="Teacher profile saved, but Firebase link was not saved: $linkError"
+                    onChange()
+                } else feedback="Could not save. Check required fields and duplicate CNIC."
             }
         }) { Text("Save") }},
         dismissButton={TextButton(onClick={clearForm()}) { Text("Cancel") }}
