@@ -3,6 +3,7 @@ package com.aljaffar.attendance
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -111,12 +112,12 @@ object SchoolBackup {
             if (hadOriginalPhotos) photoDirectory.copyRecursively(oldPhotos, overwrite = true)
 
             try {
-                require(stagedDb.copyTo(databaseFile, overwrite = true).exists()) {
+                require(stagedDb.copyTo(databaseFile, overwrite = true).let { it.length() > 0L }) {
                     "Restored database could not be installed."
                 }
                 photoDirectory.deleteRecursively()
                 if (stagedPhotos.exists()) {
-                    require(stagedPhotos.copyRecursively(photoDirectory, overwrite = true).exists()) {
+                    require(stagedPhotos.copyRecursively(photoDirectory, overwrite = true).let { it.exists() }) {
                         "Restored photos could not be installed."
                     }
                 }
