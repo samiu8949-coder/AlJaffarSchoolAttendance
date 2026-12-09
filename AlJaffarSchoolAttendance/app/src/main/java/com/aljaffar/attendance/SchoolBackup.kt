@@ -3,7 +3,6 @@ package com.aljaffar.attendance
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -117,7 +116,7 @@ object SchoolBackup {
                 }
                 photoDirectory.deleteRecursively()
                 if (stagedPhotos.exists()) {
-                    require(stagedPhotos.copyRecursively(photoDirectory, overwrite = true).let { it.exists() }) {
+                    require(stagedPhotos.copyRecursively(photoDirectory, overwrite = true)) {
                         "Restored photos could not be installed."
                     }
                 }
