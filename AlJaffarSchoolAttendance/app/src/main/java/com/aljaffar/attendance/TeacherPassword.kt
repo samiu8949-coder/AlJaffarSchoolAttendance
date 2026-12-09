@@ -10,6 +10,7 @@ object TeacherPassword {
     private const val ITERATIONS = 210_000
     private const val KEY_LENGTH = 256
     private const val PREFIX = "pbkdf2"
+    private const val DELIMITER = "\\$"
     private val random = SecureRandom()
 
     fun hash(password: String): String {
@@ -20,14 +21,14 @@ object TeacherPassword {
             ITERATIONS.toString(),
             Base64.encodeToString(salt, Base64.NO_WRAP),
             Base64.encodeToString(derived, Base64.NO_WRAP)
-        ).joinToString("\\$")
+        ).joinToString(DELIMITER)
     }
 
-    fun isHashed(value: String): Boolean = value.startsWith("${PREFIX}\\$")
+    fun isHashed(value: String): Boolean = value.startsWith(PREFIX + DELIMITER)
 
     fun verify(password: String, stored: String): Boolean {
         if (!isHashed(stored)) return password == stored
-        val parts = stored.split("$")
+        val parts = stored.split(DELIMITER)
         if (parts.size != 4) return false
         return runCatching {
             val iterations = parts[1].toInt()
