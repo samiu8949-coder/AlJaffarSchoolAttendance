@@ -71,6 +71,25 @@ Firestore rules are not query filters. A teacher cannot query an entire school c
 
 Student upload currently sends personal fields (including B-Form and parent phone) and must remain disabled until a separately reviewed schema, consent basis, least-privilege rules, and retention policy are in place. The current worker uploads attendance only.
 
+## 4A. Teacher-safe query APIs and session handling
+
+The cloud repository now provides `observeStudentsForTeacher(..., assignedClassIds, ...)`
+and `observeAttendanceForTeacher(..., day, assignedClassIds, ...)`. These APIs
+constrain reads to the trusted class list rather than issuing a school-wide query.
+The attendance composite index is declared in `firestore.indexes.json` and must be
+deployed with the rules.
+
+The app also signs out any prior Firebase session before a local Teacher login and
+provides a Logout action that clears the Firebase session. This prevents a previously
+signed-in Admin token from being silently reused while a local Teacher is operating
+the app.
+
+**Important limitation:** Teacher accounts are still authenticated against the local
+SQLite teacher table. They are not yet linked to individual Firebase Authentication
+users, and the new teacher-scoped cloud listener APIs are not yet wired into the
+Teacher screens. Do not treat teacher cloud read access as production-ready until
+that identity-linking and screen integration work is completed and tested.
+
 ## 5. End-to-end test checklist
 
 Use synthetic test students only. Do not use children's real personal or biometric data for initial testing.
