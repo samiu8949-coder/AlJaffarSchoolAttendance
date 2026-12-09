@@ -331,6 +331,11 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         writableDatabase.update("teacher_permissions",values,"teacher_id=?", arrayOf(teacherId.toString()))
     }
     fun mark(studentId:Long,status:String,actorRole:String="Unknown",teacherId:Long?=null) {
+        if(status !in setOf("Present","Absent")) return
+        if(actorRole=="Teacher" && (teacherId==null || !permission(teacherId,"attendance"))) return
+        if(actorRole!="Admin" && actorRole!="Teacher") return
+        val activeStudent=readableDatabase.rawQuery("SELECT 1 FROM students WHERE id=? AND active=1",arrayOf(studentId.toString())).use { it.moveToFirst() }
+        if(!activeStudent) return
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
         val now=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
         val database=writableDatabase
@@ -368,7 +373,11 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
         readableDatabase.rawQuery("SELECT status FROM attendance WHERE student_id=? AND day=?", arrayOf(studentId.toString(),day)).use { return if(it.moveToFirst()) it.getString(0) else "Not marked" }
     }
-    fun correctAttendanceForDate(studentId:Long,day:String,status:String,actorRole:String="Admin"):Boolean {
+    fun correctAttendanceForDate(studentId:Long,day:String,status:String,actorRole:String="Admin",teacherId:Long?=null):Boolean {
+        if(actorRole=="Teacher" && (teacherId==null || !permission(teacherId,"attendance"))) return false
+        if(actorRole!="Admin" && actorRole!="Teacher") return false
+        val activeStudent=readableDatabase.rawQuery("SELECT 1 FROM students WHERE id=? AND active=1",arrayOf(studentId.toString())).use { it.moveToFirst() }
+        if(!activeStudent) return false
         if(status !in setOf("Present","Absent") || !Regex("\\d{4}-\\d{2}-\\d{2}").matches(day)) return false
         val parsed=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }.parse(day) }.getOrNull() ?: return false
         if(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(parsed)!=day) return false
