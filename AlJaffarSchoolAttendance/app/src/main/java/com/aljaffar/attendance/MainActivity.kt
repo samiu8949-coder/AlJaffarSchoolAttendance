@@ -54,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 private val Blue = Color(0xFF0754C8)
@@ -766,6 +767,8 @@ fun SchoolApp(db: SchoolDb) {
                 }
             )
             awaitCancellation()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (issue: Exception) {
             Toast.makeText(context, "Teacher cloud sync unavailable: ${issue.localizedMessage}", Toast.LENGTH_LONG).show()
         } finally {
