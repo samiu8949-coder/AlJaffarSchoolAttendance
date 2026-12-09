@@ -53,6 +53,8 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.tasks.await
 
 private val Blue = Color(0xFF0754C8)
 private val LightBlue = Color(0xFFEAF2FF)
@@ -709,6 +711,63 @@ fun SchoolApp(db: SchoolDb) {
     var error by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     var mustChangeTeacherPassword by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val cloudScope = rememberCoroutineScope()
+
+    // Only Firebase-authenticated teachers get class-scoped live listeners.
+    // Local/offline teacher login deliberately has no Firebase cloud session.
+    LaunchedEffect(loggedIn, role, teacherId) {
+        if (!loggedIn || role != "Teacher" || teacherId <= 0L) return@LaunchedEffect
+        val user = FirebaseAuth.getInstance().currentUser ?: return@LaunchedEffect
+        var repository: CloudSchoolRepository? = null
+        var studentListener: com.google.firebase.firestore.ListenerRegistration? = null
+        var attendanceListener: com.google.firebase.firestore.ListenerRegistration? = null
+        try {
+            val claims = user.getIdToken(true).await().claims
+            val schoolId = claims["schoolId"] as? String ?: ""
+            val classIds = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.map { it.trim() }?.toSet() ?: emptySet()
+            val localGrade = db.teacherAssignedGrade(teacherId)
+            if (claims["role"] != "teacher" || claims["cloudSyncEnabled"] != true ||
+                !schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}")) ||
+                localGrade.isBlank() || localGrade !in classIds) {
+                return@LaunchedEffect
+            }
+            val allowedClasses = setOf(localGrade)
+            val repo = CloudSchoolRepository()
+            repository = repo
+            studentListener = repo.observeStudentsForTeacher(
+                schoolId, listOf(localGrade),
+                onData = { records ->
+                    cloudScope.launch {
+                        withContext(Dispatchers.IO) { db.mergeCloudStudents(records, allowedClasses) }
+                        refresh++
+                    }
+                },
+                onError = { issue ->
+                    Toast.makeText(context, "Teacher student cloud read failed: ${issue.localizedMessage}", Toast.LENGTH_LONG).show()
+                }
+            )
+            val today = SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+            attendanceListener = repo.observeAttendanceForTeacher(
+                schoolId, today, listOf(localGrade),
+                onData = { records ->
+                    cloudScope.launch {
+                        withContext(Dispatchers.IO) { db.mergeCloudAttendance(records, teacherId, allowedClasses) }
+                        refresh++
+                    }
+                },
+                onError = { issue ->
+                    Toast.makeText(context, "Teacher attendance cloud read failed: ${issue.localizedMessage}", Toast.LENGTH_LONG).show()
+                }
+            )
+            awaitCancellation()
+        } catch (issue: Exception) {
+            Toast.makeText(context, "Teacher cloud sync unavailable: ${issue.localizedMessage}", Toast.LENGTH_LONG).show()
+        } finally {
+            repository?.removeListener(studentListener)
+            repository?.removeListener(attendanceListener)
+        }
+    }
 
     if (!loggedIn) {
         Column(Modifier.fillMaxSize().background(Color(0xFFF7F9FE)).padding(24.dp), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center) {
