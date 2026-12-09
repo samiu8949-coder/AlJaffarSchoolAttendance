@@ -35,8 +35,8 @@ class FaceEmbeddingMatcher(
     private val minimumMargin: Float = 0.08f
 ) {
     init {
-        require(minimumSimilarity in -1f..1f)
-        require(minimumMargin >= 0f)
+        require(minimumSimilarity.isFinite() && minimumSimilarity in -1f..1f)
+        require(minimumMargin.isFinite() && minimumMargin >= 0f)
     }
 
     fun match(
@@ -47,16 +47,19 @@ class FaceEmbeddingMatcher(
             return FaceMatchResult(null, 0f, MatchStatus.INVALID_EMBEDDING)
         }
 
-        val eligible = templates.filter { it.consentRecorded }
+        val eligible = templates.filter { it.consentRecorded && it.studentId > 0 }
         if (eligible.isEmpty()) return FaceMatchResult(null, 0f, MatchStatus.NO_CONSENT)
 
+        // Multiple enrolled samples for one student must not create false ambiguity.
         val scores = eligible.mapNotNull { template ->
             if (template.embedding.size != probe.size ||
                 template.embedding.isEmpty() ||
                 template.embedding.any { !it.isFinite() } ||
                 norm(template.embedding) == 0f
             ) null else template.studentId to cosine(probe, template.embedding)
-        }.sortedByDescending { it.second }
+        }.groupBy { it.first }
+            .map { (studentId, samples) -> studentId to samples.maxOf { it.second } }
+            .sortedByDescending { it.second }
 
         if (scores.isEmpty()) return FaceMatchResult(null, 0f, MatchStatus.INVALID_EMBEDDING)
         val best = scores.first()
@@ -74,7 +77,7 @@ class FaceEmbeddingMatcher(
     private fun cosine(a: FloatArray, b: FloatArray): Float {
         var dot = 0.0
         for (i in a.indices) dot += a[i].toDouble() * b[i].toDouble()
-        return (dot / (norm(a).toDouble() * norm(b).toDouble())).toFloat()
+        return (dot / (norm(a).toDouble() * norm(b).toDouble())).coerceIn(-1.0, 1.0).toFloat()
     }
 
     private fun norm(values: FloatArray): Float {
