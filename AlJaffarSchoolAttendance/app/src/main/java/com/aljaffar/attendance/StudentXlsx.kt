@@ -8,6 +8,10 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
+data class StudentImportReview(val validRows: List<List<String>>, val invalidRows: List<Pair<Int, String>>) {
+    val totalRows: Int get() = validRows.size + invalidRows.size
+}
+
 object StudentXlsx {
     private val headers = listOf("Registration No", "Student Name", "Father Name", "B-Form", "Class", "Mobile")
 
@@ -91,6 +95,26 @@ object StudentXlsx {
         val first = result.first().map { it.trim().lowercase() }
         if (first.size < 6 || !first[1].contains("student")) error("Excel columns must be: Registration No, Student Name, Father Name, B-Form, Class, Mobile.")
         return result.drop(1)
+    }
+
+    fun review(rows: List<List<String>>): StudentImportReview {
+        val valid = mutableListOf<List<String>>()
+        val invalid = mutableListOf<Pair<Int, String>>()
+        val registrations = mutableSetOf<String>()
+        val bforms = mutableSetOf<String>()
+        rows.forEachIndexed { index, source ->
+            val rowNumber = index + 2
+            val row = (source + List((6 - source.size).coerceAtLeast(0)) { "" }).take(6).map { it.trim() }
+            val reason = when {
+                row[1].isBlank() -> "Student name is missing."
+                row[4].isBlank() -> "Class is missing."
+                row[0].isNotBlank() && !registrations.add(row[0].lowercase()) -> "Duplicate registration number in this file."
+                row[3].isNotBlank() && !bforms.add(row[3].lowercase()) -> "Duplicate B-Form in this file."
+                else -> null
+            }
+            if (reason == null) valid.add(row) else invalid.add(rowNumber to reason)
+        }
+        return StudentImportReview(valid, invalid)
     }
 
     private fun parseSharedStrings(bytes: ByteArray): List<String> {
