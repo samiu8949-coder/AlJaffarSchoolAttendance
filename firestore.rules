@@ -1,0 +1,61 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function schoolMember(schoolId) {
+      return signedIn()
+        && request.auth.token.schoolId == schoolId
+        && request.auth.token.role in ['admin', 'teacher'];
+    }
+    function schoolAdmin(schoolId) {
+      return schoolMember(schoolId) && request.auth.token.role == 'admin';
+    }
+    function assignedTeacher(schoolId, className) {
+      return schoolMember(schoolId)
+        && request.auth.token.role == 'teacher'
+        && request.auth.token.classIds is list
+        && className in request.auth.token.classIds;
+    }
+
+    match /schools/{schoolId} {
+      allow read: if schoolMember(schoolId);
+      allow create, delete: if schoolAdmin(schoolId);
+      allow update: if schoolAdmin(schoolId);
+
+      match /students/{studentId} {
+        allow read: if schoolAdmin(schoolId)
+          || (resource.data.className is string && assignedTeacher(schoolId, resource.data.className));
+        allow create, update: if schoolAdmin(schoolId);
+        allow delete: if schoolAdmin(schoolId);
+      }
+
+      match /attendance/{recordId} {
+        allow read: if schoolAdmin(schoolId)
+          || (resource.data.className is string && assignedTeacher(schoolId, resource.data.className));
+        allow create, update: if schoolAdmin(schoolId)
+          || (request.resource.data.className is string
+              && assignedTeacher(schoolId, request.resource.data.className)
+              && request.resource.data.status in ['Present', 'Absent']
+              && request.resource.data.keys().hasOnly([
+                'localStudentId','registrationNumber','studentName','className',
+                'day','status','markedAt','updatedBy','schemaVersion'
+              ]));
+        allow delete: if schoolAdmin(schoolId);
+      }
+
+      match /auditLogs/{logId} {
+        allow read: if schoolAdmin(schoolId);
+        allow create: if schoolMember(schoolId)
+          && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.keys().hasOnly([
+            'actorUid','action','entityType','entityId','createdAt','details'
+          ]);
+        allow update, delete: if false;
+      }
+
+      match /{document=**} {
+        allow read, write: if false;
+      }
+    }
+  }
+}
