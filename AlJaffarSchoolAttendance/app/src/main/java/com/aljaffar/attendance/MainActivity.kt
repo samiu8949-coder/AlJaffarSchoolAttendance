@@ -126,14 +126,31 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         val database=writableDatabase
         database.beginTransaction()
         try {
+            val registrations=mutableSetOf<String>()
+            val bforms=mutableSetOf<String>()
+            database.rawQuery("SELECT reg,bform FROM students WHERE active=1",null).use {
+                while(it.moveToNext()) {
+                    registrations.add((it.getString(0) ?: "").trim().lowercase())
+                    bforms.add((it.getString(1) ?: "").trim().lowercase())
+                }
+            }
             rows.forEach { row ->
                 if(row.size>=6 && row[1].isNotBlank()) {
-                    val values=ContentValues().apply {
-                        put("reg",row[0].trim());put("name",row[1].trim());put("father",row[2].trim())
-                        put("bform",row[3].trim());put("grade",row[4].trim());put("phone",row[5].trim())
+                    val regValue=row[0].trim()
+                    val bformValue=row[3].trim()
+                    val regKey=regValue.lowercase()
+                    val bformKey=bformValue.lowercase()
+                    if((regKey.isBlank() || regKey !in registrations) && (bformKey.isBlank() || bformKey !in bforms)) {
+                        val values=ContentValues().apply {
+                            put("reg",regValue);put("name",row[1].trim());put("father",row[2].trim())
+                            put("bform",bformValue);put("grade",row[4].trim());put("phone",row[5].trim())
+                        }
+                        if(database.insert("students",null,values)!=-1L) {
+                            imported++
+                            if(regKey.isNotBlank()) registrations.add(regKey)
+                            if(bformKey.isNotBlank()) bforms.add(bformKey)
+                        }
                     }
-                    database.insert("students",null,values)
-                    imported++
                 }
             }
             database.setTransactionSuccessful()
@@ -417,6 +434,20 @@ fun SchoolApp(db: SchoolDb) {
         }.onSuccess { count -> onChange();Toast.makeText(context,"Imported $count student rows.",Toast.LENGTH_LONG).show() }
          .onFailure { Toast.makeText(context,"Import failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
     }
+    val xlsxExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
+        if(uri!=null) runCatching {
+            val stream=context.contentResolver.openOutputStream(uri) ?: error("Unable to open selected file.")
+            stream.use { StudentXlsx.write(db.students(),it) }
+        }.onSuccess { Toast.makeText(context,"Excel workbook exported successfully.",Toast.LENGTH_LONG).show() }
+         .onFailure { Toast.makeText(context,"Excel export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+    }
+    val xlsxImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) runCatching {
+            val rows=context.contentResolver.openInputStream(uri)?.use { StudentXlsx.read(it) } ?: error("Unable to read selected file.")
+            db.importStudents(rows)
+        }.onSuccess { count -> onChange();Toast.makeText(context,"Excel import complete: $count new students added. Existing/duplicate rows were skipped.",Toast.LENGTH_LONG).show() }
+         .onFailure { Toast.makeText(context,"Excel import failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+    }
     var query by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
     var editingId by remember { mutableLongStateOf(-1L) }
@@ -434,9 +465,15 @@ fun SchoolApp(db: SchoolDb) {
     Text("Student Registration",fontSize=21.sp,fontWeight=FontWeight.Bold)
     OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search name / class / registration no.")},leadingIcon={Icon(Icons.Default.Search,null)})
     if(role=="Admin") Button(onClick={clearForm();feedback="";show=true},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Add,null);Text(" Add Student") }
-    if(role=="Admin") Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick={exportLauncher.launch("AL_JAFFAR_students.csv")},modifier=Modifier.weight(1f)) { Text("Export CSV") }
-        OutlinedButton(onClick={importLauncher.launch(arrayOf("text/*","application/csv","application/vnd.ms-excel"))},modifier=Modifier.weight(1f)) { Text("Import CSV") }
+    if(role=="Admin") {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick={xlsxExportLauncher.launch("AL_JAFFAR_students.xlsx")},modifier=Modifier.weight(1f)) { Text("Export Excel") }
+            OutlinedButton(onClick={xlsxImportLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/octet-stream"))},modifier=Modifier.weight(1f)) { Text("Import Excel") }
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick={exportLauncher.launch("AL_JAFFAR_students.csv")},modifier=Modifier.weight(1f)) { Text("Export CSV") }
+            TextButton(onClick={importLauncher.launch(arrayOf("text/*","application/csv","application/vnd.ms-excel"))},modifier=Modifier.weight(1f)) { Text("Import CSV") }
+        }
     }
     if(feedback.isNotBlank()) Text(feedback,color=if(feedback.contains("success",true)) Green else Orange)
     val filtered=db.students().filter { it.name.contains(query,true)||it.grade.contains(query,true)||it.reg.contains(query,true) }
