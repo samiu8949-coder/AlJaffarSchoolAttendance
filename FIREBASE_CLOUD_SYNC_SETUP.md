@@ -84,11 +84,13 @@ provides a Logout action that clears the Firebase session. This prevents a previ
 signed-in Admin token from being silently reused while a local Teacher is operating
 the app.
 
-**Important limitation:** Teacher accounts are still authenticated against the local
-SQLite teacher table. They are not yet linked to individual Firebase Authentication
-users, and the new teacher-scoped cloud listener APIs are not yet wired into the
-Teacher screens. Do not treat teacher cloud read access as production-ready until
-that identity-linking and screen integration work is completed and tested.
+**Current limitation:** Teachers can now use Firebase Authentication through
+the separate Teacher Cloud Login after an Admin links the Firebase UID to the local
+teacher record and trusted claims are verified. The local/offline login remains
+available. The teacher-scoped cloud listener APIs are not yet wired into the Teacher
+screens; student and attendance screens still read local SQLite data. Do not treat
+teacher cloud read access as production-ready until screen integration and security
+testing are completed.
 
 ## 5. End-to-end test checklist
 
@@ -146,6 +148,36 @@ permission to manage Firebase Authentication users.
 The script preserves unrelated existing claims but sets the school, role and cloud
 sync permission. It removes `classIds` when assigning an Admin. Run it only with
 trusted Admin SDK credentials; never paste credentials into chat, Android, or GitHub.
+
+## 3B. Link a local teacher to Firebase Authentication
+
+The app now supports a separate **Teacher Cloud Login** button while retaining
+the local/offline teacher login.
+
+1. Create the teacher's Firebase Authentication email/password user in the Firebase
+   Console or a trusted Admin SDK workflow. Never store this password in the app's
+   local teacher profile.
+2. Provision trusted claims with the teacher UID:
+   `node set-custom-claims.mjs <uid> <schoolId> teacher "Class 1,Class 2"`
+   The class strings must match the teacher's local assigned class exactly.
+3. In the app, sign in as Admin, open Teachers, edit that teacher, and paste the
+   Firebase Authentication **UID** into the optional Firebase UID field. Save.
+   The UID is unique per local teacher on this device.
+4. The teacher selects Teacher on the login screen, enters the Firebase email and
+   password, and taps **TEACHER CLOUD LOGIN**. The app refreshes the ID token and
+   checks the trusted teacher role, school, cloudSyncEnabled claim, local UID link
+   and assigned class before opening the teacher session.
+5. A teacher who has not changed the local temporary password must first use the
+   ordinary local Teacher login and change it on the Account screen. Then use the
+   Firebase cloud login.
+
+The UID link is local to this device/database and must be added on each school
+device that uses that teacher. Deleting or unlinking a local teacher does not
+delete their Firebase Authentication account or revoke its claims; a trusted
+administrator must disable/revoke the Firebase account and claims separately.
+The cloud login currently enables trusted attendance outbox uploads. Teacher
+Firestore listeners are not yet connected to the Teacher screens, so student and
+attendance views still use local SQLite data.
 
 
 ## 4B. Student cloud mirror: explicit opt-in
