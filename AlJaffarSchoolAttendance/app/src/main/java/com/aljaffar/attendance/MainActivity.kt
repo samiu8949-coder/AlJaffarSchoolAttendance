@@ -77,14 +77,15 @@ data class Student(val id: Long, val reg: String, val name: String, val father: 
 data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String, val photoUri:String="")
 data class AttendanceRecord(val studentName:String, val fatherName:String, val grade:String, val day:String, val status:String, val markedAt:String)
 data class AttendanceAuditRecord(val studentName:String,val day:String,val oldStatus:String,val newStatus:String,val changedAt:String,val actorRole:String)
+data class TeacherAttendanceSummary(val teacherId:Long,val teacherName:String,val changes:Int,val present:Int,val absent:Int)
 
-class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 9) {
+class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 10) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT, active INTEGER NOT NULL DEFAULT 1, photo_uri TEXT)")
         db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT)")
         db.execSQL("CREATE TABLE attendance(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, day TEXT, status TEXT, marked_at TEXT, UNIQUE(student_id,day))")
         db.execSQL("CREATE TABLE teacher_permissions(teacher_id INTEGER PRIMARY KEY, attendance INTEGER NOT NULL DEFAULT 1, students INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0, sms INTEGER NOT NULL DEFAULT 0, teacher_manage INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(teacher_id) REFERENCES teachers(id) ON DELETE CASCADE)")
-        db.execSQL("CREATE TABLE attendance_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, student_name TEXT, day TEXT, old_status TEXT, new_status TEXT, changed_at TEXT, actor_role TEXT)")
+        db.execSQL("CREATE TABLE attendance_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, student_name TEXT, day TEXT, old_status TEXT, new_status TEXT, changed_at TEXT, actor_role TEXT, teacher_id INTEGER)")
         db.execSQL("CREATE TABLE face_consent(student_id INTEGER PRIMARY KEY, guardian_name TEXT NOT NULL, relationship TEXT NOT NULL, consent_status TEXT NOT NULL, recorded_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE face_templates(student_id INTEGER PRIMARY KEY, iv BLOB NOT NULL, encrypted_embedding BLOB NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL UNIQUE, student_id INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, marked_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
@@ -100,6 +101,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         if (oldVersion < 6) db.execSQL("CREATE TABLE attendance_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, student_name TEXT, day TEXT, old_status TEXT, new_status TEXT, changed_at TEXT, actor_role TEXT)")
         if (oldVersion < 7) db.execSQL("CREATE TABLE face_consent(student_id INTEGER PRIMARY KEY, guardian_name TEXT NOT NULL, relationship TEXT NOT NULL, consent_status TEXT NOT NULL, recorded_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         if (oldVersion < 8) db.execSQL("CREATE TABLE face_templates(student_id INTEGER PRIMARY KEY, iv BLOB NOT NULL, encrypted_embedding BLOB NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
+        if (oldVersion < 10) db.execSQL("ALTER TABLE attendance_audit ADD COLUMN teacher_id INTEGER")
         if (oldVersion < 9) db.execSQL("CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL UNIQUE, student_id INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, marked_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
     }
 
@@ -296,7 +298,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         val values=ContentValues().apply { put(key,if(enabled) 1 else 0) }
         writableDatabase.update("teacher_permissions",values,"teacher_id=?", arrayOf(teacherId.toString()))
     }
-    fun mark(studentId:Long,status:String,actorRole:String="Unknown") {
+    fun mark(studentId:Long,status:String,actorRole:String="Unknown",teacherId:Long?=null) {
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
         val now=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
         val database=writableDatabase
@@ -309,11 +311,18 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             val outbox=ContentValues().apply { put("entity_type","attendance");put("entity_key","attendance_${studentId}_$day");put("student_id",studentId);put("day",day);put("status",status);put("marked_at",now);put("state","PENDING");put("created_at",now) }
             database.insertWithOnConflict("sync_outbox",null,outbox,SQLiteDatabase.CONFLICT_REPLACE)
             if(old!=status) {
-                val audit=ContentValues().apply { put("student_id",studentId);put("student_name",studentName);put("day",day);put("old_status",old);put("new_status",status);put("changed_at",now);put("actor_role",actorRole) }
+                val audit=ContentValues().apply { put("student_id",studentId);put("student_name",studentName);put("day",day);put("old_status",old);put("new_status",status);put("changed_at",now);put("actor_role",actorRole);if(teacherId!=null) put("teacher_id",teacherId) }
                 database.insert("attendance_audit",null,audit)
             }
             database.setTransactionSuccessful()
         } finally { database.endTransaction() }
+    }
+    fun teacherAttendanceSummary(fromDay:String,toDay:String):List<TeacherAttendanceSummary> {
+        val out=mutableListOf<TeacherAttendanceSummary>()
+        readableDatabase.rawQuery("SELECT t.id,t.name,COUNT(a.id),COALESCE(SUM(CASE WHEN a.new_status='Present' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.new_status='Absent' THEN 1 ELSE 0 END),0) FROM teachers t LEFT JOIN attendance_audit a ON a.teacher_id=t.id AND a.day>=? AND a.day<=? GROUP BY t.id,t.name ORDER BY t.name",arrayOf(fromDay,toDay)).use {
+            while(it.moveToNext()) out.add(TeacherAttendanceSummary(it.getLong(0),it.getString(1) ?: "",it.getInt(2),it.getInt(3),it.getInt(4)))
+        }
+        return out
     }
     fun auditHistory(limit:Int=300):List<AttendanceAuditRecord> {
         val out=mutableListOf<AttendanceAuditRecord>()
@@ -430,7 +439,7 @@ fun SchoolApp(db: SchoolDb) {
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
             NavigationBar {
-                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","CCTV Setup","Notifications") else buildList {
+                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","CCTV Setup","Notifications","Teacher Performance") else buildList {
                     add("Home")
                     if(db.permission(teacherId,"students")) add("Students")
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
@@ -449,7 +458,7 @@ fun SchoolApp(db: SchoolDb) {
                     "Home" -> HomePage(db,role,{page="Face Scan"})
                     "Students" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentsPage(db,role,{refresh++}) else AccessDenied()
                     "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,{refresh++}) else AccessDenied()
-                    "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,refresh,{refresh++}) else AccessDenied()
+                    "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Face Scan" -> if(role=="Admin" || db.permission(teacherId,"attendance")) FaceCameraScreen() else AccessDenied()
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db) else AccessDenied()
  
@@ -461,6 +470,7 @@ fun SchoolApp(db: SchoolDb) {
                     "Cloud Sync" -> if(role=="Admin") CloudSyncStatusPage(db) else AccessDenied()
                     "CCTV Setup" -> if(role=="Admin") CameraConfigurationPage() else AccessDenied()
                     "Notifications" -> if(role=="Admin") SchoolNotificationPage() else AccessDenied()
+                    "Teacher Performance" -> if(role=="Admin") TeacherPerformancePage(db) else AccessDenied()
                     "Account" -> if(role=="Teacher") TeacherAccountPage(db,teacherId,username,{username=it}) else AccessDenied()
                 }
             }
@@ -697,7 +707,7 @@ fun SchoolApp(db: SchoolDb) {
     )
 }
 
-@Composable fun AttendancePage(db:SchoolDb,role:String,refreshKey:Int,onChange:()->Unit) {
+@Composable fun AttendancePage(db:SchoolDb,role:String,teacherId:Long,refreshKey:Int,onChange:()->Unit) {
     var q by remember { mutableStateOf("") }
     var autoMarked by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -734,8 +744,8 @@ fun SchoolApp(db: SchoolDb) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text(s.name,fontWeight=FontWeight.Bold);Text("${s.grade} • ${s.reg}");Text(currentStatus,color=if(currentStatus=="Present") Green else if(currentStatus=="Absent") Color.Red else Color.Gray,fontSize=12.sp) }
                     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        FilledTonalButton(onClick={db.mark(s.id,"Present",role);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=LightBlue,contentColor=Green)){ Text("Present",fontSize=11.sp) }
-                        FilledTonalButton(onClick={db.mark(s.id,"Absent",role);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFEEEE),contentColor=Color.Red)){ Text("Absent",fontSize=11.sp) }
+                        FilledTonalButton(onClick={db.mark(s.id,"Present",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=LightBlue,contentColor=Green)){ Text("Present",fontSize=11.sp) }
+                        FilledTonalButton(onClick={db.mark(s.id,"Absent",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFEEEE),contentColor=Color.Red)){ Text("Absent",fontSize=11.sp) }
                     }
                 }
                 if(role=="Admin" && s.phone.isNotBlank()) {
