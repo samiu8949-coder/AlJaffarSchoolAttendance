@@ -5,7 +5,7 @@
       "queryScope": "COLLECTION",
       "fields": [
         { "fieldPath": "day", "order": "ASCENDING" },
-        { "fieldPath": "className", "arrayConfig": "CONTAINS" }
+        { "fieldPath": "className", "order": "ASCENDING" }
       ]
     }
   ],
