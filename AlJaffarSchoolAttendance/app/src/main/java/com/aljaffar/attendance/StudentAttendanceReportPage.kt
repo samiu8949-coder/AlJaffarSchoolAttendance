@@ -1,6 +1,6 @@
-package com.aljaffar.attendance
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 
-@file:OptIn(ExperimentalMaterial3Api::class)
+package com.aljaffar.attendance
 
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
