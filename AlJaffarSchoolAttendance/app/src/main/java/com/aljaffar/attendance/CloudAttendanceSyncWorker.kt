@@ -16,7 +16,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
 
     override suspend fun doWork(): Result {
         val auth = FirebaseAuth.getInstance()
-        val user = auth.currentUser ?: return Result.retry()
+        val user = auth.currentUser ?: return Result.success()
         val claims = try {
             user.getIdToken(true).await().claims
         } catch (_: Exception) {
