@@ -157,6 +157,13 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         readableDatabase.rawQuery("SELECT COUNT(*) FROM face_templates",null).use { it.moveToFirst(); return it.getInt(0) }
     }
 
+    fun pendingSyncCount():Int {
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM sync_outbox WHERE state='PENDING'",null).use { it.moveToFirst(); return it.getInt(0) }
+    }
+    fun failedSyncCount():Int {
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM sync_outbox WHERE state='FAILED'",null).use { it.moveToFirst(); return it.getInt(0) }
+    }
+
     fun students(): List<Student> {
         val out = mutableListOf<Student>()
         readableDatabase.rawQuery("SELECT id,reg,name,father,bform,grade,phone,photo_uri FROM students WHERE active=1 ORDER BY name", null).use {
@@ -421,7 +428,7 @@ fun SchoolApp(db: SchoolDb) {
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
             NavigationBar {
-                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model") else buildList {
+                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync") else buildList {
                     add("Home")
                     if(db.permission(teacherId,"students")) add("Students")
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
@@ -449,6 +456,7 @@ fun SchoolApp(db: SchoolDb) {
                     "Face Enroll" -> if(role=="Admin") FaceEnrollmentPage(db) else AccessDenied()
                     "Biometric Privacy" -> if(role=="Admin") BiometricPrivacyPage(db) else AccessDenied()
                     "Face Model" -> if(role=="Admin") FaceModelFoundationPage() else AccessDenied()
+                    "Cloud Sync" -> if(role=="Admin") CloudSyncStatusPage(db) else AccessDenied()
                     "Account" -> if(role=="Teacher") TeacherAccountPage(db,teacherId,username,{username=it}) else AccessDenied()
                 }
             }
