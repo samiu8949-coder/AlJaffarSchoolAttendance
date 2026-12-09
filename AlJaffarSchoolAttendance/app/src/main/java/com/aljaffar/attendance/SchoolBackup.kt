@@ -1,6 +1,12 @@
 package com.aljaffar.attendance
 
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.nio.ByteBuffer
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
@@ -12,6 +18,80 @@ object SchoolBackup {
     private val magic = byteArrayOf(0x41,0x4A,0x42,0x41,0x43,0x4B,0x30,0x31)
     private const val ITERATIONS = 250_000
     private const val KEY_BITS = 256
+
+    private const val ARCHIVE_MARKER = "ALJAFFAR_ARCHIVE_V1"
+
+    fun createArchive(database: ByteArray, photoDirectory: File): ByteArray {
+        val output=ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(ZipEntry("manifest.txt")); zip.write(ARCHIVE_MARKER.toByteArray(Charsets.UTF_8)); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("school.db")); zip.write(database); zip.closeEntry()
+            if(photoDirectory.exists()) photoDirectory.walkTopDown().filter { it.isFile }.forEach { file ->
+                val relative=file.relativeTo(photoDirectory).invariantSeparatorsPath
+                require(relative.isNotBlank() && !relative.startsWith("/") && !relative.split("/").any { it==".." })
+                zip.putNextEntry(ZipEntry("photos/$relative")); file.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
+            }
+        }
+        return output.toByteArray()
+    }
+
+    fun restoreArchive(payload: ByteArray, databaseFile: File, photoDirectory: File): Boolean {
+        val stagedDb=File(databaseFile.parentFile,"restore_stage.db")
+        val stagedPhotos=File(databaseFile.parentFile,"restore_photos_stage")
+        stagedDb.delete(); stagedPhotos.deleteRecursively()
+        var total=0L; var entries=0; var hasManifest=false; var hasDb=false
+        try {
+            ZipInputStream(ByteArrayInputStream(payload)).use { zip ->
+                while(true) {
+                    val entry=zip.nextEntry ?: break
+                    entries++; require(entries<=5000) { "Backup has too many files." }
+                    val name=entry.name
+                    require(!name.startsWith("/") && !name.split("/").any { it==".." } && !name.contains("\\"))
+                    if(!entry.isDirectory) {
+                        val out=when {
+                            name=="manifest.txt" -> ByteArrayOutputStream()
+                            name=="school.db" -> stagedDb.outputStream()
+                            name.startsWith("photos/") && name.length>7 -> {
+                                val target=File(stagedPhotos,name.removePrefix("photos/"))
+                                require(target.canonicalPath.startsWith(stagedPhotos.canonicalPath+File.separator))
+                                target.parentFile?.mkdirs(); target.outputStream()
+                            }
+                            else -> error("Unknown backup entry.")
+                        }
+                        out.use { stream ->
+                            val buffer=ByteArray(8192)
+                            while(true) {
+                                val count=zip.read(buffer); if(count<0) break
+                                total+=count; require(total<=100L*1024*1024) { "Backup exceeds 100 MB." }
+                                stream.write(buffer,0,count)
+                            }
+                            if(name=="manifest.txt") hasManifest=out.toByteArray().toString(Charsets.UTF_8)==ARCHIVE_MARKER
+                        }
+                        if(name=="school.db") hasDb=true
+                    }
+                    zip.closeEntry()
+                }
+            }
+            require(hasManifest && hasDb) { "Invalid school backup archive." }
+            val oldDb=File(databaseFile.parentFile,"restore_old.db")
+            if(databaseFile.exists()) databaseFile.copyTo(oldDb,overwrite=true)
+            val oldPhotos=File(databaseFile.parentFile,"restore_old_photos")
+            oldPhotos.deleteRecursively()
+            if(photoDirectory.exists()) photoDirectory.copyRecursively(oldPhotos,overwrite=true)
+            try {
+                stagedDb.copyTo(databaseFile,overwrite=true)
+                photoDirectory.deleteRecursively()
+                if(stagedPhotos.exists()) stagedPhotos.copyRecursively(photoDirectory,overwrite=true)
+                oldDb.delete(); oldPhotos.deleteRecursively()
+            } catch(e:Exception) {
+                if(oldDb.exists()) oldDb.copyTo(databaseFile,overwrite=true)
+                photoDirectory.deleteRecursively()
+                if(oldPhotos.exists()) oldPhotos.copyRecursively(photoDirectory,overwrite=true)
+                throw e
+            }
+            return true
+        } finally { stagedDb.delete(); stagedPhotos.deleteRecursively() }
+    }
 
     fun encrypt(plain: ByteArray, password: String): ByteArray {
         require(password.length >= 10) { "Password must be at least 10 characters." }
