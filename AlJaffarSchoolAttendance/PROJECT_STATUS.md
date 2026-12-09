@@ -2,11 +2,11 @@
 
 ## Current development status — consolidated release in progress
 
-This branch is still a development build. A GitHub Actions compile workflow has been added, but no successful run has been confirmed yet; the latest attendance UI update is also not device-tested. Do not use it for live student records until the security and verification work below is complete.
+This branch is still a development build. A GitHub Actions run for an earlier commit is in progress; it does not yet verify the latest password-security changes, and no device test has been completed. Do not use it for live student records until the security and verification work below is complete.
 
 ### Implemented in source so far
 - Local student and teacher registration records.
-- Teacher permission toggles controlled by Admin.
+- Teacher permission toggles controlled by Admin.\n- Teacher local passwords are now stored with PBKDF2-HMAC-SHA256 hashes; existing plaintext teacher passwords are upgraded after successful login.\n- Teachers have a self-service Account screen to change username and password (new password minimum 8 characters).
 - Daily Present/Absent attendance.\n- Attendance screen updated: Present and Absent actions are compact stacked controls; student list/status data is cached for the current screen refresh, and the 9:00 AM cutoff database operation runs off the UI thread.
 - Date-range and class-filtered attendance history screen.
 - A 9:00 AM cutoff check in the attendance screen.
@@ -22,7 +22,7 @@ This branch is still a development build. A GitHub Actions compile workflow has 
 - Face recognition/matching. A camera permission or face-detection library alone is not face recognition.
 - CCTV live viewing/ingestion. RTSP/ONVIF/Hikvision/V380 support depends on the exact camera/NVR model, firmware, credentials and network access.
 - SMS gateway automation, delivery reports and provider credentials. Current feature only opens the phone's SMS composer.
-- Secure teacher account migration, password change/reset and server-side role enforcement.
+- Admin teacher password reset workflow and server-side role enforcement.
 - Full audit logs, backup/restore, consent and biometric retention controls.
 
 ## Firebase safety
