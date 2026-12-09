@@ -419,9 +419,11 @@ fun SchoolApp(db: SchoolDb) {
     var autoMarked by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     LaunchedEffect(Unit) { autoMarked = withContext(Dispatchers.IO) { db.markUnmarkedAbsentAfterCutoff(9) } }
-    val visibleStudents = remember(refreshKey,q) { db.students().filter { it.name.contains(q,true) || it.grade.contains(q,true) || it.reg.contains(q,true) } }
-    val statusById = remember(refreshKey,visibleStudents) { visibleStudents.associate { it.id to db.status(it.id) } }
-    val absentStudents = visibleStudents.filter { statusById[it.id] == "Absent" && it.phone.isNotBlank() }
+    val allStudents = remember(refreshKey) { db.students() }
+    val visibleStudents = remember(allStudents,q) { allStudents.filter { it.name.contains(q,true) || it.grade.contains(q,true) || it.reg.contains(q,true) } }
+    val statusById = remember(refreshKey,allStudents) { allStudents.associate { it.id to db.status(it.id) } }
+    // Bulk absent messaging always covers the whole school, independent of the search filter.
+    val absentStudents = allStudents.filter { statusById[it.id] == "Absent" && it.phone.isNotBlank() }
     Text("Daily Attendance",fontSize=22.sp,fontWeight=FontWeight.Bold)
     if(autoMarked>0) Text("$autoMarked unmarked students were automatically marked absent after 9:00 AM.",color=Orange,fontSize=12.sp)
     Text(SimpleDateFormat("EEEE, dd MMM yyyy",Locale.getDefault()).format(Date()),color=Color.Gray)
