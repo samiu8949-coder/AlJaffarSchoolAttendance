@@ -106,7 +106,7 @@ class MainActivity : ComponentActivity() {
 }
 
 data class Student(val id: Long, val reg: String, val name: String, val father: String, val bform: String, val grade: String, val phone: String, val photoUri:String="")
-data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String, val photoUri:String="")
+data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String, val photoUri:String="", val firebaseUid:String="")
 private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri): String {
     val directory=java.io.File(context.filesDir,"school_photos").apply {
         if (!exists() && !mkdirs()) error("Photo storage folder nahi ban saka.")
@@ -137,10 +137,10 @@ data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val mar
 data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else present*100.0/markedDays }
 
-class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 12) {
+class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 13) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT, active INTEGER NOT NULL DEFAULT 1, photo_uri TEXT)")
-        db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT, password_change_required INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT, password_change_required INTEGER NOT NULL DEFAULT 0, firebase_uid TEXT UNIQUE)")
         db.execSQL("CREATE TABLE attendance(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, day TEXT, status TEXT, marked_at TEXT, UNIQUE(student_id,day))")
         db.execSQL("CREATE TABLE teacher_permissions(teacher_id INTEGER PRIMARY KEY, attendance INTEGER NOT NULL DEFAULT 1, students INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0, sms INTEGER NOT NULL DEFAULT 0, teacher_manage INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(teacher_id) REFERENCES teachers(id) ON DELETE CASCADE)")
         db.execSQL("CREATE TABLE attendance_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, student_name TEXT, day TEXT, old_status TEXT, new_status TEXT, changed_at TEXT, actor_role TEXT, teacher_id INTEGER)")
@@ -148,6 +148,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         db.execSQL("CREATE TABLE face_templates(student_id INTEGER PRIMARY KEY, iv BLOB NOT NULL, encrypted_embedding BLOB NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL UNIQUE, student_id INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, marked_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
         db.execSQL("CREATE TABLE cloud_student_sync(student_id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, synced_at TEXT NOT NULL)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
@@ -164,6 +165,8 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         if (oldVersion < 11) db.execSQL("ALTER TABLE teachers ADD COLUMN password_change_required INTEGER NOT NULL DEFAULT 0")
         if (oldVersion < 9) db.execSQL("CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL UNIQUE, student_id INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, marked_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
         if (oldVersion < 12) db.execSQL("CREATE TABLE IF NOT EXISTS cloud_student_sync(student_id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, synced_at TEXT NOT NULL)")
+        if (oldVersion < 13) db.execSQL("ALTER TABLE teachers ADD COLUMN firebase_uid TEXT")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
     }
 
     fun saveFaceConsent(studentId:Long, guardian:String, relationship:String, consent:Boolean):Boolean {
@@ -350,9 +353,29 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
     }
     fun teachers(): List<Teacher> {
         val out=mutableListOf<Teacher>()
-        readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade,photo_uri FROM teachers ORDER BY name",null).use {
-            while(it.moveToNext()) out.add(Teacher(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: ""))
+        readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade,photo_uri,firebase_uid FROM teachers ORDER BY name",null).use {
+            while(it.moveToNext()) out.add(Teacher(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "",it.getString(7) ?: ""))
         }; return out
+    }
+    fun teacherByFirebaseUid(uid:String):Teacher? {
+        if(uid.isBlank() || uid.length>128) return null
+        readableDatabase.rawQuery("SELECT id,name,father,cnic,qualification,grade,photo_uri,firebase_uid FROM teachers WHERE firebase_uid=? LIMIT 1",arrayOf(uid)).use {
+            return if(it.moveToFirst()) Teacher(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "",it.getString(7) ?: "") else null
+        }
+    }
+    fun linkTeacherFirebaseUid(teacherId:Long, uid:String):String? {
+        if(teacherId<=0L || uid.length>128) return "Invalid teacher or Firebase UID."
+        val normalized=uid.trim()
+        if(normalized.isNotEmpty()) {
+            val duplicate=readableDatabase.rawQuery("SELECT id FROM teachers WHERE firebase_uid=? AND id<>? LIMIT 1",arrayOf(normalized,teacherId.toString())).use { it.moveToFirst() }
+            if(duplicate) return "This Firebase account is already linked to another teacher."
+        }
+        val values=ContentValues().apply { if(normalized.isBlank()) putNull("firebase_uid") else put("firebase_uid",normalized) }
+        return try {
+            if(writableDatabase.update("teachers",values,"id=?",arrayOf(teacherId.toString()))>0) null else "Teacher account not found."
+        } catch (_:android.database.sqlite.SQLiteConstraintException) {
+            "This Firebase account is already linked to another teacher."
+        }
     }
     var lastTemporaryTeacherPassword: String = ""
         private set
