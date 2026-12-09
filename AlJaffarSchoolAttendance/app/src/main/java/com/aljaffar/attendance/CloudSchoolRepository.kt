@@ -13,8 +13,8 @@ import java.util.Locale
  * Firestore data-access layer for the school app.
  *
  * IMPORTANT: This repository deliberately does not weaken Firestore security rules.
- * The current repository rules deny all reads/writes. Enable this layer only after
- * deploying verified tenant/role-based rules and custom claims for the school.
+ * Root firestore.rules defines tenant/role-based access. Cloud use still requires
+ * those rules to be deployed and trusted custom claims to be provisioned server-side.
  */
 class CloudSchoolRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
