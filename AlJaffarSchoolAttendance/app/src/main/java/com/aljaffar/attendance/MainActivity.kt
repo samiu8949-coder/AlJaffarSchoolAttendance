@@ -339,7 +339,8 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
                 val values=ContentValues().apply {
                     put("student_id",studentId);put("day",day);put("status",status);put("marked_at",markedAt)
                 }
-                database.insertWithOnConflict("attendance",null,values,SQLiteDatabase.CONFLICT_REPLACE)
+                val saved=database.insertWithOnConflict("attendance",null,values,SQLiteDatabase.CONFLICT_REPLACE)
+                if(saved==-1L) return@forEach
                 if(oldStatus!=status) {
                     val studentName=database.rawQuery("SELECT name FROM students WHERE id=?",arrayOf(studentId.toString())).use {
                         if(it.moveToFirst()) it.getString(0) ?: "" else ""
