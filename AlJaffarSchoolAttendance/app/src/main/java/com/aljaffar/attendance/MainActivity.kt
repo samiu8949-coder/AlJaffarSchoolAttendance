@@ -635,7 +635,7 @@ fun SchoolApp(db: SchoolDb) {
                 FilterChip(selected=role=="Admin",onClick={role="Admin"},label={Text("Admin")},modifier=Modifier.weight(1f))
                 FilterChip(selected=role=="Teacher",onClick={role="Teacher"},label={Text("Teacher")},modifier=Modifier.weight(1f))
             }
-            OutlinedTextField(username,{username=it},label={Text(if(role=="Admin") "Admin username" else "Teacher CNIC / username")},modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(username,{username=it},label={Text(if(role=="Admin") "Admin username" else "Teacher username / Firebase email")},modifier=Modifier.fillMaxWidth())
             OutlinedTextField(password,{password=it},label={Text("Password")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
             if(error.isNotBlank()) Text(error,color=Color.Red)
             Button(onClick={
