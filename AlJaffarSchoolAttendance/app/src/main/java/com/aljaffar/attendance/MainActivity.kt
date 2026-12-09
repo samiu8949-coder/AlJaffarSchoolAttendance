@@ -388,7 +388,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
 
     fun addTeacher(name:String,father:String,cnic:String,qualification:String,grade:String,photoUri:String):Boolean {
         lastTemporaryTeacherPassword = generateTemporaryTeacherPassword()
-        val v=ContentValues().apply { put("name",name);put("father",father);put("cnic",cnic);put("qualification",qualification);put("grade",grade);put("photo_uri",photoUri);put("username",cnic);put("password",TeacherPassword.hash(lastTemporaryTeacherPassword));put("password_change_required",1) }
+        val v=ContentValues().apply { put("name",name.trim());put("father",father.trim());put("cnic",cnic.trim());put("qualification",qualification.trim());put("grade",grade.trim());put("photo_uri",photoUri);put("username",cnic.trim());put("password",TeacherPassword.hash(lastTemporaryTeacherPassword));put("password_change_required",1) }
         val id=writableDatabase.insertWithOnConflict("teachers",null,v,SQLiteDatabase.CONFLICT_IGNORE)
         if(id == -1L) { lastTemporaryTeacherPassword = ""; return false }
         writableDatabase.execSQL("INSERT OR IGNORE INTO teacher_permissions(teacher_id) VALUES(?)", arrayOf(id))
