@@ -675,6 +675,16 @@ fun SchoolApp(db: SchoolDb) {
                 Text("Father: ${r.fatherName} • Marked: ${r.markedAt}",fontSize=11.sp,color=Color.Gray)
             } }
         }
+        item {
+            Text("Attendance Audit Log (latest 300 changes)",fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=16.dp))
+        }
+        items(db.auditHistory()) { a ->
+            Card { Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                Text(a.studentName,fontWeight=FontWeight.Bold)
+                Text("${a.day}: ${a.oldStatus} → ${a.newStatus}")
+                Text("Changed: ${a.changedAt} • By: ${a.actorRole}",fontSize=11.sp,color=Color.Gray)
+            } }
+        }
     }
 }
 
