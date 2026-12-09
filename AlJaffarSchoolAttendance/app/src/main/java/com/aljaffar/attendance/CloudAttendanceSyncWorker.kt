@@ -99,6 +99,11 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                 updateQueue(database, item.id, "FAILED", item.attempts + 1, "Student is missing or inactive.")
                 continue
             }
+            if (!student.reg.matches(Regex("[A-Za-z0-9_-]{1,100}"))) {
+                updateQueue(database, item.id, "FAILED", item.attempts + 1,
+                    "Cloud sync requires a registration number using letters, digits, underscore or hyphen.")
+                continue
+            }
             if (role == "teacher" && student.grade !in assignedClasses) {
                 updateQueue(database, item.id, "FAILED", item.attempts + 1, "Student class is not assigned to this teacher.")
                 continue
