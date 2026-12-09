@@ -138,6 +138,17 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
     fun deleteFaceTemplate(studentId:Long) {
         writableDatabase.delete("face_templates","student_id=?",arrayOf(studentId.toString()))
     }
+
+    fun storeFaceEmbedding(studentId:Long, embedding:FloatArray):Boolean {
+        return try {
+            val encrypted=SecureFaceTemplateCrypto.encrypt(studentId,embedding)
+            saveEncryptedFaceTemplate(studentId,encrypted.iv,encrypted.ciphertext)
+        } catch (_:Exception) { false }
+    }
+    fun loadFaceEmbedding(studentId:Long):FloatArray? {
+        val record=encryptedFaceTemplate(studentId) ?: return null
+        return try { SecureFaceTemplateCrypto.decrypt(studentId,record.first,record.second) } catch (_:Exception) { null }
+    }
     fun faceTemplateCount():Int {
         readableDatabase.rawQuery("SELECT COUNT(*) FROM face_templates",null).use { it.moveToFirst(); return it.getInt(0) }
     }
