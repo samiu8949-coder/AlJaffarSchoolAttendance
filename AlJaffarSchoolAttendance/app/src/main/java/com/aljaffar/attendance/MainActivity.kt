@@ -891,12 +891,12 @@ fun SchoolApp(db: SchoolDb) {
             if(correctionStudentId>0L) {
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Button(onClick={
-                        val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Present")
+                        val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Present",role,if(role=="Teacher") teacherId else null)
                         correctionMessage=if(ok) "Historical attendance saved as Present." else "Check the date and student."
                         if(ok) onChange()
                     },modifier=Modifier.weight(1f)) { Text("Set Present") }
                     Button(onClick={
-                        val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Absent")
+                        val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Absent",role,if(role=="Teacher") teacherId else null)
                         correctionMessage=if(ok) "Historical attendance saved as Absent." else "Check the date and student."
                         if(ok) onChange()
                     },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFB3261E))) { Text("Set Absent") }
