@@ -918,7 +918,7 @@ fun SchoolApp(db: SchoolDb) {
             Column(Modifier.padding(pad).fillMaxSize().background(Color(0xFFF6F8FD)).padding(14.dp)) {
                 when(page) {
                     "Home" -> HomePage(db,role,{page="Face Scan"})
-                    "Students" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentsPage(db,role,teacherId,{refresh++}) else AccessDenied()
+                    "Students" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentsPage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,{refresh++}) else AccessDenied()
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Attendance Timing" -> if(role=="Admin") AttendanceTimingPage() else AccessDenied()
@@ -979,7 +979,7 @@ fun SchoolApp(db: SchoolDb) {
     }
 }
 
-@Composable fun StudentsPage(db:SchoolDb,role:String,teacherId:Long=0L,onChange:()->Unit) {
+@Composable fun StudentsPage(db:SchoolDb,role:String,teacherId:Long=0L,refreshKey:Int=0,onChange:()->Unit) {
     val context = LocalContext.current
     var pendingStudentImport by remember { mutableStateOf<StudentImportReview?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -1066,7 +1066,7 @@ fun SchoolApp(db: SchoolDb) {
         )
     }
     if(feedback.isNotBlank()) Text(feedback,color=if(feedback.contains("success",true)) Green else Orange)
-    val scopedStudents=if(role=="Teacher") db.studentsForTeacher(teacherId) else db.students()
+    val scopedStudents=remember(refreshKey,role,teacherId) { if(role=="Teacher") db.studentsForTeacher(teacherId) else db.students() }
     val filtered=scopedStudents.filter { it.name.contains(query,true)||it.grade.contains(query,true)||it.reg.contains(query,true) }
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(filtered,key={it.id}) { student ->
