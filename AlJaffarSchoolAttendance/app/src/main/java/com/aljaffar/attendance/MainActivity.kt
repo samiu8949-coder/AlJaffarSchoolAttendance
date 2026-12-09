@@ -357,7 +357,7 @@ fun SchoolApp(db: SchoolDb) {
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
             NavigationBar {
-                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports") else buildList {
+                (if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports","Backup") else buildList {
                     add("Home")
                     if(db.permission(teacherId,"students")) add("Students")
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
@@ -378,7 +378,8 @@ fun SchoolApp(db: SchoolDb) {
                     "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,{refresh++}) else AccessDenied()
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,refresh,{refresh++}) else AccessDenied()
                     "Face Scan" -> if(role=="Admin" || db.permission(teacherId,"attendance")) FaceCameraScreen() else AccessDenied()
-                    "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db) else AccessDenied()
+                    "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db) else AccessDenied()\n 
+                    "Backup" -> if(role=="Admin") BackupRestorePage(db) else AccessDenied()
                     "Account" -> if(role=="Teacher") TeacherAccountPage(db,teacherId,username,{username=it}) else AccessDenied()
                 }
             }
@@ -797,5 +798,78 @@ fun SchoolApp(db: SchoolDb) {
             }
         },modifier=Modifier.fillMaxWidth()) { Text("Update account") }
         Text("Passwords are stored as PBKDF2 hashes on this device. Ask Admin for a reset if you lose your current password.",fontSize=12.sp,color=Color.Gray)
+    }
+}
+
+
+@Composable
+fun BackupRestorePage(db: SchoolDb) {
+    val context= LocalContext.current
+    var backupPassword by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if(uri!=null) {
+            if(backupPassword.length<10) { message="Backup password kam az kam 10 characters ka hona chahiye."; return@rememberLauncherForActivityResult }
+            busy=true
+            scope.launch {
+                val result=withContext(Dispatchers.IO) { runCatching {
+                    val file=context.getDatabasePath("aljaffar_school.db")
+                    db.writableDatabase.rawQuery("PRAGMA wal_checkpoint(FULL)",null).use { it.moveToFirst() }
+                    val bytes=file.readBytes()
+                    val encrypted=SchoolBackup.encrypt(bytes,backupPassword)
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(encrypted) } ?: error("Backup file save nahi ho saki.")
+                    "Encrypted backup successfully saved. Password safe rakhein."
+                }.getOrElse { "Backup failed: ${it.localizedMessage}" } }
+                message=result;busy=false;backupPassword=""
+            }
+        }
+    }
+    val importLauncher=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) {
+            if(backupPassword.length<10) { message="Restore password enter karein (minimum 10 characters)."; return@rememberLauncherForActivityResult }
+            busy=true
+            scope.launch {
+                val result=withContext(Dispatchers.IO) { runCatching {
+                    val encrypted=context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Backup file read nahi ho saki.")
+                    val plain=SchoolBackup.decrypt(encrypted,backupPassword)
+                    val temp=java.io.File(context.cacheDir,"restore_check.db")
+                    temp.writeBytes(plain)
+                    val check=SQLiteDatabase.openDatabase(temp.absolutePath,null,SQLiteDatabase.OPEN_READONLY)
+                    val required=setOf("students","teachers","attendance","teacher_permissions","attendance_audit")
+                    val found=mutableSetOf<String>()
+                    check.rawQuery("SELECT name FROM sqlite_master WHERE type='table'",null).use { c -> while(c.moveToNext()) found.add(c.getString(0)) }
+                    check.close()
+                    require(found.containsAll(required)) { "Backup file mein required school tables nahi hain." }
+                    val live=context.getDatabasePath("aljaffar_school.db")
+                    val previous=java.io.File(context.cacheDir,"before_restore.db")
+                    if(live.exists()) live.copyTo(previous,overwrite=true)
+                    db.close()
+                    try {
+                        temp.copyTo(live,overwrite=true)
+                        db.writableDatabase
+                        previous.delete()
+                        "Restore successful. App data updated."
+                    } catch(e:Exception) {
+                        if(previous.exists()) previous.copyTo(live,overwrite=true)
+                        db.writableDatabase
+                        throw e
+                    } finally { temp.delete() }
+                }.getOrElse { "Restore failed: ${it.localizedMessage}" } }
+                message=result;busy=false;backupPassword=""
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text("Encrypted Backup & Restore",fontSize=22.sp,fontWeight=FontWeight.Bold)
+        Text("Admin-only • AES-256-GCM encryption",color=Color.Gray,fontSize=12.sp)
+        OutlinedTextField(backupPassword,{backupPassword=it},label={Text("Backup / restore password")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth(),singleLine=true)
+        Text("Password minimum 10 characters. Restore ke liye bilkul yehi password use karein. Password bhoolne par backup open nahi ho sakega.",fontSize=12.sp,color=Color.Gray)
+        Button(onClick={exportLauncher.launch("AL_JAFFAR_encrypted_backup.ajbackup")},enabled=!busy && backupPassword.length>=10,modifier=Modifier.fillMaxWidth()) { Text("Create Encrypted Backup") }
+        OutlinedButton(onClick={importLauncher.launch(arrayOf("application/octet-stream","application/zip","*/*"))},enabled=!busy && backupPassword.length>=10,modifier=Modifier.fillMaxWidth()) { Text("Restore From Backup") }
+        if(busy) CircularProgressIndicator()
+        if(message.isNotBlank()) Text(message,color=if(message.contains("successful") || message.contains("saved")) Green else Color.Red)
+        Text("Note: Is backup mein SQLite school records, teachers, attendance aur audit log shamil hain. Student/teacher photos external URI par hain, is version mein photo files include nahi hotin.",fontSize=12.sp,color=Color.Gray)
     }
 }
