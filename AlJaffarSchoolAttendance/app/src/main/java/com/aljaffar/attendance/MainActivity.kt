@@ -79,8 +79,9 @@ data class AttendanceRecord(val studentName:String, val fatherName:String, val g
 data class AttendanceAuditRecord(val studentName:String,val day:String,val oldStatus:String,val newStatus:String,val changedAt:String,val actorRole:String)
 data class TeacherAttendanceSummary(val teacherId:Long,val teacherName:String,val changes:Int,val present:Int,val absent:Int)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else present*100.0/markedDays }
+data class StudentFeeRecord(val id:Long,val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val month:String,val feeAmount:Double,val paidAmount:Double,val paidAt:String,val note:String) { val due:Double get()=(feeAmount-paidAmount).coerceAtLeast(0.0) }
 
-class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 10) {
+class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 11) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT, active INTEGER NOT NULL DEFAULT 1, photo_uri TEXT)")
         db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT)")
@@ -90,6 +91,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         db.execSQL("CREATE TABLE face_consent(student_id INTEGER PRIMARY KEY, guardian_name TEXT NOT NULL, relationship TEXT NOT NULL, consent_status TEXT NOT NULL, recorded_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE face_templates(student_id INTEGER PRIMARY KEY, iv BLOB NOT NULL, encrypted_embedding BLOB NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL UNIQUE, student_id INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, marked_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE student_fees(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, month TEXT NOT NULL, fee_amount REAL NOT NULL, paid_amount REAL NOT NULL DEFAULT 0, paid_at TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', UNIQUE(student_id,month), FOREIGN KEY(student_id) REFERENCES students(id))")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
@@ -103,6 +105,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         if (oldVersion < 7) db.execSQL("CREATE TABLE face_consent(student_id INTEGER PRIMARY KEY, guardian_name TEXT NOT NULL, relationship TEXT NOT NULL, consent_status TEXT NOT NULL, recorded_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         if (oldVersion < 8) db.execSQL("CREATE TABLE face_templates(student_id INTEGER PRIMARY KEY, iv BLOB NOT NULL, encrypted_embedding BLOB NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         if (oldVersion < 10) db.execSQL("ALTER TABLE attendance_audit ADD COLUMN teacher_id INTEGER")
+        if (oldVersion < 11) db.execSQL("CREATE TABLE student_fees(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, month TEXT NOT NULL, fee_amount REAL NOT NULL, paid_amount REAL NOT NULL DEFAULT 0, paid_at TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', UNIQUE(student_id,month), FOREIGN KEY(student_id) REFERENCES students(id))")
         if (oldVersion < 9) db.execSQL("CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL UNIQUE, student_id INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, marked_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
     }
 
@@ -167,6 +170,23 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         readableDatabase.rawQuery("SELECT COUNT(*) FROM sync_outbox WHERE state='FAILED'",null).use { it.moveToFirst(); return it.getInt(0) }
     }
 
+    fun saveStudentFee(studentId:Long,month:String,feeAmount:Double,paidAmount:Double,note:String):Boolean {
+        if(feeAmount<0 || paidAmount<0 || paidAmount>feeAmount) return false
+        val values=ContentValues().apply {
+            put("student_id",studentId);put("month",month);put("fee_amount",feeAmount);put("paid_amount",paidAmount)
+            put("paid_at",if(paidAmount>0) SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date()) else "")
+            put("note",note.trim())
+        }
+        return writableDatabase.insertWithOnConflict("student_fees",null,values,SQLiteDatabase.CONFLICT_REPLACE)>0
+    }
+    fun studentFees(month:String):List<StudentFeeRecord> {
+        val out=mutableListOf<StudentFeeRecord>()
+        val sql="SELECT f.id,f.student_id,s.name,s.father,s.grade,f.month,f.fee_amount,f.paid_amount,f.paid_at,f.note FROM student_fees f JOIN students s ON s.id=f.student_id WHERE f.month=? ORDER BY s.grade,s.name"
+        readableDatabase.rawQuery(sql,arrayOf(month)).use {
+            while(it.moveToNext()) out.add(StudentFeeRecord(it.getLong(0),it.getLong(1),it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getDouble(6),it.getDouble(7),it.getString(8) ?: "",it.getString(9) ?: ""))
+        }
+        return out
+    }
     fun students(): List<Student> {
         val out = mutableListOf<Student>()
         readableDatabase.rawQuery("SELECT id,reg,name,father,bform,grade,phone,photo_uri FROM students WHERE active=1 ORDER BY name", null).use {
