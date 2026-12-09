@@ -252,6 +252,16 @@ fun SchoolApp(db: SchoolDb) {
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(db.teachers()) { t -> Card { Column(Modifier.padding(14.dp)) {
             Text(t.name,fontWeight=FontWeight.Bold,fontSize=17.sp);Text("Father: ${t.father}");Text("CNIC / Default username: ${t.cnic}");Text("Qualification: ${t.qualification}  •  Class: ${t.grade}")
+            if(role=="Admin") {
+                Text("Teacher permissions",fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(top=8.dp))
+                listOf("attendance" to "Attendance", "students" to "Students", "reports" to "Reports", "sms" to "SMS", "teacher_manage" to "Manage teachers").forEach { (key,label) ->
+                    var enabled by remember(t.id,key) { mutableStateOf(db.permission(t.id,key)) }
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        Text(label,modifier=Modifier.weight(1f))
+                        Switch(checked=enabled,onCheckedChange={value -> enabled=value;db.setPermission(t.id,key,value);onChange()})
+                    }
+                }
+            }
         } } }
     }
     if(show) AlertDialog(onDismissRequest={show=false},title={Text("Add Teacher")},text={
