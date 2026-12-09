@@ -13,7 +13,6 @@ object TeacherPassword {
     private val random = SecureRandom()
 
     fun hash(password: String): String {
-        require(password.length >= 8) { "Password must be at least 8 characters." }
         val salt = ByteArray(16).also(random::nextBytes)
         val derived = derive(password, salt)
         return listOf(
