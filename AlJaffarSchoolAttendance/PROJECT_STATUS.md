@@ -2,7 +2,7 @@
 
 ## Current development status — consolidated release in progress
 
-This branch is still a development build and has NOT yet been compiled or device-tested after the recent changes. Do not use it for live student records until the security and verification work below is complete.
+This branch is still a development build. A GitHub Actions compile workflow has been added, but no successful run has been confirmed yet; it has not been device-tested. Do not use it for live student records until the security and verification work below is complete.
 
 ### Implemented in source so far
 - Local student and teacher registration records.
@@ -11,13 +11,13 @@ This branch is still a development build and has NOT yet been compiled or device
 - Date-range and class-filtered attendance history screen.
 - A 9:00 AM cutoff check in the attendance screen.
 - WorkManager periodic background cutoff worker (Android may delay periodic work; it is not an exact-time alarm).
-- Parent absence SMS composer launched from the attendance list. The user reviews and sends the SMS; the app does not silently send messages.
+- Parent absence SMS composer launched from the attendance list, with the student's name and class in the draft. The user reviews and sends the SMS; the app does not silently send messages.\n- Admin student import/export in Excel-compatible UTF-8 CSV format (not native XLSX).\n- GitHub Actions workflow added to compile a debug APK and upload it as a build artifact.
 - Firebase Admin email/password sign-in.
 - Initial Firestore repository methods for student and attendance upload/listeners, scoped by a school identifier.
 
 ### Still not implemented or verified
 - Full bidirectional Firestore synchronization, secure role/teacher-to-class authorization, conflict resolution and cloud photo storage.
-- Excel (.xlsx) import/export and validation/preview.
+- Native Excel (.xlsx) import/export and import preview/validation (CSV is available, but XLSX is not).
 - Student and teacher photo capture, storage and editing.
 - Face recognition/matching. A camera permission or face-detection library alone is not face recognition.
 - CCTV live viewing/ingestion. RTSP/ONVIF/Hikvision/V380 support depends on the exact camera/NVR model, firmware, credentials and network access.
