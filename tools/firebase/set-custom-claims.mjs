@@ -64,11 +64,8 @@ if (role === "teacher") {
 } else {
   delete nextClaims.classIds;
 }
-if (studentSyncOption === "--enable-student-sync") {
-  nextClaims.studentCloudSyncEnabled = true;
-} else if (studentSyncOption === "--disable-student-sync") {
-  nextClaims.studentCloudSyncEnabled = false;
-}
+// Fail closed: student directory mirroring is off unless explicitly enabled.
+nextClaims.studentCloudSyncEnabled = studentSyncOption === "--enable-student-sync";
 
 await auth.setCustomUserClaims(uid, nextClaims);
 console.log(`Updated trusted claims for UID ${uid} in project ${projectId}.`);
