@@ -198,3 +198,13 @@ documents exclude B-Form, father name, parent phone, photos and face templates.
 Teacher accounts do not upload the student directory. This is a one-way Admin
 mirror, not bidirectional student synchronization; cloud edits are not downloaded
 into local SQLite.
+Cloud document IDs now use the student's registration number rather than a
+device-local SQLite row ID: `student-<registrationNumber>` and
+`<registrationNumber>_<YYYY-MM-DD>` for attendance. This lets two devices referring
+to the same registration number update the same cloud attendance document even if
+their local SQLite IDs differ. Registration numbers must be non-empty and contain
+only letters, digits, underscores or hyphens (maximum 100 characters); records
+without a valid registration key remain local and their cloud attendance item is
+marked failed. Registration numbers must also be unique across the school. The
+current conflict policy is last successful write wins; a versioned conflict-review
+workflow is still outstanding.
