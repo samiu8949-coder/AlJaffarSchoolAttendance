@@ -137,7 +137,7 @@ data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val mar
 data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else present*100.0/markedDays }
 
-class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 13) {
+class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 14) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT, active INTEGER NOT NULL DEFAULT 1, photo_uri TEXT)")
         db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT, password_change_required INTEGER NOT NULL DEFAULT 0, firebase_uid TEXT UNIQUE)")
@@ -147,7 +147,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         db.execSQL("CREATE TABLE face_consent(student_id INTEGER PRIMARY KEY, guardian_name TEXT NOT NULL, relationship TEXT NOT NULL, consent_status TEXT NOT NULL, recorded_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE face_templates(student_id INTEGER PRIMARY KEY, iv BLOB NOT NULL, encrypted_embedding BLOB NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL UNIQUE, student_id INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, marked_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
-        db.execSQL("CREATE TABLE cloud_student_sync(student_id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, synced_at TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE cloud_student_sync(student_id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, registration_number TEXT NOT NULL, synced_at TEXT NOT NULL)")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -166,6 +166,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         if (oldVersion < 9) db.execSQL("CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL UNIQUE, student_id INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, marked_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
         if (oldVersion < 12) db.execSQL("CREATE TABLE IF NOT EXISTS cloud_student_sync(student_id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, synced_at TEXT NOT NULL)")
         if (oldVersion < 13) db.execSQL("ALTER TABLE teachers ADD COLUMN firebase_uid TEXT")
+        if (oldVersion < 14) db.execSQL("ALTER TABLE cloud_student_sync ADD COLUMN registration_number TEXT NOT NULL DEFAULT ''")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
     }
 
@@ -235,9 +236,17 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             return if(it.moveToFirst()) it.getString(0) else null
         }
     }
-    fun markCloudStudentSynced(studentId:Long,fingerprint:String) {
+    fun cloudStudentRegistrationNumber(studentId:Long):String? {
+        readableDatabase.rawQuery("SELECT registration_number FROM cloud_student_sync WHERE student_id=?",arrayOf(studentId.toString())).use {
+            return if(it.moveToFirst()) it.getString(0) else null
+        }
+    }
+    fun markCloudStudentSynced(studentId:Long,fingerprint:String,registrationNumber:String) {
         val now=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
-        val values=ContentValues().apply { put("student_id",studentId);put("fingerprint",fingerprint);put("synced_at",now) }
+        val values=ContentValues().apply {
+            put("student_id",studentId);put("fingerprint",fingerprint)
+            put("registration_number",registrationNumber);put("synced_at",now)
+        }
         writableDatabase.insertWithOnConflict("cloud_student_sync",null,values,SQLiteDatabase.CONFLICT_REPLACE)
     }
     fun cloudSyncedStudentIds():List<Long> {
