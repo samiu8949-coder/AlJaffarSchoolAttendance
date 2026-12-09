@@ -85,6 +85,15 @@ class CloudSchoolRepository(
             .set(data, SetOptions.merge()).await()
     }
 
+    suspend fun deleteStudent(schoolId: String, studentId: Long) {
+        validateSchoolId(schoolId)
+        require(studentId > 0L) { "Student identifier must be positive." }
+        requireSignedInUid()
+        schoolDocument(schoolId).collection("students")
+            .document("student-$studentId")
+            .delete().await()
+    }
+
     suspend fun uploadAttendance(schoolId: String, student: Student, day: String, status: String, markedAt: String) {
         validateSchoolId(schoolId)
         validateStudent(student)
