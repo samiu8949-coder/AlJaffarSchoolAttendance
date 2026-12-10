@@ -246,18 +246,20 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
     }
 
     fun pendingSyncCount(allowedGrade:String?=null):Int {
-        val sql=if(allowedGrade.isNullOrBlank())
+        if(allowedGrade!=null && allowedGrade.isBlank()) return 0
+        val sql=if(allowedGrade==null)
             "SELECT COUNT(*) FROM sync_outbox WHERE state='PENDING'"
         else
             "SELECT COUNT(*) FROM sync_outbox o INNER JOIN students s ON s.id=o.student_id WHERE o.state='PENDING' AND lower(trim(s.grade))=lower(trim(?))"
-        readableDatabase.rawQuery(sql,if(allowedGrade.isNullOrBlank()) null else arrayOf(allowedGrade)).use { it.moveToFirst(); return it.getInt(0) }
+        readableDatabase.rawQuery(sql,if(allowedGrade==null) null else arrayOf(allowedGrade)).use { it.moveToFirst(); return it.getInt(0) }
     }
     fun failedSyncCount(allowedGrade:String?=null):Int {
-        val sql=if(allowedGrade.isNullOrBlank())
+        if(allowedGrade!=null && allowedGrade.isBlank()) return 0
+        val sql=if(allowedGrade==null)
             "SELECT COUNT(*) FROM sync_outbox WHERE state='FAILED'"
         else
             "SELECT COUNT(*) FROM sync_outbox o INNER JOIN students s ON s.id=o.student_id WHERE o.state='FAILED' AND lower(trim(s.grade))=lower(trim(?))"
-        readableDatabase.rawQuery(sql,if(allowedGrade.isNullOrBlank()) null else arrayOf(allowedGrade)).use { it.moveToFirst(); return it.getInt(0) }
+        readableDatabase.rawQuery(sql,if(allowedGrade==null) null else arrayOf(allowedGrade)).use { it.moveToFirst(); return it.getInt(0) }
     }
 
     /** Re-queue failed attendance uploads; Teachers are restricted to their assigned class. */
@@ -267,9 +269,10 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             put("attempts",0)
             put("last_error","")
         }
-        val where=if(allowedGrade.isNullOrBlank()) "state='FAILED'"
+        if(allowedGrade!=null && allowedGrade.isBlank()) return 0
+        val where=if(allowedGrade==null) "state='FAILED'"
             else "state='FAILED' AND student_id IN (SELECT id FROM students WHERE lower(trim(grade))=lower(trim(?)))"
-        return writableDatabase.update("sync_outbox",values,where,if(allowedGrade.isNullOrBlank()) null else arrayOf(allowedGrade))
+        return writableDatabase.update("sync_outbox",values,where,if(allowedGrade==null) null else arrayOf(allowedGrade))
     }
 
     fun pendingAttendanceConflicts(allowedGrade:String?=null):List<AttendanceConflict> {
