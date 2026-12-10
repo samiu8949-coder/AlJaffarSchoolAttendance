@@ -1963,10 +1963,14 @@ fun BackupRestorePage(db: SchoolDb) {
                     val livePhotos=java.io.File(context.filesDir,"school_photos")
                     val previousPhotos=java.io.File(context.cacheDir,"before_restore_photos")
                     previousPhotos.deleteRecursively()
-                    if(live.exists()) live.copyTo(previous,overwrite=true)
-                    if(isArchive && livePhotos.exists()) livePhotos.copyRecursively(previousPhotos,overwrite=true)
+                    val checkpointed=db.writableDatabase.rawQuery("PRAGMA wal_checkpoint(FULL)",null).use {
+                        it.moveToFirst() && it.getInt(0)==0
+                    }
+                    require(checkpointed) { "Database is busy; restore dobara try karein." }
                     db.close()
                     try {
+                        if(live.exists()) live.copyTo(previous,overwrite=true)
+                        if(isArchive && livePhotos.exists()) livePhotos.copyRecursively(previousPhotos,overwrite=true)
                         if(isArchive) {
                             val restoreDir=java.io.File(context.cacheDir,"restore_apply").apply { mkdirs() }
                             val stagedDb=java.io.File(restoreDir,"school.db")
