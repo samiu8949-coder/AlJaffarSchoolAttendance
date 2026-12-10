@@ -135,7 +135,7 @@ private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri)
 
 data class AttendanceRecord(val studentName:String, val fatherName:String, val grade:String, val day:String, val status:String, val markedAt:String)
 data class AttendanceAuditRecord(val studentName:String,val day:String,val oldStatus:String,val newStatus:String,val changedAt:String,val actorRole:String)
-data class TeacherAttendanceSummary(val teacherId:Long,val teacherName:String,val changes:Int,val present:Int,val absent:Int)
+data class TeacherAttendanceSummary(val teacherId:Long,val teacherName:String,val changes:Int,val present:Int,val absent:Int,val late:Int)
 data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val markedStudents:Int,val present:Int,val absent:Int,val late:Int) { val rate:Double get()=if(markedStudents==0) 0.0 else (present+late)*100.0/markedStudents }
 data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int,val late:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else (present+late)*100.0/markedDays }
@@ -649,8 +649,8 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
 
     fun teacherAttendanceSummary(fromDay:String,toDay:String):List<TeacherAttendanceSummary> {
         val out=mutableListOf<TeacherAttendanceSummary>()
-        readableDatabase.rawQuery("SELECT t.id,t.name,COUNT(a.id),COALESCE(SUM(CASE WHEN a.new_status='Present' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.new_status='Absent' THEN 1 ELSE 0 END),0) FROM teachers t LEFT JOIN attendance_audit a ON a.teacher_id=t.id AND a.day>=? AND a.day<=? GROUP BY t.id,t.name ORDER BY t.name",arrayOf(fromDay,toDay)).use {
-            while(it.moveToNext()) out.add(TeacherAttendanceSummary(it.getLong(0),it.getString(1) ?: "",it.getInt(2),it.getInt(3),it.getInt(4)))
+        readableDatabase.rawQuery("SELECT t.id,t.name,COUNT(a.id),COALESCE(SUM(CASE WHEN a.new_status='Present' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.new_status='Absent' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.new_status='Late' THEN 1 ELSE 0 END),0) FROM teachers t LEFT JOIN attendance_audit a ON a.teacher_id=t.id AND a.day>=? AND a.day<=? GROUP BY t.id,t.name ORDER BY t.name",arrayOf(fromDay,toDay)).use {
+            while(it.moveToNext()) out.add(TeacherAttendanceSummary(it.getLong(0),it.getString(1) ?: "",it.getInt(2),it.getInt(3),it.getInt(4),it.getInt(5)))
         }
         return out
     }
