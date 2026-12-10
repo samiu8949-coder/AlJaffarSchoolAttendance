@@ -208,6 +208,7 @@ object SchoolBackup {
 
     fun decrypt(data: ByteArray, password: String): ByteArray {
         require(data.size > 56) { "Backup file is incomplete." }
+        require(data.size <= 102 * 1024 * 1024) { "Encrypted backup exceeds the supported file size." }
         val buffer = ByteBuffer.wrap(data)
         val header = ByteArray(magic.size).also { buffer.get(it) }
         require(header.contentEquals(magic)) { "Invalid backup format." }

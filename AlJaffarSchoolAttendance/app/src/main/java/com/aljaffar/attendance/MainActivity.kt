@@ -1977,7 +1977,17 @@ fun BackupRestorePage(db: SchoolDb) {
             busy=true
             scope.launch {
                 val result=withContext(Dispatchers.IO) { runCatching {
-                    val encrypted=context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Backup file read nahi ho saki.")
+                    val encrypted=context.contentResolver.openInputStream(uri)?.use { input ->
+                        val output=java.io.ByteArrayOutputStream()
+                        val buffer=ByteArray(8192)
+                        while(true) {
+                            val count=input.read(buffer)
+                            if(count<0) break
+                            require(output.size()+count <= 102*1024*1024) { "Encrypted backup exceeds the 102 MB import limit." }
+                            output.write(buffer,0,count)
+                        }
+                        output.toByteArray()
+                    } ?: error("Backup file read nahi ho saki.")
                     val plain=SchoolBackup.decrypt(encrypted,backupPassword)
                     val isArchive=plain.size>=2 && plain[0]==0x50.toByte() && plain[1]==0x4b.toByte()
                     val temp=java.io.File(context.cacheDir,"restore_check.db")
