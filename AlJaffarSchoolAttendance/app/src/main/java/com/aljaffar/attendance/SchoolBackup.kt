@@ -1,6 +1,8 @@
 package com.aljaffar.attendance
 
 import android.database.sqlite.SQLiteDatabase
+import android.content.ContentValues
+import android.net.Uri
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -93,6 +95,44 @@ object SchoolBackup {
         return output.toByteArray()
     }
 
+    /**
+     * Rebase private file:// photo URIs after moving a portable school database.
+     * Archive photos are staged under stagedPhotos; new URIs point at destinationPhotos.
+     * Missing or non-school-private paths are cleared instead of retaining stale device paths.
+     */
+    fun rebasePhotoUris(databaseFile: File, stagedPhotos: File, destinationPhotos: File) {
+        if(!databaseFile.isFile) return
+        val sql=SQLiteDatabase.openDatabase(databaseFile.absolutePath,null,SQLiteDatabase.OPEN_READWRITE)
+        try {
+            listOf("students","teachers").forEach { table ->
+                val columns=mutableSetOf<String>()
+                sql.rawQuery("PRAGMA table_info($table)",null).use { cursor ->
+                    while(cursor.moveToNext()) columns.add(cursor.getString(1))
+                }
+                if("photo_uri" !in columns) return@forEach
+                val rows=mutableListOf<Pair<Long,String>>()
+                sql.rawQuery("SELECT id,photo_uri FROM $table WHERE photo_uri LIKE 'file:%'",null).use { cursor ->
+                    while(cursor.moveToNext()) rows.add(cursor.getLong(0) to (cursor.getString(1) ?: ""))
+                }
+                rows.forEach { (id,rawUri) ->
+                    val oldPath=runCatching { Uri.parse(rawUri).path }.getOrNull().orEmpty()
+                    val marker="/school_photos/"
+                    val relative=oldPath.substringAfter(marker,"")
+                    val safe=relative.isNotBlank() && !relative.startsWith("/") &&
+                        !relative.split("/").any { it==".." || it.isBlank() }
+                    val staged=if(safe) File(stagedPhotos,relative) else null
+                    val destination=if(safe) File(destinationPhotos,relative) else null
+                    val valid=staged!=null && destination!=null &&
+                        runCatching { staged.canonicalPath.startsWith(stagedPhotos.canonicalPath+File.separator) && staged.isFile }.getOrDefault(false) &&
+                        runCatching { destination.canonicalPath.startsWith(destinationPhotos.canonicalPath+File.separator) }.getOrDefault(false)
+                    val newUri=if(valid) Uri.fromFile(destination!!).toString() else ""
+                    val values=ContentValues().apply { put("photo_uri",newUri) }
+                    sql.update(table,values,"id=?",arrayOf(id.toString()))
+                }
+            }
+        } finally { sql.close() }
+    }
+
     fun restoreArchive(payload: ByteArray, databaseFile: File, photoDirectory: File): Boolean {
         val parent = databaseFile.parentFile ?: error("Backup destination folder is invalid.")
         require(parent.exists() || parent.mkdirs()) { "Backup destination folder could not be created." }
@@ -167,6 +207,7 @@ object SchoolBackup {
             require(hasManifest && hasDb) { "Invalid school backup archive." }
             // Also sanitize older archive files that may contain device-bound templates.
             databaseWithoutFaceTemplates(stagedDb.readBytes()).let { stagedDb.writeBytes(it) }
+            rebasePhotoUris(stagedDb,stagedPhotos,photoDirectory)
 
             val hadOriginalDb = databaseFile.exists()
             if (hadOriginalDb) databaseFile.copyTo(oldDb, overwrite = true)

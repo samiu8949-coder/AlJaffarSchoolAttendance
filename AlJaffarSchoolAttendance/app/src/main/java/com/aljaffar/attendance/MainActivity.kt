@@ -2126,7 +2126,10 @@ fun BackupRestorePage(db: SchoolDb) {
                             SchoolBackup.restoreArchive(plain,stagedDb,livePhotos)
                             require(stagedDb.isFile && stagedDb.length()>0L) { "Restored database stage is missing." }
                             stagedDb.copyTo(live,overwrite=true)
-                        } else temp.copyTo(live,overwrite=true)
+                        } else {
+                            temp.copyTo(live,overwrite=true)
+                            SchoolBackup.rebasePhotoUris(live,livePhotos,livePhotos)
+                        }
                         db.writableDatabase
                         // Keystore keys are device-bound; restored biometric templates must be re-enrolled.
                         db.deleteAllFaceTemplates()
