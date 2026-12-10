@@ -2160,7 +2160,7 @@ fun BackupRestorePage(db: SchoolDb) {
                     try {
                         require(file.isFile && file.length()>0L) { "School database file nahi mili." }
                         val bytes=file.readBytes()
-                        val archive=SchoolBackup.createArchive(bytes,java.io.File(context.filesDir,db.photoDirectoryName))
+                        val archive=SchoolBackup.createArchive(bytes,java.io.File(context.filesDir,db.photoDirectoryName),db.branchId)
                         val encrypted=SchoolBackup.encrypt(archive,backupPassword)
                         context.contentResolver.openOutputStream(uri)?.use { it.write(encrypted) } ?: error("Backup file save nahi ho saki.")
                         "Encrypted backup successfully saved. Password safe rakhein."
@@ -2202,7 +2202,7 @@ fun BackupRestorePage(db: SchoolDb) {
                             val stageDir=java.io.File(context.cacheDir,"restore_validation").apply { mkdirs() }
                             try {
                                 val stageDb=java.io.File(stageDir,"school.db")
-                                SchoolBackup.restoreArchive(plain,stageDb,java.io.File(stageDir,"photos"),db.photoDirectoryName)
+                                SchoolBackup.restoreArchive(plain,stageDb,java.io.File(stageDir,"photos"),db.photoDirectoryName,db.branchId)
                                 stageDb.copyTo(temp,overwrite=true)
                             } finally {
                                 stageDir.deleteRecursively()
@@ -2263,7 +2263,7 @@ fun BackupRestorePage(db: SchoolDb) {
                             val restoreDir=java.io.File(context.cacheDir,"restore_apply").apply { mkdirs() }
                             val stagedDb=java.io.File(restoreDir,"school.db")
                             stagedDb.delete()
-                            SchoolBackup.restoreArchive(plain,stagedDb,livePhotos,db.photoDirectoryName)
+                            SchoolBackup.restoreArchive(plain,stagedDb,livePhotos,db.photoDirectoryName,db.branchId)
                             require(stagedDb.isFile && stagedDb.length()>0L) { "Restored database stage is missing." }
                             stagedDb.copyTo(live,overwrite=true)
                         } else {
