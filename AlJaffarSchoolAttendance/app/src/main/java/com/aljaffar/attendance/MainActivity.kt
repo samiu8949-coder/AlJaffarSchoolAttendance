@@ -1650,7 +1650,9 @@ fun SchoolApp(initialDb: SchoolDb) {
 fun SettingsHubPage(onNavigate:(String)->Unit) {
     val context = LocalContext.current
     val autoSavePrefs = remember { context.getSharedPreferences("camera_setup",android.content.Context.MODE_PRIVATE) }
+    val biometricPrefs = remember { context.getSharedPreferences("school_biometric_settings",android.content.Context.MODE_PRIVATE) }
     var autoTextSave by remember { mutableStateOf(autoSavePrefs.getBoolean("auto_text_save_enabled",true)) }
+    var faceRecognitionEnabled by remember { mutableStateOf(biometricPrefs.getBoolean("face_recognition_enabled",false)) }
     val groups = listOf(
         "School & Academic" to listOf(
             "School Calendar" to "School holidays, working days and calendar",
@@ -1667,8 +1669,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         ),
         "Backup & Security" to listOf(
             "Backup" to "Create or restore an encrypted school backup",
-            "Face Consent" to "Guardian consent records for face attendance",
-            "Face Enroll" to "Enroll an approved student face",
+            "Face Enroll" to "School-authorized face attendance setup",
             "Biometric Privacy" to "Biometric data privacy and retention",
             "Face Model" to "Face recognition model status"
         )
@@ -1685,6 +1686,19 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                 Switch(checked=autoTextSave,onCheckedChange={ enabled ->
                     autoTextSave=enabled
                     autoSavePrefs.edit().putBoolean("auto_text_save_enabled",enabled).apply()
+                })
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(14.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("School Face Recognition Authorization",fontWeight=FontWeight.SemiBold)
+                    Text("Admin controls whether authorized staff can use face detection and manual face-to-student matching. This does not perform automatic identity recognition.",fontSize=12.sp,color=Color.Gray)
+                    Text(if(faceRecognitionEnabled) "Enabled for authorized staff" else "Disabled",fontSize=12.sp,color=if(faceRecognitionEnabled) Green else Orange)
+                }
+                Switch(checked=faceRecognitionEnabled,onCheckedChange={ enabled ->
+                    faceRecognitionEnabled=enabled
+                    biometricPrefs.edit().putBoolean("face_recognition_enabled",enabled).apply()
                 })
             }
         }
@@ -1705,7 +1719,6 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                                     "Camera Configuration"->Icons.Default.Videocam
                                     "Notifications","Parent Notifications"->Icons.Default.Notifications
                                     "Backup"->Icons.Default.Backup
-                                    "Face Consent"->Icons.Default.VerifiedUser
                                     "Face Enroll"->Icons.Default.Face
                                     "Biometric Privacy"->Icons.Default.Security
                                     else->Icons.Default.Settings
