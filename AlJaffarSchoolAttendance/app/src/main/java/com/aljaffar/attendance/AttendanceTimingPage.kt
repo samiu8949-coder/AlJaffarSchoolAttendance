@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -42,6 +43,24 @@ fun AttendanceTimingPage() {
     var message by remember { mutableStateOf("") }
     fun validTime(h:String,m:String)= (h.toIntOrNull() ?: 0) in 1..12 && (m.toIntOrNull() ?: -1) in 0..59
     fun minuteValue(h:String,m:String,ap:String)=((h.toInt()%12)+if(ap=="PM")12 else 0)*60+m.toInt()
+    LaunchedEffect(startHour,startMinute,startAmPm,stopHour,stopMinute,stopAmPm) {
+        delay(400)
+        val autoSave=context.getSharedPreferences("camera_setup",Context.MODE_PRIVATE)
+            .getBoolean("auto_text_save_enabled",true)
+        if(autoSave && validTime(startHour,startMinute) && validTime(stopHour,stopMinute) &&
+            minuteValue(startHour,startMinute,startAmPm)<minuteValue(stopHour,stopMinute,stopAmPm)) {
+            prefs.edit()
+                .putInt("attendance_start_hour_12",startHour.toInt())
+                .putInt("attendance_start_minute",startMinute.toInt())
+                .putString("attendance_start_ampm",startAmPm)
+                .putInt("attendance_stop_hour_12",stopHour.toInt())
+                .putInt("attendance_stop_minute",stopMinute.toInt())
+                .putString("attendance_stop_ampm",stopAmPm)
+                .putInt("attendance_cutoff_hour",((stopHour.toInt()%12)+if(stopAmPm=="PM")12 else 0))
+                .putInt("attendance_cutoff_minute",stopMinute.toInt())
+                .apply()
+        }
+    }
     Text("Attendance Timing",style=MaterialTheme.typography.headlineSmall)
     Text("Admin yahan daily attendance ka opening aur closing time set kare. Time 12-hour AM/PM format mein hai.")
     Spacer(Modifier.height(12.dp))
