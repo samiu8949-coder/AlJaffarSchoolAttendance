@@ -112,7 +112,22 @@ class MainActivity : ComponentActivity() {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 701)
             }
         }
-        recoverInterruptedSchoolRestore(this)
+        val recoveryError=runCatching { recoverInterruptedSchoolRestore(this) }.exceptionOrNull()
+        if(recoveryError!=null) {
+            setContent {
+                MaterialTheme {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.Center) {
+                            Text("School data recovery needs attention",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Color.Red)
+                            Spacer(Modifier.height(12.dp))
+                            Text(recoveryError.localizedMessage ?: "Recovery files were preserved. Do not clear app storage or reinstall the app.")
+                            Text("Please contact the project administrator and preserve this device's app data.",modifier=Modifier.padding(top=12.dp))
+                        }
+                    }
+                }
+            }
+            return
+        }
         val db = SchoolDb(this)
         val cutoffWork = PeriodicWorkRequestBuilder<AttendanceCutoffWorker>(15, TimeUnit.MINUTES).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
