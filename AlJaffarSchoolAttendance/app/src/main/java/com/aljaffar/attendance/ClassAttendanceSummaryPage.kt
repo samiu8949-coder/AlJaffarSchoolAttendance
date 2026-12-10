@@ -81,7 +81,8 @@ fun ClassAttendanceSummaryPage(db: SchoolDb, role:String, teacherId:Long, refres
     val marked=summaries.sumOf { it.markedStudents }
     val present=summaries.sumOf { it.present }
     val absent=summaries.sumOf { it.absent }
-    val rate=if(marked==0) 0.0 else present*100.0/marked
+    val late=summaries.sumOf { it.late }
+    val rate=if(marked==0) 0.0 else (present+late)*100.0/marked
     fun quickRange(type:String) {
         val cal=Calendar.getInstance()
         when(type) {
@@ -111,16 +112,16 @@ fun ClassAttendanceSummaryPage(db: SchoolDb, role:String, teacherId:Long, refres
                 Text(if(role=="Teacher") "Assigned class overview" else "School overview",fontWeight=FontWeight.Bold)
                 Text("Active students: $totalStudents")
                 Text("Students with attendance marked: $marked")
-                Text("Present records: $present  •  Absent records: $absent")
+                Text("Present records: $present  •  Late records: $late  •  Absent records: $absent")
                 Text("Attendance rate: ${"%.1f".format(Locale.US,rate)}%",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                Text("Rate = Present records ÷ (Present + Absent records). Unmarked days are excluded.",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Rate = (Present + Late) records ÷ all marked records. Unmarked days are excluded.",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             } }
             LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 items(summaries,key={it.grade}) { item ->
                     Card { Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         Text("Class ${item.grade}",fontWeight=FontWeight.Bold,fontSize=18.sp)
                         Text("Students: ${item.totalStudents} • Marked: ${item.markedStudents}")
-                        Text("Present: ${item.present} • Absent: ${item.absent}")
+                        Text("Present: ${item.present} • Late: ${item.late} • Absent: ${item.absent}")
                         Text("Attendance: ${"%.1f".format(Locale.US,item.rate)}%",fontWeight=FontWeight.SemiBold)
                     } }
                 }
