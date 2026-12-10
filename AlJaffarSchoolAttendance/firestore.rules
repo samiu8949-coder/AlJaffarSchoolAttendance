@@ -1,11 +1,12 @@
+// Legacy nested placeholder; this is NOT the deployment rules file.
+// The canonical rules are at repository root: ../firestore.rules.
+// Run Firebase CLI commands from the repository root, where firebase.json points
+// to the canonical root rules, indexes and Storage rules. This placeholder fails closed.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Secure default: no client can read or write school data until
-    // role-based rules are implemented and tested.
     match /{document=**} {
       allow read, write: if false;
     }
   }
 }
-
