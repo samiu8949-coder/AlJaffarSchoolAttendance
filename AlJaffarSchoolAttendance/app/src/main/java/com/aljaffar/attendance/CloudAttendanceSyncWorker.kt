@@ -36,6 +36,16 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         val students = db.students().associateBy { it.id }
         val repository = CloudSchoolRepository()
 
+        // Admin publishes the minimized teacher directory mirror. The repository
+        // compares fields before writing, so unchanged profiles do not create writes.
+        if (role == "admin") {
+            try {
+                repository.syncTeacherProfiles(schoolId, db.teachers())
+            } catch (_: Exception) {
+                return Result.retry()
+            }
+        }
+
         // Admin maintains an idempotent cloud mirror of active student records.
         // Fingerprints avoid rewriting unchanged student documents every 15 minutes.
         // Archived students are removed from the cloud mirror; only Admin can do this.
