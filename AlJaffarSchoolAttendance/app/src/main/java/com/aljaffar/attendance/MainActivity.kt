@@ -65,7 +65,7 @@ private val Purple = Color(0xFF7954E8)
 
 private fun recoverInterruptedSchoolRestore(context: android.content.Context) {
     val cache=context.cacheDir
-    val recoveryDir=java.io.File(context.filesDir,"restore_recovery")
+    val recoveryDir=java.io.File(context.filesDir,"restore_recovery_${db.branchId}")
     val marker=java.io.File(recoveryDir,"restore_in_progress.flag")
     val markerTemp=java.io.File(recoveryDir,"restore_in_progress.tmp")
     val previous=java.io.File(recoveryDir,"before_restore.db")
@@ -75,8 +75,8 @@ private fun recoverInterruptedSchoolRestore(context: android.content.Context) {
             val split=line.split("=",limit=2)
             if(split.size==2) split[0] to split[1] else null
         }.toMap()
-        val live=context.getDatabasePath("aljaffar_school.db")
-        val livePhotos=java.io.File(context.filesDir,"school_photos")
+        val live=context.getDatabasePath(db.databaseName)
+        val livePhotos=java.io.File(context.filesDir,photoDirectoryName)
         val databaseFlag=flags["databaseExists"]
         val photosFlag=flags["photosExist"]
         require((databaseFlag=="true" || databaseFlag=="false") &&
@@ -188,8 +188,9 @@ class MainActivity : ComponentActivity() {
 
 data class Student(val id: Long, val reg: String, val name: String, val father: String, val bform: String, val grade: String, val phone: String, val photoUri:String="")
 data class Teacher(val id: Long, val name: String, val father: String, val cnic: String, val qualification: String, val grade: String, val photoUri:String="", val firebaseUid:String="", val loginUsername:String="")
-private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri): String {
-    val directory=java.io.File(context.filesDir,"school_photos").apply {
+private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri, branchId:String="main"): String {
+    val folder=if(branchId=="main") "school_photos" else "school_photos_$branchId"
+    val directory=java.io.File(context.filesDir,folder).apply {
         if (!exists() && !mkdirs()) error("Photo storage folder nahi ban saka.")
     }
     val mime=runCatching { context.contentResolver.getType(source) }.getOrNull().orEmpty()
@@ -234,6 +235,7 @@ data class StudentAttendanceSummary(val studentId:Long,val studentName:String,va
 
 class SchoolDb(ctx: Context, val branchId:String="main", val databaseName:String=if(branchId=="main") "aljaffar_school.db" else "aljaffar_branch_$branchId.db") : SQLiteOpenHelper(ctx.applicationContext, databaseName, null, 17) {
     private val context: Context = ctx.applicationContext
+    val photoDirectoryName:String = if(branchId=="main") "school_photos" else "school_photos_$branchId"
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         // Reduce recovery of deleted student/guardian fields from freed SQLite pages.
@@ -797,7 +799,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val databaseName:String
         if(!rawUri.startsWith("file:",ignoreCase=true)) return
         val path=runCatching { Uri.parse(rawUri).path }.getOrNull() ?: return
         val file=runCatching { java.io.File(path).canonicalFile }.getOrNull() ?: return
-        val root=runCatching { java.io.File(context.filesDir,"school_photos").canonicalFile }.getOrNull() ?: return
+        val root=runCatching { java.io.File(context.filesDir,photoDirectoryName).canonicalFile }.getOrNull() ?: return
         if(!file.path.startsWith(root.path+java.io.File.separator)) return
         val references=readableDatabase.rawQuery(
             "SELECT (SELECT COUNT(*) FROM students WHERE photo_uri=?)+(SELECT COUNT(*) FROM teachers WHERE photo_uri=?)",
@@ -807,7 +809,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val databaseName:String
     }
 
     fun cleanupOrphanedPhotoFiles() {
-        val directory=java.io.File(context.filesDir,"school_photos")
+        val directory=java.io.File(context.filesDir,db.photoDirectoryName)
         if(!directory.exists()) return
         val referenced=mutableSetOf<String>()
         listOf("students","teachers").forEach { table ->
@@ -1656,7 +1658,7 @@ fun SchoolApp(initialDb: SchoolDb) {
     var feedback by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf("") }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if(uri!=null) { photoUri=runCatching { copyPhotoToAppStorage(context,uri) }.getOrElse { feedback="Photo copy failed: ${it.localizedMessage}"; photoUri } }
+        if(uri!=null) { photoUri=runCatching { copyPhotoToAppStorage(context,uri,db.branchId) }.getOrElse { feedback="Photo copy failed: ${it.localizedMessage}"; photoUri } }
     }
     val grades=listOf("Nursery","Prep","1","2","3","4","5","6","7","8")
     fun clearForm() { editingId=-1L;reg="";name="";father="";bform="";grade="Nursery";phone="";photoUri="";show=false }
@@ -2258,7 +2260,7 @@ fun BackupRestorePage(db: SchoolDb) {
                             stagedDb.copyTo(live,overwrite=true)
                         } else {
                             temp.copyTo(live,overwrite=true)
-                            SchoolBackup.rebasePhotoUris(live,livePhotos,livePhotos)
+                            SchoolBackup.rebasePhotoUris(live,livePhotos,livePhotos,db.photoDirectoryName)
                         }
                         db.writableDatabase
                         // Keystore keys are device-bound; restored biometric templates must be re-enrolled.
