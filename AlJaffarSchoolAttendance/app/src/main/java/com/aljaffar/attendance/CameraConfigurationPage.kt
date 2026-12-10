@@ -207,6 +207,7 @@ fun CameraConfigurationPage() {
                                 if(!validPath || !validQuery || (streamUsername.isBlank() != streamPassword.isBlank())) {
                                     streamStatus="Invalid RTSP path or incomplete credentials. Enter both username and password, or leave both blank."
                                 } else {
+                                    var pendingPlayer:ExoPlayer?=null
                                     try {
                                         val encodedPath=rawPath.split('/').filter { it.isNotEmpty() }.joinToString("/") { Uri.encode(it) }
                                         val userInfo=if(streamUsername.isBlank()) "" else "${Uri.encode(streamUsername)}:${Uri.encode(streamPassword)}@"
@@ -217,6 +218,7 @@ fun CameraConfigurationPage() {
                                             .apply { if(rawQuery.isNotBlank()) encodedQuery(rawQuery) }
                                             .build()
                                         val player=ExoPlayer.Builder(context).build()
+                                        pendingPlayer=player
                                         player.addListener(object: Player.Listener {
                                             override fun onPlaybackStateChanged(playbackState:Int) {
                                                 streamStatus=when(playbackState) {
@@ -236,10 +238,12 @@ fun CameraConfigurationPage() {
                                         streamCameraName=camera.name
                                         streamStatus="Connecting to ${camera.name}…"
                                         streamPlayer=player
+                                        pendingPlayer=null
                                         player.setMediaSource(source)
                                         player.prepare()
                                         player.playWhenReady=true
                                     } catch(error:Exception) {
+                                        pendingPlayer?.release()
                                         streamStatus="Could not start RTSP preview. Check the camera configuration."
                                     }
                                 }
