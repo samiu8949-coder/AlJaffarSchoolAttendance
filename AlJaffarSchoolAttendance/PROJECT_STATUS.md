@@ -167,3 +167,15 @@ No final acceptance testing or physical-device camera test is claimed by this up
 - This is attendance conflict handling, not full teacher profile synchronization or general-purpose document versioning. Firestore rules, cloud behavior, database migration, and UI still require final build/emulator/device verification.
 - If a newer manual attendance mark, group-photo confirmation, or Admin historical correction is made while a conflict is pending, the old conflict is marked SUPERSEDED and the newer local edit remains queued for upload; this prevents a stale review item from blocking later corrections.
 - Both resolution choices are now written to the attendance audit history (including the decision-maker role and teacher ID where applicable), even when the chosen local status remains unchanged.
+
+
+## Teacher profile cloud mirror — 2026-12-10 (source changes; verification pending)
+
+- Admin cloud sync now mirrors linked teacher profiles to `schools/{schoolId}/teacherProfiles/{firebaseUid}`.
+- The cloud profile is deliberately minimized to teacher display name, qualification, assigned class, Firebase UID, updater UID, server timestamp and schema version.
+- CNIC, father name, login username, password/hash, teacher photo, local SQLite ID and permission flags are never uploaded by this feature.
+- Admin sync compares the existing profile before writing, avoiding repeat writes when the profile has not changed. Only locally linked Firebase teacher accounts are published.
+- Firestore rules permit Admin-only profile creation/update/deletion and permit a teacher to read only the document whose ID and `teacherUid` match their signed-in Firebase UID. Teacher listing and teacher writes are denied.
+- The Teacher Account screen now displays the cloud-synced name, qualification and class after validating the Firebase teacher role, school claim, local UID link and assigned-class claim.
+- This is a one-way Admin-to-cloud profile mirror plus teacher self-read. It does not let teachers edit their school profile. When an account is unlinked/deleted, the trusted Firebase administrator must revoke its teacher claims; do not rely on a stale profile document as account revocation.
+- The rules have not yet been deployed or emulator-tested. Build, claim-based access, cross-school denial, profile refresh and unlink/revocation behavior remain part of final verification.
