@@ -137,7 +137,7 @@ object SchoolBackup {
         } finally { sql.close() }
     }
 
-    fun restoreArchive(payload: ByteArray, databaseFile: File, photoDirectory: File): Boolean {
+    fun restoreArchive(payload: ByteArray, databaseFile: File, photoDirectory: File, photoDirectoryName:String="school_photos"): Boolean {
         val parent = databaseFile.parentFile ?: error("Backup destination folder is invalid.")
         require(parent.exists() || parent.mkdirs()) { "Backup destination folder could not be created." }
         val stagedDb = File(parent, "restore_stage.db")
@@ -214,7 +214,7 @@ object SchoolBackup {
             require(hasManifest && hasDb) { "Invalid school backup archive." }
             // Also sanitize older archive files that may contain device-bound templates.
             databaseWithoutFaceTemplates(stagedDb.readBytes()).let { stagedDb.writeBytes(it) }
-            rebasePhotoUris(stagedDb,stagedPhotos,photoDirectory)
+            rebasePhotoUris(stagedDb,stagedPhotos,photoDirectory,photoDirectoryName)
 
             val hadOriginalDb = databaseFile.exists()
             if (hadOriginalDb) databaseFile.copyTo(oldDb, overwrite = true)
