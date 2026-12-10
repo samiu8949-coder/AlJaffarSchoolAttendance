@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.rtsp.RtspMediaSource
 import androidx.media3.ui.PlayerView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -90,7 +91,7 @@ fun CameraConfigurationPage() {
         OutlinedTextField(path,{path=it},label={Text("Stream / service path (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
         Text("RTSP preview credentials (used only in memory; never saved in camera settings). Leave both blank if the camera has no login.")
         OutlinedTextField(streamUsername,{streamUsername=it},label={Text("Camera username (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-        OutlinedTextField(streamPassword,{streamPassword=it},label={Text("Camera password (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        OutlinedTextField(streamPassword,{streamPassword=it},label={Text("Camera password (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true,visualTransformation=PasswordVisualTransformation())
         OutlinedButton(
             enabled=!discovering,
             onClick={
@@ -165,7 +166,7 @@ fun CameraConfigurationPage() {
                             onClick={
                                 val cleanPath=camera.path.trim().trim('/')
                                 val validPath=cleanPath.isEmpty() || cleanPath.split('/').all { it.matches(Regex("[A-Za-z0-9._~-]{1,120}")) }
-                                if(!validPath || (streamUsername.isBlank() && streamPassword.isNotBlank())) {
+                                if(!validPath || (streamUsername.isBlank() != streamPassword.isBlank())) {
                                     streamStatus="Invalid RTSP path or incomplete credentials. Enter both username and password, or leave both blank."
                                 } else {
                                     try {
@@ -248,6 +249,6 @@ fun CameraConfigurationPage() {
         Text("ONVIF WS-Discovery can search the current LAN for devices and add their device-service endpoint. This does not yet perform ONVIF authentication, fetch media profiles or request the RTSP stream URI.")
         Text("This app can play a camera's direct RTSP stream when the camera exposes a compatible local RTSP endpoint. It forces RTP over TCP for networks where UDP media is blocked. Proprietary V380 cloud/P2P login is not implemented; V380 works only if that exact model/firmware exposes a direct compatible RTSP stream.")
         Text("RTSP credentials entered above are held only in this screen's memory and are not written to SharedPreferences. They are cleared when this screen is destroyed. Use a dedicated camera account with view-only permission.")
-        Text("Credentials are not collected or stored. Do not expose camera ports to the public internet; prefer a trusted VPN. Use cameras only in authorized school areas and inform staff/guardians as required.")
+        Text("Camera credentials are used only for the active preview and are not persisted by the app. Do not expose camera ports to the public internet; prefer a trusted VPN. Use cameras only in authorized school areas and inform staff/guardians as required.")
     }
 }
