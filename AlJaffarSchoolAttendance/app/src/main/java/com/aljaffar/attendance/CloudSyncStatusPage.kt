@@ -27,6 +27,7 @@ fun CloudSyncStatusPage(db: SchoolDb) {
     var actionMessage by remember { mutableStateOf("") }
     val pending = remember(refresh) { db.pendingSyncCount() }
     val failed = remember(refresh) { db.failedSyncCount() }
+    val conflicts = remember(refresh) { db.pendingAttendanceConflicts() }
 
     LaunchedEffect(refresh) {
         claimsReady = false
@@ -74,6 +75,50 @@ fun CloudSyncStatusPage(db: SchoolDb) {
             }
         }
         if (actionMessage.isNotBlank()) Text(actionMessage, color = Color(0xFF0754C8))
+        Card {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Attendance conflicts awaiting review: ${conflicts.size}", fontWeight = FontWeight.Bold)
+                Text("If another device has a different attendance status for the same student and date, both versions are kept until Admin chooses one.")
+                if (conflicts.isEmpty()) {
+                    Text("No pending attendance conflicts.")
+                } else {
+                    conflicts.forEach { conflict ->
+                        HorizontalDivider()
+                        Text("${conflict.studentName} • ${conflict.registrationNumber}", fontWeight = FontWeight.SemiBold)
+                        Text("Class: ${conflict.grade} • Date: ${conflict.day}")
+                        Text("This device: ${conflict.localStatus} (${conflict.localMarkedAt})")
+                        Text("Cloud: ${conflict.cloudStatus} (${conflict.cloudMarkedAt})")
+                        if (conflict.cloudUpdatedBy.isNotBlank()) Text("Cloud updated by: ${conflict.cloudUpdatedBy}", fontSize = 12.sp, color = Color.Gray)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (db.resolveAttendanceConflict(conflict.id, true, "Admin")) {
+                                        actionMessage = "Kept this device's ${conflict.localStatus} record. It has been queued for cloud upload."
+                                        refresh++
+                                    } else {
+                                        actionMessage = "This conflict changed or has a pending local edit. Refresh and review the latest record."
+                                        refresh++
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Keep local") }
+                            Button(
+                                onClick = {
+                                    if (db.resolveAttendanceConflict(conflict.id, false, "Admin")) {
+                                        actionMessage = "Accepted cloud ${conflict.cloudStatus} record and added an audit entry."
+                                        refresh++
+                                    } else {
+                                        actionMessage = "This conflict changed or has a pending local edit. Refresh and review the latest record."
+                                        refresh++
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Accept cloud") }
+                        }
+                    }
+                }
+            }
+        }
         Button(
             onClick = {
                 val constraints = Constraints.Builder()
@@ -100,8 +145,8 @@ fun CloudSyncStatusPage(db: SchoolDb) {
         Text("Offline protection", fontWeight = FontWeight.Bold)
         Text("Attendance continues to save in the phone's local SQLite database. Each attendance change is added to a local outbox. The background worker uploads queued attendance when a signed-in Firebase user has valid trusted claims.")
         Text("Current cloud scope", fontWeight = FontWeight.Bold)
-        Text("Attendance documents use the student registration number and date as their cloud key, so separate devices can target the same record when registration numbers match. Registration numbers must be unique and use only letters, digits, underscore or hyphen. If two devices edit the same day, the latest successful write currently wins.")
-        Text("The worker can also mirror changed student name/registration/class records for Admin only when the separate studentCloudSyncEnabled claim is explicitly enabled. Student cloud mirroring is off by default. Firebase-authenticated teachers receive class-scoped live student and current-day attendance updates; their report screens also fetch assigned-class historical attendance for up to 366 days per request. Teacher profile sync and full versioned conflict review are not implemented yet.")
+        Text("Attendance documents use the student registration number and date as their cloud key, so separate devices can target the same record when registration numbers match. Registration numbers must be unique and use only letters, digits, underscore or hyphen. If two devices have different statuses for the same student and date, the incoming version is held as a pending conflict instead of silently overwriting the local record. Admin can keep the local version (queued for upload) or accept the cloud version (audited locally).")
+        Text("The worker can also mirror changed student name/registration/class records for Admin only when the separate studentCloudSyncEnabled claim is explicitly enabled. Student cloud mirroring is off by default. Firebase-authenticated teachers receive class-scoped live student and current-day attendance updates; their report screens also fetch assigned-class historical attendance for up to 366 days per request. Teacher profile sync remains incomplete. Versioned attendance conflict detection and Admin review are now available locally; Firestore security and multi-device behavior still require emulator/device verification.")
         Text("Privacy boundary", fontWeight = FontWeight.Bold)
         Text("Student photos, teacher photos, guardian consent records, biometric templates and face images are not included in this sync queue.")
         Text("Production setup still required", fontWeight = FontWeight.Bold)
