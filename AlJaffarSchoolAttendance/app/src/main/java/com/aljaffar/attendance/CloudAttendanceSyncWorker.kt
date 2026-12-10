@@ -69,6 +69,30 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             return Result.retry()
         }
 
+
+        // Propagate newer local edits that superseded previously published conflicts.
+        try {
+            val supersededToPublish = if (role == "admin") {
+                db.unpublishedSupersededAttendanceConflicts()
+            } else {
+                val linkedTeacher = db.teacherByFirebaseUid(user.uid)
+                val assigned = assignedClasses.map { it.trim() }.toSet()
+                if (linkedTeacher != null &&
+                    db.permission(linkedTeacher.id, "attendance") &&
+                    linkedTeacher.grade.trim() in assigned) {
+                    db.unpublishedSupersededAttendanceConflicts(linkedTeacher.grade)
+                } else emptyList()
+            }.take(100)
+            if (supersededToPublish.isNotEmpty()) {
+                for (conflict in supersededToPublish) {
+                    repository.supersedeCloudAttendanceConflict(schoolId, conflict)
+                }
+                db.markAttendanceConflictsCloudPublished(supersededToPublish.map { it.id })
+            }
+        } catch (_: Exception) {
+            return Result.retry()
+        }
+
         // Admin maintains an idempotent cloud mirror of active student records.
         // Fingerprints avoid rewriting unchanged student documents every 15 minutes.
         // Archived students are removed from the cloud mirror; only Admin can do this.
