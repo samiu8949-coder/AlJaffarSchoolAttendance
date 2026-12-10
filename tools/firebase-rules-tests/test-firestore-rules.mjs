@@ -28,6 +28,10 @@ const DAY = "2026-12-10";
 const admin = env.authenticatedContext("admin-uid", {
   schoolId: SCHOOL, role: "admin", cloudSyncEnabled: true
 }).firestore();
+const adminStudentSync = env.authenticatedContext("admin-student-sync", {
+  schoolId: SCHOOL, role: "admin", cloudSyncEnabled: true,
+  studentCloudSyncEnabled: true
+}).firestore();
 const teacherOne = env.authenticatedContext("teacher-one", {
   schoolId: SCHOOL, role: "teacher", cloudSyncEnabled: true,
   classIds: ["Class 1"]
@@ -116,10 +120,23 @@ try {
     ));
   });
 
-  await check("Admin can create a valid student directory record", async () => {
-    await assertSucceeds(setDoc(doc(admin, `schools/${SCHOOL}/students/student-AJ-010`), {
+  await check("Admin without student mirror opt-in cannot create student directory records", async () => {
+    await assertFails(setDoc(doc(admin, `schools/${SCHOOL}/students/student-AJ-010`), {
       localId: 10, registrationNumber: "AJ-010", name: "Synthetic Student",
       className: "Class 1", updatedBy: "admin-uid", schemaVersion: 1
+    }));
+  });
+
+  await check("Admin with explicit student mirror opt-in can create a valid student record", async () => {
+    await assertSucceeds(setDoc(doc(adminStudentSync, `schools/${SCHOOL}/students/student-AJ-010`), {
+      localId: 10, registrationNumber: "AJ-010", name: "Synthetic Student",
+      className: "Class 1", updatedBy: "admin-student-sync", schemaVersion: 1
+    }));
+  });
+
+  await check("Admin without student mirror opt-in cannot update student directory records", async () => {
+    await assertFails(updateDoc(doc(admin, `schools/${SCHOOL}/students/student-AJ-010`), {
+      name: "Unexpected Update", updatedBy: "admin-uid"
     }));
   });
 
