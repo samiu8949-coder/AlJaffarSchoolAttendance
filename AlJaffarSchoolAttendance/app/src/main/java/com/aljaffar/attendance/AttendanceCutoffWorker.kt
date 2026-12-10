@@ -14,6 +14,15 @@ class AttendanceCutoffWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
+        val lease = try { SchoolDatabaseLock.acquire(applicationContext) } catch (_: Exception) { return Result.retry() }
+        return try {
+            performCutoff()
+        } finally {
+            lease.close()
+        }
+    }
+
+    private suspend fun performCutoff(): Result {
         return try {
             val stopMinute = attendanceStopMinute(applicationContext)
             val now = Calendar.getInstance()

@@ -15,6 +15,11 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        val lease = try { SchoolDatabaseLock.acquire(applicationContext) } catch (_: Exception) { return Result.retry() }
+        return try { performSync() } finally { lease.close() }
+    }
+
+    private suspend fun performSync(): Result {
         val auth = FirebaseAuth.getInstance()
         val user = auth.currentUser ?: return Result.success()
         val claims = try {

@@ -165,13 +165,15 @@ class MainActivity : ComponentActivity() {
         )
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
-                db.legacyPhotoUris().forEach { (table, id, rawUri) ->
-                    runCatching {
-                        val copied = copyPhotoToAppStorage(this@MainActivity, Uri.parse(rawUri))
-                        db.updatePhotoUri(table, id, copied)
+                SchoolDatabaseLock.acquire(this@MainActivity).use {
+                    db.legacyPhotoUris().forEach { (table, id, rawUri) ->
+                        runCatching {
+                            val copied = copyPhotoToAppStorage(this@MainActivity, Uri.parse(rawUri))
+                            db.updatePhotoUri(table, id, copied)
+                        }
                     }
+                    db.cleanupOrphanedPhotoFiles()
                 }
-                db.cleanupOrphanedPhotoFiles()
             }
         }
         setContent { MaterialTheme { SchoolApp(db) } }
@@ -2082,7 +2084,10 @@ fun BackupRestorePage(db: SchoolDb) {
             if(backupPassword.length<10) { message="Backup password kam az kam 10 characters ka hona chahiye."; return@rememberLauncherForActivityResult }
             busy=true
             scope.launch {
-                val result=withContext(Dispatchers.IO) { runCatching {
+                val result=withContext(Dispatchers.IO) {
+                    val lease=runCatching { SchoolDatabaseLock.acquire(context) }.getOrElse { null }
+                    if(lease==null) "Backup failed: school database is busy." else try {
+                        runCatching {
                     val file=context.getDatabasePath("aljaffar_school.db")
                     val checkpointed=db.writableDatabase.rawQuery("PRAGMA wal_checkpoint(FULL)",null).use {
                         it.moveToFirst() && it.getInt(0)==0
@@ -2099,7 +2104,9 @@ fun BackupRestorePage(db: SchoolDb) {
                     } finally {
                         db.writableDatabase
                     }
-                }.getOrElse { "Backup failed: ${it.localizedMessage}" } }
+                        }.getOrElse { "Backup failed: ${it.localizedMessage}" }
+                    } finally { lease.close() }
+                }
                 message=result;busy=false;backupPassword=""
             }
         }
@@ -2109,7 +2116,10 @@ fun BackupRestorePage(db: SchoolDb) {
             if(backupPassword.length<10) { message="Restore password enter karein (minimum 10 characters)."; return@rememberLauncherForActivityResult }
             busy=true
             scope.launch {
-                val result=withContext(Dispatchers.IO) { runCatching {
+                val result=withContext(Dispatchers.IO) {
+                    val lease=runCatching { SchoolDatabaseLock.acquire(context) }.getOrElse { null }
+                    if(lease==null) "Restore failed: school database is busy." else try {
+                        runCatching {
                     val encrypted=context.contentResolver.openInputStream(uri)?.use { input ->
                         val output=java.io.ByteArrayOutputStream()
                         val buffer=ByteArray(8192)
@@ -2225,7 +2235,9 @@ fun BackupRestorePage(db: SchoolDb) {
                         java.io.File(context.cacheDir,"restore_validation").deleteRecursively()
                         java.io.File(context.cacheDir,"restore_apply").deleteRecursively()
                     }
-                }.getOrElse { "Restore failed: ${it.localizedMessage}" } }
+                        }.getOrElse { "Restore failed: ${it.localizedMessage}" }
+                    } finally { lease.close() }
+                }
                 message=result;busy=false;backupPassword=""
             }
         }
