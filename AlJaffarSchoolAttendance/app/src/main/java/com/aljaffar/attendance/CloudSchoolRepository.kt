@@ -357,6 +357,7 @@ class CloudSchoolRepository(
         var uploaded = 0
         var unchanged = 0
         val collection = schoolDocument(schoolId).collection("teacherProfiles")
+        val linkedUids = linked.map { it.firebaseUid.trim() }.toSet()
         for (teacher in linked) {
             val uid = teacher.firebaseUid.trim()
             require(uid.length in 1..128 &&
@@ -388,6 +389,13 @@ class CloudSchoolRepository(
             reference.set(data).await()
             uploaded++
         }
+
+        // Remove stale cloud profiles after successful upserts. This prevents a
+        // deleted/unlinked teacher account from retaining access to an old profile.
+        val existingProfiles = collection.get().await()
+        existingProfiles.documents
+            .filter { it.id !in linkedUids }
+            .forEach { it.reference.delete().await() }
         return uploaded to unchanged
     }
 
