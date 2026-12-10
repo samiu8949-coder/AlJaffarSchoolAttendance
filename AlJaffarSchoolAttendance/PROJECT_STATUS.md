@@ -118,7 +118,7 @@ This section supersedes older status bullets above where they conflict.
 
 ### Group-photo attendance
 - Face scan now supports temporary group-photo analysis, draws numbered face boxes over the selected photo, and lets Admin/authorized Teacher manually assign detected faces to students.
-- Staff must confirm before selected students are marked Present. Unknown faces may be left unassigned; duplicate student assignments are blocked.
+- Staff must confirm that the students they may identify have active guardian consent. Only students with a recorded active consent can be selected; unknown/non-consented faces may be left unassigned. Staff must confirm before selected students are marked Present; duplicate student assignments are blocked and the database write is atomic/audited.
 - The selected photo is decoded only for the in-memory review and is not saved or uploaded by this workflow. This is manual human identification, not automated face recognition.
 - Live camera face detection remains detection-only. No identity embedding model is selected or integrated; biometric recognition and automatic face-based attendance remain disabled.
 
