@@ -136,9 +136,9 @@ private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri)
 data class AttendanceRecord(val studentName:String, val fatherName:String, val grade:String, val day:String, val status:String, val markedAt:String)
 data class AttendanceAuditRecord(val studentName:String,val day:String,val oldStatus:String,val newStatus:String,val changedAt:String,val actorRole:String)
 data class TeacherAttendanceSummary(val teacherId:Long,val teacherName:String,val changes:Int,val present:Int,val absent:Int)
-data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val markedStudents:Int,val present:Int,val absent:Int) { val rate:Double get()=if(markedStudents==0) 0.0 else present*100.0/markedStudents }
+data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val markedStudents:Int,val present:Int,val absent:Int,val late:Int) { val rate:Double get()=if(markedStudents==0) 0.0 else (present+late)*100.0/markedStudents }
 data class StudentDayAttendance(val day:Int,val status:String)
-data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else present*100.0/markedDays }
+data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int,val late:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else (present+late)*100.0/markedDays }
 
 class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 14) {
     override fun onCreate(db: SQLiteDatabase) {
@@ -562,7 +562,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         writableDatabase.update("teacher_permissions",values,"teacher_id=?", arrayOf(teacherId.toString()))
     }
     fun mark(studentId:Long,status:String,actorRole:String="Unknown",teacherId:Long?=null) {
-        if(status !in setOf("Present","Absent")) return
+        if(status !in setOf("Present","Absent","Late")) return
         if(actorRole=="Teacher" && (teacherId==null || !permission(teacherId,"attendance"))) return
         if(actorRole!="Admin" && actorRole!="Teacher") return
         val activeStudent=readableDatabase.rawQuery("SELECT grade FROM students WHERE id=? AND active=1",arrayOf(studentId.toString())).use {
@@ -673,7 +673,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             if(it.moveToFirst()) it.getString(0)?.trim() ?: "" else null
         } ?: return false
         if(actorRole=="Teacher" && !activeStudent.equals(teacherAssignedGrade(teacherId!!),true)) return false
-        if(status !in setOf("Present","Absent") || !Regex("\\d{4}-\\d{2}-\\d{2}").matches(day)) return false
+        if(status !in setOf("Present","Absent","Late") || !Regex("\\d{4}-\\d{2}-\\d{2}").matches(day)) return false
         val parsed=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }.parse(day) }.getOrNull() ?: return false
         if(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(parsed)!=day) return false
         val database=writableDatabase
@@ -700,17 +700,17 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
     }
     fun studentAttendanceSummary(fromDay:String,toDay:String,gradeFilter:String=""):List<StudentAttendanceSummary> {
         val out=mutableListOf<StudentAttendanceSummary>()
-        val sql="SELECT s.id,s.name,s.father,s.grade,COUNT(a.id),COALESCE(SUM(CASE WHEN a.status='Present' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.status='Absent' THEN 1 ELSE 0 END),0) FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.day>=? AND a.day<=? WHERE s.active=1 AND (?='' OR s.grade=?) GROUP BY s.id,s.name,s.father,s.grade ORDER BY s.grade,s.name"
+        val sql="SELECT s.id,s.name,s.father,s.grade,COUNT(a.id),COALESCE(SUM(CASE WHEN a.status='Present' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.status='Absent' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.status='Late' THEN 1 ELSE 0 END),0) FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.day>=? AND a.day<=? WHERE s.active=1 AND (?='' OR s.grade=?) GROUP BY s.id,s.name,s.father,s.grade ORDER BY s.grade,s.name"
         readableDatabase.rawQuery(sql,arrayOf(fromDay,toDay,gradeFilter,gradeFilter)).use {
-            while(it.moveToNext()) out.add(StudentAttendanceSummary(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getInt(4),it.getInt(5),it.getInt(6)))
+            while(it.moveToNext()) out.add(StudentAttendanceSummary(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getInt(4),it.getInt(5),it.getInt(6),it.getInt(7)))
         }
         return out
     }
     fun classAttendanceSummary(fromDay:String,toDay:String):List<ClassAttendanceSummary> {
         val out=mutableListOf<ClassAttendanceSummary>()
-        val sql="SELECT s.grade,COUNT(DISTINCT s.id),COUNT(DISTINCT CASE WHEN a.id IS NOT NULL THEN s.id END),COALESCE(SUM(CASE WHEN a.status='Present' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.status='Absent' THEN 1 ELSE 0 END),0) FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.day>=? AND a.day<=? WHERE s.active=1 GROUP BY s.grade ORDER BY s.grade"
+        val sql="SELECT s.grade,COUNT(DISTINCT s.id),COUNT(DISTINCT CASE WHEN a.id IS NOT NULL THEN s.id END),COALESCE(SUM(CASE WHEN a.status='Present' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.status='Absent' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.status='Late' THEN 1 ELSE 0 END),0) FROM students s LEFT JOIN attendance a ON a.student_id=s.id AND a.day>=? AND a.day<=? WHERE s.active=1 GROUP BY s.grade ORDER BY s.grade"
         readableDatabase.rawQuery(sql,arrayOf(fromDay,toDay)).use {
-            while(it.moveToNext()) out.add(ClassAttendanceSummary(it.getString(0) ?: "",it.getInt(1),it.getInt(2),it.getInt(3),it.getInt(4)))
+            while(it.moveToNext()) out.add(ClassAttendanceSummary(it.getString(0) ?: "",it.getInt(1),it.getInt(2),it.getInt(3),it.getInt(4),it.getInt(5)))
         }
         return out
     }
