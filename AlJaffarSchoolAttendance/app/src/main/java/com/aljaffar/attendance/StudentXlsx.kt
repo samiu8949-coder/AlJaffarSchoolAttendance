@@ -147,8 +147,10 @@ object StudentXlsx {
     fun review(rows: List<List<String>>, existingRegistrations: Set<String> = emptySet(), existingBforms: Set<String> = emptySet()): StudentImportReview {
         val valid = mutableListOf<List<String>>()
         val invalid = mutableListOf<Pair<Int, String>>()
-        val registrations = existingRegistrations.map { it.trim().uppercase(java.util.Locale.US) }.filter { it.isNotBlank() }.toMutableSet()
-        val bforms = existingBforms.map { it.trim().uppercase(java.util.Locale.US) }.filter { it.isNotBlank() }.toMutableSet()
+        val schoolRegistrations = existingRegistrations.map { it.trim().uppercase(java.util.Locale.US) }.filter { it.isNotBlank() }.toSet()
+        val schoolBforms = existingBforms.map { it.trim().uppercase(java.util.Locale.US) }.filter { it.isNotBlank() }.toSet()
+        val fileRegistrations = mutableSetOf<String>()
+        val fileBforms = mutableSetOf<String>()
         rows.forEachIndexed { index, source ->
             val rowNumber = index + 2
             val row = (source + List((6 - source.size).coerceAtLeast(0)) { "" }).take(6).map { it.trim() }
@@ -163,14 +165,16 @@ object StudentXlsx {
                 registration.isNotBlank() && !registration.matches(Regex("[A-Z0-9_-]{1,100}")) -> "Registration number contains unsupported characters or is too long."
                 bform.length > 32 -> "B-Form exceeds 32 characters."
                 row[5].length > 32 -> "Mobile number exceeds 32 characters."
-                registration.isNotBlank() && registration in registrations -> "Registration number already exists in school records or this file."
-                bform.isNotBlank() && bform in bforms -> "B-Form already exists in school records or this file."
+                registration.isNotBlank() && registration in schoolRegistrations -> "Registration number already exists in school records."
+                registration.isNotBlank() && registration in fileRegistrations -> "Duplicate registration number in this file."
+                bform.isNotBlank() && bform in schoolBforms -> "B-Form already exists in school records."
+                bform.isNotBlank() && bform in fileBforms -> "Duplicate B-Form number in this file."
                 else -> null
             }
             if (reason == null) {
                 valid.add(row)
-                if (registration.isNotBlank()) registrations.add(registration)
-                if (bform.isNotBlank()) bforms.add(bform)
+                if (registration.isNotBlank()) fileRegistrations.add(registration)
+                if (bform.isNotBlank()) fileBforms.add(bform)
             } else invalid.add(rowNumber to reason)
         }
         return StudentImportReview(valid, invalid)
