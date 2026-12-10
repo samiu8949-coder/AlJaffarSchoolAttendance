@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 701)
             }
         }
-        val recoveryError=runCatching { SchoolBranchRegistry.all(this).forEach { branch -> recoverInterruptedSchoolRestore(this,branch.databaseName,if(branch.id=="main") "school_photos" else "school_photos_${branch.id}","restore_recovery_${branch.id}") } }.exceptionOrNull()
+        val recoveryError=runCatching { SchoolBranchRegistry.all(this).forEach { branch -> recoverInterruptedSchoolRestore(this,branch.databaseName,if(branch.id=="main") "school_photos" else "school_photos_${branch.id}",if(branch.id=="main") "restore_recovery" else "restore_recovery_${branch.id}") } }.exceptionOrNull()
         if(recoveryError!=null) {
             setContent {
                 MaterialTheme {
@@ -2231,7 +2231,7 @@ fun BackupRestorePage(db: SchoolDb) {
                             if(isArchive || !validationPassed) temp.delete()
                         }
                     val live=context.getDatabasePath(db.databaseName)
-                    val recoveryDir=java.io.File(context.filesDir,"restore_recovery_${db.branchId}")
+                    val recoveryDir=java.io.File(context.filesDir,if(db.branchId=="main") "restore_recovery" else "restore_recovery_${db.branchId}")
                     require(recoveryDir.exists() || recoveryDir.mkdirs()) { "Could not create restore recovery folder." }
                     val previous=java.io.File(recoveryDir,"before_restore.db")
                     val livePhotos=java.io.File(context.filesDir,db.photoDirectoryName)
