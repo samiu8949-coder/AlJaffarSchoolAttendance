@@ -77,8 +77,11 @@ private fun recoverInterruptedSchoolRestore(context: android.content.Context) {
         }.toMap()
         val live=context.getDatabasePath("aljaffar_school.db")
         val livePhotos=java.io.File(context.filesDir,"school_photos")
-        require(flags["databaseExists"] in setOf("true","false") && flags["photosExist"] in setOf("true","false")) {
-            "Interrupted restore marker is incomplete. Preserve app cache and contact support."
+        val databaseFlag=flags["databaseExists"]
+        val photosFlag=flags["photosExist"]
+        require((databaseFlag=="true" || databaseFlag=="false") &&
+            (photosFlag=="true" || photosFlag=="false")) {
+            "Interrupted restore marker is incomplete. Preserve app data and contact support."
         }
         val hadDatabase=flags["databaseExists"]=="true"
         val hadPhotos=flags["photosExist"]=="true"
