@@ -29,7 +29,7 @@ This project intentionally fails closed. A successful Android build does not pro
 
 ## 2. Deploy the security rules
 
-The repository-root `firebase.json` points to root `firestore.rules`, `firestore.indexes.json`, and `storage.rules`. The composite attendance index supports teacher day + assigned-class queries.
+The repository-root `firebase.json` points to root `firestore.rules`, `firestore.indexes.json`, and `storage.rules`. The composite attendance indexes support teacher day + assigned-class listeners and assigned-class historical date-range queries.
 
 Install the Firebase CLI and authenticate on a trusted administrator workstation, then run from the repository root:
 
@@ -91,8 +91,11 @@ available. After cloud login, class-scoped listeners are wired into the session 
 merge the assigned-class roster plus the current day's attendance into local SQLite.
 Pending/failed local attendance outbox entries are protected from incoming overwrite.
 Imported attendance is audited locally and is not echoed back into the upload queue.
-Historical attendance/report downloads, teacher profile sync and full conflict review
-remain incomplete. These flows are source-implemented but not build- or device-verified.
+The Teacher Reports screen also fetches assigned-class historical attendance for a
+selected date range (up to 366 days per request), paginates the Firestore read, and
+merges the results into local SQLite. Pending/failed local outbox records keep priority.
+Teacher profile sync and full versioned conflict review remain incomplete. These
+flows are source-implemented but not build- or device-verified.
 
 ## 5. End-to-end test checklist
 
