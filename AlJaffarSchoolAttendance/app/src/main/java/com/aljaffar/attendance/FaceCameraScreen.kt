@@ -107,12 +107,13 @@ fun FaceCameraScreen(
     db: SchoolDb,
     role: String,
     teacherId: Long,
+    refreshKey: Int,
     onAttendanceMarked: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
-    val students = remember(role, teacherId) {
+    val students = remember(role, teacherId, refreshKey) {
         if (role == "Teacher") db.studentsForTeacher(teacherId) else db.students()
     }
     var hasPermission by remember {
