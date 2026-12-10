@@ -1508,7 +1508,7 @@ fun SchoolApp(db: SchoolDb) {
                     runCatching { db.importStudents(review.validRows) }
                         .onSuccess { imported ->
                             onChange()
-                            Toast.makeText(context,"Excel import complete: $imported students added.",Toast.LENGTH_LONG).show()
+                            Toast.makeText(context,"Student import complete: $imported students added.",Toast.LENGTH_LONG).show()
                         }
                         .onFailure { Toast.makeText(context,"Import failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
                     pendingStudentImport=null
