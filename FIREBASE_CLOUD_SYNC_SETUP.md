@@ -91,9 +91,9 @@ available. After cloud login, class-scoped listeners are wired into the session 
 merge the assigned-class roster plus the current day's attendance into local SQLite.
 Pending/failed local attendance outbox entries are protected from incoming overwrite.
 Imported attendance is audited locally and is not echoed back into the upload queue.
-The Teacher Reports screen also fetches assigned-class historical attendance for a
-selected date range (up to 366 days per request), paginates the Firestore read, and
-merges the results into local SQLite. Pending/failed local outbox records keep priority.
+Teacher Reports, Student Attendance Report and Class Summary also fetch assigned-class
+historical attendance for their selected date range (up to 366 days per request),
+paginate the Firestore read, and merge the results into local SQLite. Pending/failed local outbox records keep priority.
 Teacher profile sync and full versioned conflict review remain incomplete. These
 flows are source-implemented but not build- or device-verified.
 
