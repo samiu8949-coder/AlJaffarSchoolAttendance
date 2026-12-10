@@ -29,7 +29,7 @@ Windows build command:
 
 ```powershell
 cd AlJaffarSchoolAttendance
-.gradlew.bat testDebugUnitTest assembleDebug
+.\\gradlew.bat testDebugUnitTest assembleDebug
 ```
 
 ## Firebase configuration اور security

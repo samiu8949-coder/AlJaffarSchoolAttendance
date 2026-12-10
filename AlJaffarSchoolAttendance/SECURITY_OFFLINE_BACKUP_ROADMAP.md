@@ -28,7 +28,7 @@ This document distinguishes implemented source behavior from release work that s
 - The archive is encrypted with a password-derived PBKDF2-HMAC-SHA256 key and AES-256-GCM; the password must be at least 10 characters.
 - The archive includes the school database and copied private student/teacher photos.
 - Biometric face templates are removed from portable backups because their Android Keystore encryption key is device-bound. Restoring any backup clears old templates and requires re-enrollment on the destination device.
-- Restore validates archive entries and database tables, stages files, retains database and photo-directory rollback copies, and restores both if installation fails. Backup checks the WAL checkpoint and closes the database helper while taking the snapshot.
+- Restore validates archive entries and database tables, enforces 100 MB expanded-content / 5,000-entry limits, stages files, retains database and photo-directory rollback copies, and restores both if installation fails. Backup checks the WAL checkpoint and closes the database helper while taking the snapshot; recovery copies are retained if rollback itself fails.
 - Final cross-device backup/restore testing is still required before production use.
 
 ## 5. Face privacy and recognition
@@ -85,7 +85,7 @@ This section supersedes earlier statements above wherever they conflict.
 
 
 ## Additional reliability update — 2026-12-10
-- Admin can explicitly re-queue FAILED attendance outbox records after reviewing the failed count; automatic retries remain bounded to avoid infinite worker loops.
+- Admin can explicitly re-queue FAILED attendance outbox records after reviewing the failed count; Teachers with attendance permission can view and retry only their assigned-class queue. Teacher cloud uploads require a trusted claim, local Firebase UID link and local attendance permission; the worker queries only assigned-class outbox rows.
 - Backup creation checks the WAL checkpoint status and reopens the database helper after taking the snapshot.
 - Restore rollback includes the existing private photo directory as well as the database.
 - HTTP-MJPEG is not offered as a selectable camera protocol because a working MJPEG player is not implemented. RTSP and ONVIF remain the supported code paths.

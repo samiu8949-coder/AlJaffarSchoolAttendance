@@ -315,3 +315,14 @@ This update supersedes earlier source-status statements above where they conflic
 7. Sign the production APK with the school's private release keystore.
 
 These are external access, hardware, licensing or credential gates, not missing repository coding. No secrets, student records, face data or signing keys should be added to GitHub or chat.
+
+
+## Teacher queue recovery and backup hardening — 2026-12-10
+
+- Teacher navigation now includes Cloud Sync when the local Teacher has attendance permission.
+- The teacher Cloud Sync page verifies the trusted Firebase teacher role, claimed class, local Firebase UID link and local attendance permission before enabling cloud actions.
+- Teacher queue counts and manual failed-upload retries are filtered to the teacher's assigned class. Admin retains school-wide queue visibility and retry.
+- The cloud worker verifies the linked local Teacher and attendance permission before processing teacher uploads. Its outbox query is class-scoped, so other-class pending records are neither uploaded nor incorrectly marked failed by a Teacher session.
+- Backup archive creation and restore now share 100 MB expanded-content and 5,000-entry bounds. Archive creation also rejects photo paths resolving outside the private photo directory; restore limits the manifest to 64 bytes.
+- Restore creates its database/photo rollback snapshots only after a successful WAL checkpoint and database close. If rollback itself fails, the backup copies are retained for recovery rather than deleted.
+- These changes are source implementation updates. They still require the final automated build/unit/security run and physical device acceptance after the coding pass.
