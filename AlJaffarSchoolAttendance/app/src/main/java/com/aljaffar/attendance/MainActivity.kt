@@ -867,7 +867,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     fun addStudent(reg:String,name:String,father:String,bform:String,grade:String,phone:String,photoUri:String):Boolean {
         if(studentNumberExists(reg,bform)!=null) { cleanupPhotoIfUnreferenced(photoUri); return false }
         val v=ContentValues().apply { put("reg",reg.trim().uppercase(Locale.US));put("name",name.trim());put("father",father.trim());put("bform",bform.trim());put("grade",grade);put("phone",phone.trim());put("photo_uri",photoUri) }
-        val inserted=writableDatabase.insert("students",null,v) != -1L
+        val inserted=writableDatabase.insertOrThrow("students",null,v) != -1L
         if(!inserted) cleanupPhotoIfUnreferenced(photoUri)
         return inserted
     }
@@ -1937,7 +1937,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         if(name.isBlank()) feedback="Student name is required."
         else if(editingId==-1L) {
             if(db.addStudent(reg,name,father,bform,grade,phone,photoUri)){feedback="Student added successfully.";clearForm();onChange()}
-            else feedback=db.studentNumberExists(reg,bform) ?: "Student could not be saved."
+            else feedback=db.studentNumberExists(reg,bform) ?: "Student could not be saved. Please check details and try again."
         } else {
             val error=db.updateStudent(editingId,reg,name,father,bform,grade,phone,photoUri)
             if(error==null){feedback="Student updated successfully.";clearForm();onChange()} else feedback=error
