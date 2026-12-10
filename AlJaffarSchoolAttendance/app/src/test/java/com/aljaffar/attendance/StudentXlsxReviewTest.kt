@@ -69,4 +69,43 @@ class StudentXlsxReviewTest {
         assertEquals(1, review.validRows.size)
         assertTrue(review.invalidRows.isEmpty())
     }
+ 
+    @Test fun invalidRowsDoNotReserveRegistrationOrBFormValues() {
+        val review = StudentXlsx.review(
+            listOf(
+                listOf("AJ-001", "Bad row", "", "12345", "Class 1", ""),
+                listOf("AJ-001", "Valid row", "", "", "Class 1", "")
+            ),
+            existingBforms = setOf("12345")
+        )
+        assertEquals(1, review.invalidRows.size)
+        assertEquals(1, review.validRows.size)
+        assertEquals("Valid row", review.validRows.single()[1])
+    }
+
+    @Test fun existingKeysAreNormalizedRegardlessOfCaseAndWhitespace() {
+        val review = StudentXlsx.review(
+            listOf(
+                listOf(" aj-001 ", "Student One", "", "", "Class 1", ""),
+                listOf("", "Student Two", "", " 12345 ", "Class 1", "")
+            ),
+            existingRegistrations = setOf("AJ-001"),
+            existingBforms = setOf("12345")
+        )
+        assertEquals(2, review.invalidRows.size)
+        assertTrue(review.invalidRows[0].second.contains("Registration"))
+        assertTrue(review.invalidRows[1].second.contains("B-Form"))
+    }
+
+    @Test fun rejectsOversizedAndUnsafeFields() {
+        val review = StudentXlsx.review(
+            listOf(
+                listOf("bad/reg", "Student", "", "", "Class 1", ""),
+                listOf("", "Student", "", "", "x".repeat(81), "")
+            )
+        )
+        assertEquals(2, review.invalidRows.size)
+        assertTrue(review.validRows.isEmpty())
+    }
+
 }

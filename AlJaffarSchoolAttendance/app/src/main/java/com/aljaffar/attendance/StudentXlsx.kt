@@ -72,31 +72,39 @@ object StudentXlsx {
                             output!!.write(buffer, 0, count)
                         }
                     }
-                    if (keep) files[item.name] = output!!.toByteArray()
+                    if (keep) {
+                        require(files.put(item.name, output!!.toByteArray()) == null) {
+                            "Excel workbook contains a duplicate worksheet or shared-strings entry."
+                        }
+                    }
                 }
                 zip.closeEntry()
                 item = zip.nextEntry
             }
         }
-        val sheet = files["xl/worksheets/sheet1.xml"] ?: error("Invalid Excel workbook: worksheet not found.")
+        val sheet = files["xl/worksheets/sheet1.xml"] ?: error("Invalid Excel workbook: first worksheet not found.")
         val shared = files["xl/sharedStrings.xml"]?.let { parseSharedStrings(it) } ?: emptyList()
         val parser = Xml.newPullParser()
         parser.setInput(sheet.inputStream(), "UTF-8")
         val result = mutableListOf<List<String>>()
-        var row = mutableListOf<String>()
+        var row = MutableList(32) { "" }
         var cellType = ""
         var cellText = StringBuilder()
         var inValue = false
-        var column = 0
+        var column = -1
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
                 XmlPullParser.START_TAG -> when (parser.name) {
-                    "row" -> row = MutableList(6) { "" }
+                    "row" -> row = MutableList(32) { "" }
                     "c" -> {
                         cellType = parser.getAttributeValue(null, "t") ?: ""
                         val ref = parser.getAttributeValue(null, "r") ?: ""
-                        column = ref.takeWhile { it.isLetter() }.fold(0) { acc, ch -> acc * 26 + (ch.uppercaseChar() - 'A' + 1) } - 1
+                        val letters = ref.takeWhile { it.isLetter() }
+                        column = if (letters.isEmpty()) -1 else letters.fold(0) { acc, ch ->
+                            acc * 26 + (ch.uppercaseChar() - 'A' + 1)
+                        } - 1
+                        require(column in 0..31) { "Excel worksheet contains an invalid or unsupported column reference." }
                         cellText = StringBuilder()
                     }
                     "v", "t" -> inValue = true
@@ -104,39 +112,66 @@ object StudentXlsx {
                 XmlPullParser.TEXT -> if (inValue) cellText.append(parser.text)
                 XmlPullParser.END_TAG -> when (parser.name) {
                     "v", "t" -> inValue = false
-                    "c" -> if (column in 0..5) {
+                    "c" -> if (column in 0..31) {
                         val raw = cellText.toString()
-                        row[column] = if (cellType == "s") shared.getOrNull(raw.toIntOrNull() ?: -1) ?: "" else raw
+                        row[column] = if (cellType == "s") {
+                            shared.getOrNull(raw.toIntOrNull() ?: -1)
+                                ?: error("Excel workbook refers to a missing shared string.")
+                        } else raw
                     }
-                    "row" -> if (result.isEmpty() || row.any { it.isNotBlank() }) { require(result.size < 10001) { "Excel file exceeds the 10,000-row import limit." }; result.add(row.toList()) }
+                    "row" -> if (result.isEmpty() || row.any { it.isNotBlank() }) {
+                        require(result.size < 10001) { "Excel file exceeds the 10,000-row import limit." }
+                        result.add(row.toList())
+                    }
                 }
             }
             event = parser.next()
         }
         if (result.isEmpty()) error("No student rows found in Excel file.")
-        val first = result.first().map { it.trim().lowercase() }
-        if (first.size < 6 || !first[1].contains("student")) error("Excel columns must be: Registration No, Student Name, Father Name, B-Form, Class, Mobile.")
-        return result.drop(1)
+        val header = result.first().map { it.trim().lowercase().filter { ch -> ch.isLetterOrDigit() } }
+        fun findHeader(vararg names: String): Int = header.indexOfFirst { it in names }
+        val mapping = listOf(
+            findHeader("registrationno", "registrationnumber", "regno", "regnumber"),
+            findHeader("studentname"),
+            findHeader("fathername"),
+            findHeader("bform", "bformnumber", "bayform", "bayformnumber"),
+            findHeader("class", "classname", "grade"),
+            findHeader("mobile", "mobileno", "phone", "phonenumber", "contactnumber")
+        )
+        require(mapping.all { it >= 0 } && mapping.distinct().size == 6) {
+            "Excel must contain Registration No, Student Name, Father Name, B-Form, Class and Mobile/Phone columns."
+        }
+        return result.drop(1).map { source -> mapping.map { source.getOrElse(it) { "" } } }
     }
 
     fun review(rows: List<List<String>>, existingRegistrations: Set<String> = emptySet(), existingBforms: Set<String> = emptySet()): StudentImportReview {
         val valid = mutableListOf<List<String>>()
         val invalid = mutableListOf<Pair<Int, String>>()
-        val registrations = mutableSetOf<String>()
-        val bforms = mutableSetOf<String>()
+        val registrations = existingRegistrations.map { it.trim().uppercase(java.util.Locale.US) }.filter { it.isNotBlank() }.toMutableSet()
+        val bforms = existingBforms.map { it.trim().uppercase(java.util.Locale.US) }.filter { it.isNotBlank() }.toMutableSet()
         rows.forEachIndexed { index, source ->
             val rowNumber = index + 2
             val row = (source + List((6 - source.size).coerceAtLeast(0)) { "" }).take(6).map { it.trim() }
+            val registration = row[0].uppercase(java.util.Locale.US)
+            val bform = row[3].uppercase(java.util.Locale.US)
             val reason = when {
                 row[1].isBlank() -> "Student name is missing."
+                row[1].length > 200 -> "Student name exceeds 200 characters."
+                row[2].length > 200 -> "Father name exceeds 200 characters."
                 row[4].isBlank() -> "Class is missing."
-                row[0].isNotBlank() && row[0].lowercase() in existingRegistrations -> "Registration number already exists in school records."
-                row[0].isNotBlank() && !registrations.add(row[0].lowercase()) -> "Duplicate registration number in this file."
-                row[3].isNotBlank() && row[3].lowercase() in existingBforms -> "B-Form already exists in school records."
-                row[3].isNotBlank() && !bforms.add(row[3].lowercase()) -> "Duplicate B-Form in this file."
+                row[4].length > 80 -> "Class exceeds 80 characters."
+                registration.isNotBlank() && !registration.matches(Regex("[A-Z0-9_-]{1,100}")) -> "Registration number contains unsupported characters or is too long."
+                bform.length > 32 -> "B-Form exceeds 32 characters."
+                row[5].length > 32 -> "Mobile number exceeds 32 characters."
+                registration.isNotBlank() && registration in registrations -> "Registration number already exists in school records or this file."
+                bform.isNotBlank() && bform in bforms -> "B-Form already exists in school records or this file."
                 else -> null
             }
-            if (reason == null) valid.add(row) else invalid.add(rowNumber to reason)
+            if (reason == null) {
+                valid.add(row)
+                if (registration.isNotBlank()) registrations.add(registration)
+                if (bform.isNotBlank()) bforms.add(bform)
+            } else invalid.add(rowNumber to reason)
         }
         return StudentImportReview(valid, invalid)
     }
