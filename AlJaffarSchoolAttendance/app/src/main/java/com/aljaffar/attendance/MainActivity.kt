@@ -1350,8 +1350,48 @@ fun SchoolApp(db: SchoolDb) {
             from.time <= to.time
         }.getOrDefault(false)
     }
+    val reportRangeDays=remember(fromDay,toDay,validDates) {
+        if(!validDates) 0L else runCatching {
+            val format=SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }
+            val from=format.parse(fromDay)!!.time
+            val to=format.parse(toDay)!!.time
+            ((to-from)/86400000L)+1L
+        }.getOrDefault(0L)
+    }
+    val context=LocalContext.current
+    var cloudReportStatus by remember { mutableStateOf("") }
+    var cloudRefresh by remember { mutableIntStateOf(0) }
+    LaunchedEffect(fromDay,toDay,role,teacherId,validDates,reportRangeDays) {
+        if(role!="Teacher" || !validDates || assignedGrade.isBlank()) return@LaunchedEffect
+        if(reportRangeDays>366L) {
+            cloudReportStatus="Cloud history download is limited to 366 days per request. Local records remain available."
+            return@LaunchedEffect
+        }
+        val user=FirebaseAuth.getInstance().currentUser ?: return@LaunchedEffect
+        cloudReportStatus="Loading assigned-class cloud attendance…"
+        try {
+            val claims=user.getIdToken(true).await().claims
+            val schoolId=claims["schoolId"] as? String ?: ""
+            val classIds=(claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.map { it.trim() } ?: emptyList()
+            if(claims["role"]!="teacher" || claims["cloudSyncEnabled"]!=true ||
+                !schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}")) || assignedGrade !in classIds) {
+                cloudReportStatus="Cloud report access is not authorized for this teacher/class."
+            } else {
+                val cloudRows=CloudSchoolRepository().fetchAttendanceForTeacher(
+                    schoolId,fromDay,toDay,listOf(assignedGrade)
+                )
+                val merged=withContext(Dispatchers.IO) {
+                    db.mergeCloudAttendance(cloudRows,teacherId,setOf(assignedGrade))
+                }
+                cloudRefresh++
+                cloudReportStatus="Cloud history checked: ${cloudRows.size} row(s) received; ${merged} local row(s) merged."
+            }
+        } catch(issue:Exception) {
+            cloudReportStatus="Cloud history unavailable: ${issue.localizedMessage ?: "connection or permissions error"}"
+        }
+    }
     val reportGrade=if(role=="Teacher") assignedGrade else if(grade=="All") "" else grade
-    val records=remember(fromDay,toDay,reportGrade,validDates,refreshKey,role) { if(validDates && (role!="Teacher" || assignedGrade.isNotBlank())) db.attendanceHistory(fromDay,toDay,reportGrade) else emptyList() }
+    val records=remember(fromDay,toDay,reportGrade,validDates,refreshKey,role,cloudRefresh) { if(validDates && (role!="Teacher" || assignedGrade.isNotBlank())) db.attendanceHistory(fromDay,toDay,reportGrade) else emptyList() }
     val present=records.count { it.status=="Present" }
     val absent=records.count { it.status=="Absent" }
     val classSummaries=records.groupBy { it.grade }.toSortedMap().map { (className,items) ->
@@ -1371,6 +1411,7 @@ fun SchoolApp(db: SchoolDb) {
         dateError=""
     }
     Text("Attendance Reports",fontSize=22.sp,fontWeight=FontWeight.Bold)
+    if(cloudReportStatus.isNotBlank()) Text(cloudReportStatus,fontSize=12.sp,color=Color.Gray)
     Text("Quick date ranges",fontWeight=FontWeight.Medium)
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         listOf("Today","Week","Month","Year").forEach { range ->
