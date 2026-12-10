@@ -1,5 +1,6 @@
 package com.aljaffar.attendance
 
+import android.database.sqlite.SQLiteDatabase
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -21,11 +22,39 @@ object SchoolBackup {
 
     private const val ARCHIVE_MARKER = "ALJAFFAR_ARCHIVE_V1"
 
+    /**
+     * Keystore face-template keys are device-bound and cannot be restored on another
+     * phone. Exclude encrypted templates from portable backups rather than shipping
+     * unusable biometric records.
+     */
+    private fun databaseWithoutFaceTemplates(database: ByteArray): ByteArray {
+        val staged = File.createTempFile("aljaffar_backup_", ".db")
+        try {
+            staged.writeBytes(database)
+            val sql = SQLiteDatabase.openDatabase(staged.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
+            try {
+                val exists = sql.rawQuery(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='face_templates' LIMIT 1",
+                    null
+                ).use { it.moveToFirst() }
+                if (exists) {
+                    sql.beginTransaction()
+                    try {
+                        sql.delete("face_templates", null, null)
+                        sql.setTransactionSuccessful()
+                    } finally { sql.endTransaction() }
+                }
+            } finally { sql.close() }
+            return staged.readBytes()
+        } finally { staged.delete() }
+    }
+
     fun createArchive(database: ByteArray, photoDirectory: File): ByteArray {
+        val portableDatabase=databaseWithoutFaceTemplates(database)
         val output=ByteArrayOutputStream()
         ZipOutputStream(output).use { zip ->
             zip.putNextEntry(ZipEntry("manifest.txt")); zip.write(ARCHIVE_MARKER.toByteArray(Charsets.UTF_8)); zip.closeEntry()
-            zip.putNextEntry(ZipEntry("school.db")); zip.write(database); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("school.db")); zip.write(portableDatabase); zip.closeEntry()
             if(photoDirectory.exists()) photoDirectory.walkTopDown().filter { it.isFile }.forEach { file ->
                 val relative=file.relativeTo(photoDirectory).invariantSeparatorsPath
                 require(relative.isNotBlank() && !relative.startsWith("/") && !relative.split("/").any { it==".." })
@@ -104,6 +133,8 @@ object SchoolBackup {
                 }
             }
             require(hasManifest && hasDb) { "Invalid school backup archive." }
+            // Also sanitize older archive files that may contain device-bound templates.
+            databaseWithoutFaceTemplates(stagedDb.readBytes()).let { stagedDb.writeBytes(it) }
 
             val hadOriginalDb = databaseFile.exists()
             if (hadOriginalDb) databaseFile.copyTo(oldDb, overwrite = true)
