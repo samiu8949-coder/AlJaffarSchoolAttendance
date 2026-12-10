@@ -66,6 +66,7 @@ private val Purple = Color(0xFF7954E8)
 private fun recoverInterruptedSchoolRestore(context: android.content.Context) {
     val cache=context.cacheDir
     val marker=java.io.File(cache,"restore_in_progress.flag")
+    val markerTemp=java.io.File(cache,"restore_in_progress.tmp")
     val previous=java.io.File(cache,"before_restore.db")
     val previousPhotos=java.io.File(cache,"before_restore_photos")
     if(marker.exists()) {
@@ -75,6 +76,9 @@ private fun recoverInterruptedSchoolRestore(context: android.content.Context) {
         }.toMap()
         val live=context.getDatabasePath("aljaffar_school.db")
         val livePhotos=java.io.File(context.filesDir,"school_photos")
+        require(flags["databaseExists"] in setOf("true","false") && flags["photosExist"] in setOf("true","false")) {
+            "Interrupted restore marker is incomplete. Preserve app cache and contact support."
+        }
         val hadDatabase=flags["databaseExists"]=="true"
         val hadPhotos=flags["photosExist"]=="true"
         if(hadDatabase) {
@@ -93,6 +97,7 @@ private fun recoverInterruptedSchoolRestore(context: android.content.Context) {
         require(!marker.exists() || marker.delete()) { "Could not clear the interrupted restore recovery marker." }
     }
     // Remove stale staging data only after any interrupted restore has been rolled back.
+    markerTemp.delete()
     previous.delete()
     previousPhotos.deleteRecursively()
     java.io.File(cache,"restore_check.db").delete()
@@ -2155,7 +2160,8 @@ fun BackupRestorePage(db: SchoolDb) {
                     val livePhotos=java.io.File(context.filesDir,"school_photos")
                     val previousPhotos=java.io.File(context.cacheDir,"before_restore_photos")
                     val restoreMarker=java.io.File(context.cacheDir,"restore_in_progress.flag")
-                    require(!previous.exists() && !previousPhotos.exists() && !restoreMarker.exists()) {
+                    val restoreMarkerTemp=java.io.File(context.cacheDir,"restore_in_progress.tmp")
+                    require(!previous.exists() && !previousPhotos.exists() && !restoreMarker.exists() && !restoreMarkerTemp.exists()) {
                         "A previous restore recovery snapshot is still present. Preserve it and resolve recovery before starting another restore."
                     }
                     val checkpointed=db.writableDatabase.rawQuery("PRAGMA wal_checkpoint(FULL)",null).use {
@@ -2173,7 +2179,9 @@ fun BackupRestorePage(db: SchoolDb) {
                             if(livePhotos.exists()) livePhotos.copyRecursively(previousPhotos,overwrite=true)
                             photoSnapshotReady=true
                         }
-                        restoreMarker.writeText("databaseExists=${live.exists()}\nphotosExist=${livePhotos.exists()}")
+                        restoreMarkerTemp.delete()
+                        restoreMarkerTemp.writeText("databaseExists=${live.exists()}\nphotosExist=${livePhotos.exists()}")
+                        require(restoreMarkerTemp.renameTo(restoreMarker)) { "Could not write restore recovery marker." }
                         if(isArchive) {
                             val restoreDir=java.io.File(context.cacheDir,"restore_apply").apply { mkdirs() }
                             val stagedDb=java.io.File(restoreDir,"school.db")
