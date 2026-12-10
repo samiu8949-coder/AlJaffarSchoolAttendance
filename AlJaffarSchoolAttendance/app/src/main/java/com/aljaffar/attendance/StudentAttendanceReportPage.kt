@@ -34,6 +34,7 @@ fun StudentAttendanceReportPage(db: SchoolDb, role:String, teacherId:Long, refre
         Calendar.getInstance().apply { time=previousMonth.time; set(Calendar.DAY_OF_MONTH,getActualMaximum(Calendar.DAY_OF_MONTH)) }.time
     )
     val assignedGrade=if(role=="Teacher") db.teacherAssignedGrade(teacherId) else ""
+    val branchName=SchoolBranchRegistry.all(context).firstOrNull { it.id==db.branchId }?.name ?: db.branchId
     val grades = remember(role,teacherId,refreshKey) { if(role=="Teacher") listOf(assignedGrade).filter { it.isNotBlank() } else db.students().map { it.grade }.filter { it.isNotBlank() }.distinct().sorted() }
     var fromDay by remember { mutableStateOf(startOfMonth) }
     var toDay by remember { mutableStateOf(today) }
@@ -82,14 +83,14 @@ fun StudentAttendanceReportPage(db: SchoolDb, role:String, teacherId:Long, refre
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
         if (uri != null) runCatching {
             val output = context.contentResolver.openOutputStream(uri) ?: error("Could not open selected file.")
-            output.use { AttendanceXlsx.write(visible, fromDay, toDay, it) }
+            output.use { AttendanceXlsx.write(visible, fromDay, toDay, it,"AL JAFFAR PUBLIC SCHOOL - $branchName") }
         }.onSuccess { Toast.makeText(context, "Attendance Excel report exported.", Toast.LENGTH_LONG).show() }
          .onFailure { Toast.makeText(context, "Export failed: ${it.localizedMessage}", Toast.LENGTH_LONG).show() }
     }
     val pdfExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if(uri!=null) runCatching {
             val output=context.contentResolver.openOutputStream(uri) ?: error("Could not open selected PDF destination.")
-            output.use { AttendancePdf.write(visible,fromDay,toDay,"AL JAFFAR PUBLIC SCHOOL",if(selectedGrade=="All Classes") "" else selectedGrade,it) }
+            output.use { AttendancePdf.write(visible,fromDay,toDay,"AL JAFFAR PUBLIC SCHOOL - $branchName",if(selectedGrade=="All Classes") "" else selectedGrade,it) }
         }.onSuccess { Toast.makeText(context,"Monthly PDF attendance report exported.",Toast.LENGTH_LONG).show() }
          .onFailure { Toast.makeText(context,"PDF export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
     }
