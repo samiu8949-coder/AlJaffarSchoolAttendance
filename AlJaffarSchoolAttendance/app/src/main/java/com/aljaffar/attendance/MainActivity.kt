@@ -232,7 +232,7 @@ data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val mar
 data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int,val late:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else (present+late)*100.0/markedDays }
 
-class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "aljaffar_school.db", null, 17) {
+class SchoolDb(ctx: Context, val branchId:String="main", val databaseName:String=if(branchId=="main") "aljaffar_school.db" else "aljaffar_branch_$branchId.db") : SQLiteOpenHelper(ctx.applicationContext, databaseName, null, 17) {
     private val context: Context = ctx.applicationContext
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
