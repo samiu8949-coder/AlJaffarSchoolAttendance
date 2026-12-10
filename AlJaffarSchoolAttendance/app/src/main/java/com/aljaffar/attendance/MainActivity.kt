@@ -150,7 +150,7 @@ data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val mar
 data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int,val late:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else (present+late)*100.0/markedDays }
 
-class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 16) {
+class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 17) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT, active INTEGER NOT NULL DEFAULT 1, photo_uri TEXT)")
         db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT, password_change_required INTEGER NOT NULL DEFAULT 0, firebase_uid TEXT UNIQUE)")
@@ -161,8 +161,9 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         db.execSQL("CREATE TABLE face_templates(student_id INTEGER PRIMARY KEY, iv BLOB NOT NULL, encrypted_embedding BLOB NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL UNIQUE, student_id INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, marked_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
         db.execSQL("CREATE TABLE cloud_student_sync(student_id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, registration_number TEXT NOT NULL, synced_at TEXT NOT NULL)")
-        db.execSQL("CREATE TABLE attendance_conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, day TEXT NOT NULL, local_status TEXT NOT NULL, local_marked_at TEXT NOT NULL, cloud_status TEXT NOT NULL, cloud_marked_at TEXT NOT NULL, cloud_updated_by TEXT NOT NULL DEFAULT '', detected_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', resolution TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '', resolved_by TEXT NOT NULL DEFAULT '')")
+        db.execSQL("CREATE TABLE attendance_conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, day TEXT NOT NULL, local_status TEXT NOT NULL, local_marked_at TEXT NOT NULL, cloud_status TEXT NOT NULL, cloud_marked_at TEXT NOT NULL, cloud_updated_by TEXT NOT NULL DEFAULT '', detected_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', resolution TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '', resolved_by TEXT NOT NULL DEFAULT '', cloud_published INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_conflict_pending ON attendance_conflicts(student_id,day) WHERE state='PENDING'")
+        if (oldVersion < 17) db.execSQL("ALTER TABLE attendance_conflicts ADD COLUMN cloud_published INTEGER NOT NULL DEFAULT 0")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -363,6 +364,47 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             if (database.insert("attendance_audit", null, audit) == -1L) return false
             database.setTransactionSuccessful()
             return true
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+
+    fun unpublishedAttendanceConflicts(allowedGrade: String? = null): List<AttendanceConflict> {
+        val output = mutableListOf<AttendanceConflict>()
+        val sql = if (allowedGrade.isNullOrBlank())
+            "SELECT c.id,c.student_id,COALESCE(s.reg,''),COALESCE(s.name,''),COALESCE(s.grade,''),c.day,c.local_status,c.local_marked_at,c.cloud_status,c.cloud_marked_at,c.cloud_updated_by,c.detected_at FROM attendance_conflicts c INNER JOIN students s ON s.id=c.student_id WHERE c.state='PENDING' AND c.cloud_published=0 ORDER BY c.day DESC,s.grade,s.name"
+        else
+            "SELECT c.id,c.student_id,COALESCE(s.reg,''),COALESCE(s.name,''),COALESCE(s.grade,''),c.day,c.local_status,c.local_marked_at,c.cloud_status,c.cloud_marked_at,c.cloud_updated_by,c.detected_at FROM attendance_conflicts c INNER JOIN students s ON s.id=c.student_id WHERE c.state='PENDING' AND c.cloud_published=0 AND lower(trim(s.grade))=lower(trim(?)) ORDER BY c.day DESC,s.grade,s.name"
+        readableDatabase.rawQuery(sql, if (allowedGrade.isNullOrBlank()) null else arrayOf(allowedGrade)).use { cursor ->
+            while (cursor.moveToNext()) output.add(
+                AttendanceConflict(
+                    cursor.getLong(0), cursor.getLong(1), cursor.getString(2) ?: "",
+                    cursor.getString(3) ?: "", cursor.getString(4) ?: "", cursor.getString(5) ?: "",
+                    cursor.getString(6) ?: "", cursor.getString(7) ?: "", cursor.getString(8) ?: "",
+                    cursor.getString(9) ?: "", cursor.getString(10) ?: "", cursor.getString(11) ?: ""
+                )
+            )
+        }
+        return output
+    }
+
+    fun markAttendanceConflictsCloudPublished(conflictIds: List<Long>): Int {
+        if (conflictIds.isEmpty()) return 0
+        val database = writableDatabase
+        database.beginTransaction()
+        try {
+            val values = ContentValues().apply { put("cloud_published", 1) }
+            var changed = 0
+            conflictIds.distinct().forEach { id ->
+                changed += database.update(
+                    "attendance_conflicts", values,
+                    "id=? AND state='PENDING'",
+                    arrayOf(id.toString())
+                )
+            }
+            database.setTransactionSuccessful()
+            return changed
         } finally {
             database.endTransaction()
         }
