@@ -47,8 +47,11 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                     val classes = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.map { it.trim() }?.toSet() ?: emptySet()
                     studentSyncEnabled = role == "Admin" && claims["studentCloudSyncEnabled"] as? Boolean == true && claimRole == "admin"
                     val validSchool = schoolId?.matches(Regex("[A-Za-z0-9_-]{3,64}")) == true
+                    val linkedTeacher = if (role == "Teacher" && user != null) db.teacherByFirebaseUid(user.uid) else null
                     val roleMatches = if (role == "Admin") claimRole == "admin"
-                        else claimRole == "teacher" && !allowedGrade.isNullOrBlank() && allowedGrade in classes
+                        else claimRole == "teacher" && !allowedGrade.isNullOrBlank() &&
+                            allowedGrade in classes && linkedTeacher?.id == teacherId &&
+                            db.permission(teacherId, "attendance")
                     claimsReady = enabled && validSchool && roleMatches
                     claimStatus = if (claimsReady) {
                         "Trusted claims detected: $claimRole • school $schoolId. Student mirror: ${if (studentSyncEnabled) "enabled" else "off"}. Linked teacher profiles on this device: $linkedTeacherProfiles. Deployment and end-to-end access still need verification."

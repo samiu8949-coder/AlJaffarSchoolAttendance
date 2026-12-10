@@ -36,6 +36,12 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             return Result.success()
         }
         val db = SchoolDb(applicationContext)
+        val linkedTeacher = if (role == "teacher") db.teacherByFirebaseUid(user.uid) else null
+        if (role == "teacher" &&
+            (linkedTeacher == null || !db.permission(linkedTeacher.id, "attendance") ||
+                linkedTeacher.grade.trim() !in assignedClasses)) {
+            return Result.success()
+        }
         val students = db.students().associateBy { it.id }
         val repository = CloudSchoolRepository()
 
@@ -56,11 +62,8 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             val conflictsToPublish = if (role == "admin") {
                 db.unpublishedAttendanceConflicts()
             } else {
-                val linkedTeacher = db.teacherByFirebaseUid(user.uid)
-                val assigned = assignedClasses.map { it.trim() }.toSet()
-                if (linkedTeacher != null &&
-                    db.permission(linkedTeacher.id, "attendance") &&
-                    linkedTeacher.grade.trim() in assigned) {
+                val assigned = assignedClasses
+                if (linkedTeacher != null && linkedTeacher.grade.trim() in assigned) {
                     db.unpublishedAttendanceConflicts(linkedTeacher.grade)
                 } else emptyList()
             }.take(100)
@@ -78,11 +81,8 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             val supersededToPublish = if (role == "admin") {
                 db.unpublishedSupersededAttendanceConflicts()
             } else {
-                val linkedTeacher = db.teacherByFirebaseUid(user.uid)
-                val assigned = assignedClasses.map { it.trim() }.toSet()
-                if (linkedTeacher != null &&
-                    db.permission(linkedTeacher.id, "attendance") &&
-                    linkedTeacher.grade.trim() in assigned) {
+                val assigned = assignedClasses
+                if (linkedTeacher != null && linkedTeacher.grade.trim() in assigned) {
                     db.unpublishedSupersededAttendanceConflicts(linkedTeacher.grade)
                 } else emptyList()
             }.take(100)
