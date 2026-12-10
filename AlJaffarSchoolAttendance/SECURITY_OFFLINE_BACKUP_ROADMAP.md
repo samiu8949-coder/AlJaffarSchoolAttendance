@@ -57,7 +57,7 @@ Do not call the system production-ready until:
 - A final APK is installed and verified on the school's actual Android devices.
 
 ## 8. Current limitations
-- Student CSV and XLSX import/export are implemented. XLSX import maps columns by header, validates fields/duplicates and requires explicit confirmation. Report Excel export is implemented; final data-accuracy verification remains pending.
+- Student CSV and XLSX import/export are implemented. Both import paths map columns by header, use bounded parsers, validate fields/duplicates and require explicit confirmation. Report Excel export is implemented; final data-accuracy verification remains pending.
 - SMS opens the phone's composer and requires staff to send manually.
 - Face identity matching and automatic face-based attendance are disabled; current group-photo workflow is manual and consent-gated.
 - Cloud sync is intentionally scoped rather than a general-purpose bidirectional database mirror: attendance is queued, teacher class reads and history are available, the teacher profile is a minimized Admin-to-cloud mirror, and shared attendance conflicts are reviewed centrally. Student directory mirroring remains opt-in and off by default.

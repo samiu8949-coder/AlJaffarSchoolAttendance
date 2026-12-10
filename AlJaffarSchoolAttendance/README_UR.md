@@ -12,7 +12,7 @@
 - Student XLSX import with header mapping, duplicate/row validation and Admin confirmation
 - Student اور class attendance Excel (.xlsx) exports اور CSV utilities
 - Teacher permissions، password change اور password hashing
-- Password-protected encrypted backup/restore foundation
+- Password-protected encrypted backup/restore with database and photo rollback
 - Staff device پر cutoff notification
 - Firebase cloud sync، trusted Admin/Teacher claims، teacher class-scoped access، shared attendance conflict review اور failed upload retry
 - Compatible RTSP camera playback اور HTTPS ONVIF discovery/profile foundation

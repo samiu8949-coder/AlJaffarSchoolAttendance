@@ -336,3 +336,10 @@ These are external access, hardware, licensing or credential gates, not missing 
 
 ## Android platform backup privacy — 2026-12-10
 - Disabled Android Auto Backup and device-transfer extraction for the app's private files, SQLite database and SharedPreferences. School data must use the app's password-protected encrypted backup/restore workflow rather than an uncontrolled platform backup.
+
+
+## CSV import review and Android backup isolation — 2026-12-10
+- CSV student import now uses a bounded streaming parser that supports quoted commas, escaped quotes, multiline fields and UTF-8 BOM; it validates required headers and maps fields by header name.
+- CSV and XLSX imports now share the same duplicate/field review dialog and require explicit Admin confirmation before valid rows are inserted.
+- Added CSV unit tests for reordered headers, quoted commas, escaped quotes, multiline cells, missing required headers and malformed quoted fields.
+- Android platform cloud backup and device-transfer extraction are disabled for private school data. The app's password-protected encrypted backup is the supported backup path.
