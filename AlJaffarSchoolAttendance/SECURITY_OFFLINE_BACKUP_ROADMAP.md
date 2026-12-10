@@ -63,3 +63,22 @@ Do not call the system production-ready until:
 - Cloud sync is partial, not full bidirectional synchronization: teacher profile sync and versioned conflict review remain incomplete.
 - ONVIF media retrieval currently requires HTTPS device endpoints; many cameras expose HTTP-only control services.
 - V380 P2P and exact camera-model compatibility remain unverified.
+
+## Implementation update — 2026-12-10
+
+This section supersedes earlier statements above wherever they conflict.
+
+- A shared Firestore attendance-conflict queue is now implemented in source. Local conflicts are published by WorkManager, deterministic IDs deduplicate matching observations, Admin review is school-wide, Teacher review is class-scoped, and the shared resolution is atomic/first-writer-wins. Newer local attendance edits supersede stale queue entries.
+- The linked teacher profile mirror is implemented as a minimized one-way Admin-to-cloud write plus teacher self-read. It excludes CNIC, father name, username, password/hash, photos and local permissions.
+- Teacher class-scoped current-day listeners and historical attendance/report downloads are implemented in source. Student directory mirroring remains a separate trusted opt-in claim and is off by default.
+- Student XLSX import is wired to a review dialog with row-level missing-field and duplicate registration/B-Form validation, followed by explicit confirmation of valid rows. The CSV import path remains a simpler direct import.
+- The 9:00 AM default cutoff is configurable by Admin. The cutoff worker and foreground path use transactional insertion; a local staff-device notification is shown when rows are newly auto-marked.
+- The latest recorded Android CI run before the emulator test job was added passed `testDebugUnitTest` and `assembleDebug`. New unit tests cover student XLSX review rules. A Firestore Emulator test job has been added to CI and its first run must pass.
+- These are source/CI features, not production acceptance. Firebase rules/indexes/storage rules must be deployed to the intended project, and synthetic-data multi-device tests plus real device backup/camera/notification tests remain required.
+
+## Release gate boundaries
+
+- Face identity matching remains disabled until a licensed model and child-age false-match/liveness evaluation are completed.
+- CCTV support is limited to compatible local RTSP and HTTPS ONVIF paths; exact school hardware/firmware has not been tested. V380 P2P is not implemented.
+- SMS currently opens the phone's composer; automated SMS delivery/receipts require an external provider and trusted backend.
+- No monthly fee or subscription billing feature is included.
