@@ -7,7 +7,7 @@ This branch is still a development build. A GitHub Actions run for an earlier co
 ### Implemented in source so far
 - Local student and teacher registration records.
 - Teacher permission toggles controlled by Admin.\n- Teacher local passwords are now stored with PBKDF2-HMAC-SHA256 hashes; existing plaintext teacher passwords are upgraded after successful login.\n- Teachers have a self-service Account screen to change username and password (new password minimum 8 characters).
-- Daily Present/Absent attendance.\n- Attendance screen updated: Present and Absent actions are compact stacked controls; student list/status data is cached for the current screen refresh, and the 9:00 AM cutoff database operation runs off the UI thread.
+- Daily Present/Absent/Late attendance.\n- Attendance screen provides Present, Late and Absent actions; student list/status data is cached for the current screen refresh, and the 9:00 AM cutoff database operation runs off the UI thread.
 - Date-range and class-filtered attendance history screen.
 - A 9:00 AM cutoff check in the attendance screen.
 - WorkManager periodic background cutoff worker (Android may delay periodic work; it is not an exact-time alarm).
@@ -115,6 +115,10 @@ This section supersedes older status bullets above where they conflict.
 - Firebase-authenticated teachers now have class-scoped Firestore listeners wired into the logged-in session. The assigned-class roster and current-day attendance are merged into local SQLite.
 - Pending/failed local attendance outbox changes are not overwritten by incoming cloud attendance. Imported cloud attendance is written to the local audit history without being re-queued as a new upload.
 - Teacher Reports, Student Attendance Report and Class Summary can now fetch assigned-class historical attendance for their selected range (maximum 366 days per request), paginate Firestore results, and merge them into local SQLite. Teacher profile synchronization and a full versioned conflict-review workflow are still incomplete. Last successful cloud write remains the current conflict policy.
+
+### Late arrival tracking
+- Staff can mark students Late separately from Present or Absent; Admin historical corrections also support Late. Automatic cutoff continues to mark unmarked students Absent only.
+- Home dashboard, student reports, class summaries, monthly calendar, teacher activity reports, Excel exports and Firestore validation include Late. Attendance percentage treats Late as attended (Present + Late) over all marked entries.
 
 ### Group-photo attendance
 - Face scan now supports temporary group-photo analysis, draws numbered face boxes over the selected photo, and lets Admin/authorized Teacher manually assign detected faces to students.
