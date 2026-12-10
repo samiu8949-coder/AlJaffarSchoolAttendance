@@ -26,26 +26,22 @@ jobs:
           java-version: '17'
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-      - name: Create Firebase config for compile
+      - name: Configure real Firebase Android app
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            echo "::error::Missing repository Actions secret FIREBASE_GOOGLE_SERVICES_JSON_BASE64."
+            exit 1
+          fi
           mkdir -p AlJaffarSchoolAttendance/app
-          cat > AlJaffarSchoolAttendance/app/google-services.json <<'EOF'
-          {
-            "project_info": {
-              "project_number": "000000000000",
-              "project_id": "ci-placeholder-project",
-              "storage_bucket": "ci-placeholder-project.appspot.com"
-            },
-            "client": [{
-              "client_info": {
-                "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
-                "android_client_info": { "package_name": "com.aljaffar.attendance" }
-              },
-              "api_key": [{ "current_key": "CI_PLACEHOLDER_KEY" }]
-            }],
-            "configuration_version": "1"
-          }
-          EOF
+          printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > AlJaffarSchoolAttendance/app/google-services.json
+          jq -e '
+            .project_info.project_id == "aljaffarschoolattendance"
+            and any(.client[]; .client_info.android_client_info.package_name == "com.aljaffar.attendance")
+            and any(.client[]; .api_key[0].current_key | type == "string" and length > 20)
+          ' AlJaffarSchoolAttendance/app/google-services.json > /dev/null
       - name: Assemble debug APK
         working-directory: AlJaffarSchoolAttendance
         run: |
