@@ -182,6 +182,22 @@ class CloudSchoolRepository(
         return registration
     }
 
+    suspend fun fetchStudentsForTeacher(
+        schoolId: String,
+        assignedClassIds: List<String>
+    ): List<Map<String, Any>> {
+        validateSchoolId(schoolId)
+        requireSignedInUid()
+        val classes = assignedClassIds.map(String::trim).filter(String::isNotEmpty).distinct()
+        require(classes.isNotEmpty() && classes.size <= 30 && classes.all { it.length <= 80 }) {
+            "The assigned class list is invalid for a Firestore query."
+        }
+        val snapshot = schoolDocument(schoolId).collection("students")
+            .whereIn("className", classes)
+            .get().await()
+        return snapshot.documents.mapNotNull { it.data }
+    }
+
     /**
      * Fetch historical attendance for a teacher's trusted class list.
      * The range is bounded by the caller's report dates and remains query-compatible
@@ -286,10 +302,13 @@ suspend fun syncTeacherAttendanceRange(
             schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}")) &&
             assignedGrade in classIds
     ) { "Cloud report access is not authorized for this teacher/class." }
-    val rows = CloudSchoolRepository().fetchAttendanceForTeacher(
+    val repository = CloudSchoolRepository()
+    val roster = repository.fetchStudentsForTeacher(schoolId,listOf(assignedGrade))
+    val rows = repository.fetchAttendanceForTeacher(
         schoolId, fromDay, toDay, listOf(assignedGrade)
     )
     val merged = withContext(Dispatchers.IO) {
+        db.mergeCloudStudents(roster,setOf(assignedGrade))
         db.mergeCloudAttendance(rows, teacherId, setOf(assignedGrade))
     }
     return rows.size to merged
