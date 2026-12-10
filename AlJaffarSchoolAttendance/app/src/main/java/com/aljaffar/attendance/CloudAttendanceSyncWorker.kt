@@ -46,12 +46,20 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         // Registration number is the stable cross-device identity for cloud documents.
                         val previousRegistration = db.cloudStudentRegistrationNumber(student.id)
                         if (!student.reg.matches(Regex("[A-Za-z0-9_-]{1,100}"))) {
-                            if (!previousRegistration.isNullOrBlank()) repository.deleteStudent(schoolId, previousRegistration)
+                            if (!previousRegistration.isNullOrBlank()) {
+                                if (previousRegistration != previousRegistration.uppercase()) {
+                                    repository.deleteLegacyStudentDocument(schoolId, previousRegistration)
+                                }
+                                repository.deleteStudent(schoolId, previousRegistration)
+                            }
                             db.clearCloudStudentSync(student.id)
                             continue
                         }
                         val fingerprint = studentFingerprint(student)
                         if (!previousRegistration.isNullOrBlank() && previousRegistration != student.reg) {
+                            if (previousRegistration != previousRegistration.uppercase()) {
+                                repository.deleteLegacyStudentDocument(schoolId, previousRegistration)
+                            }
                             repository.deleteStudent(schoolId, previousRegistration)
                         }
                         if (db.cloudStudentFingerprint(student.id) != fingerprint ||
@@ -64,7 +72,12 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                     for (syncedId in db.cloudSyncedStudentIds()) {
                         if (syncedId !in activeIds) {
                             val registration = db.cloudStudentRegistrationNumber(syncedId)
-                            if (!registration.isNullOrBlank()) repository.deleteStudent(schoolId, registration)
+                            if (!registration.isNullOrBlank()) {
+                                if (registration != registration.uppercase()) {
+                                    repository.deleteLegacyStudentDocument(schoolId, registration)
+                                }
+                                repository.deleteStudent(schoolId, registration)
+                            }
                             db.clearCloudStudentSync(syncedId)
                         }
                     }
