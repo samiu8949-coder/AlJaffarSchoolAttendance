@@ -28,6 +28,11 @@ fun StudentAttendanceReportPage(db: SchoolDb, role:String, teacherId:Long, refre
     val startOfMonth = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(
         Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }.time
     )
+    val previousMonth = Calendar.getInstance().apply { add(Calendar.MONTH, -1); set(Calendar.DAY_OF_MONTH, 1) }
+    val previousMonthStart = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(previousMonth.time)
+    val previousMonthEnd = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(
+        Calendar.getInstance().apply { time=previousMonth.time; set(Calendar.DAY_OF_MONTH,getActualMaximum(Calendar.DAY_OF_MONTH)) }.time
+    )
     val assignedGrade=if(role=="Teacher") db.teacherAssignedGrade(teacherId) else ""
     val grades = remember(role,teacherId,refreshKey) { if(role=="Teacher") listOf(assignedGrade).filter { it.isNotBlank() } else db.students().map { it.grade }.filter { it.isNotBlank() }.distinct().sorted() }
     var fromDay by remember { mutableStateOf(startOfMonth) }
@@ -81,6 +86,13 @@ fun StudentAttendanceReportPage(db: SchoolDb, role:String, teacherId:Long, refre
         }.onSuccess { Toast.makeText(context, "Attendance Excel report exported.", Toast.LENGTH_LONG).show() }
          .onFailure { Toast.makeText(context, "Export failed: ${it.localizedMessage}", Toast.LENGTH_LONG).show() }
     }
+    val pdfExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if(uri!=null) runCatching {
+            val output=context.contentResolver.openOutputStream(uri) ?: error("Could not open selected PDF destination.")
+            output.use { AttendancePdf.write(visible,fromDay,toDay,"AL JAFFAR PUBLIC SCHOOL",if(selectedGrade=="All Classes") "" else selectedGrade,it) }
+        }.onSuccess { Toast.makeText(context,"Monthly PDF attendance report exported.",Toast.LENGTH_LONG).show() }
+         .onFailure { Toast.makeText(context,"PDF export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+    }
     val totalPresent = visible.sumOf { it.present }
     val totalAbsent = visible.sumOf { it.absent }
     val totalLate = visible.sumOf { it.late }
@@ -104,6 +116,12 @@ fun StudentAttendanceReportPage(db: SchoolDb, role:String, teacherId:Long, refre
                 toDay = today
                 refresh++
             }) { Text("Today") }
+            OutlinedButton(onClick = {
+                fromDay = previousMonthStart
+                toDay = previousMonthEnd
+                onlyLowAttendance = false
+                refresh++
+            }) { Text("Previous Month") }
         }
         if (!valid) Text("Enter valid dates in YYYY-MM-DD format. From date must not be after To date.", color = MaterialTheme.colorScheme.error)
         var gradeExpanded by remember { mutableStateOf(false) }
@@ -132,6 +150,7 @@ fun StudentAttendanceReportPage(db: SchoolDb, role:String, teacherId:Long, refre
         }
         if (valid) {
             OutlinedButton(onClick = { exportLauncher.launch("Student_Attendance_${fromDay}_to_${toDay}.xlsx") }, modifier = Modifier.fillMaxWidth()) { Text("Export Attendance Report to Excel") }
+            OutlinedButton(onClick = { pdfExportLauncher.launch("Monthly_Attendance_${fromDay}_to_${toDay}.pdf") }, modifier = Modifier.fillMaxWidth()) { Text("Export Attendance Report to PDF") }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Period Summary", fontWeight = FontWeight.Bold)
