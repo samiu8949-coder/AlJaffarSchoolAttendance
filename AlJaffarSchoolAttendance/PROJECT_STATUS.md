@@ -343,3 +343,8 @@ These are external access, hardware, licensing or credential gates, not missing 
 - CSV and XLSX imports now share the same duplicate/field review dialog and require explicit Admin confirmation before valid rows are inserted.
 - Added CSV unit tests for reordered headers, quoted commas, escaped quotes, multiline cells, missing required headers and malformed quoted fields.
 - Android platform cloud backup and device-transfer extraction are disabled for private school data. The app's password-protected encrypted backup is the supported backup path.
+
+
+## Firebase staff access revocation utility — 2026-12-10
+- Added a trusted-environment Firebase Admin SDK script to remove Al Jaffar school role/school/class/cloud-sync claims from a staff UID.
+- The optional `--disable-auth-user` flag also disables the Firebase Authentication account. The script preserves unrelated custom claims and never runs from the Android client.

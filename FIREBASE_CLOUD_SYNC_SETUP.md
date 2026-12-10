@@ -55,6 +55,19 @@ node set-custom-claims.mjs <teacher-uid> <schoolId> teacher "Class 1,Class 2"
 
 After changing claims, sign out/in or refresh the ID token. Revoke or disable claims when staff leave or lose access. Do not paste service-account credentials into chat or store them in the app/repository.
 
+To revoke a staff member's school access, run the separate trusted utility:
+
+```bash
+cd tools/firebase
+npm install
+gcloud auth application-default login
+export FIREBASE_PROJECT_ID=aljaffarschoolattendance
+node revoke-school-access.mjs <uid>
+# Add --disable-auth-user only when the Firebase account itself should be disabled.
+```
+
+This removes the school role, school ID, cloud-sync and class claims while preserving unrelated custom claims. The optional flag also disables Firebase Authentication for that UID.
+
 ## 4. Link a Teacher to Firebase Authentication
 
 1. Create the teacher's Firebase Authentication account using a trusted Admin workflow.
