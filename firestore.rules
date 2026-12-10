@@ -45,6 +45,25 @@ service cloud.firestore {
         && data.schemaVersion == 1;
     }
 
+    function validTeacherProfile(data, teacherUid) {
+      return data.keys().hasOnly([
+          'teacherUid', 'name', 'qualification', 'className',
+          'updatedBy', 'updatedAt', 'schemaVersion'
+        ])
+        && data.teacherUid == teacherUid
+        && data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 200
+        && data.qualification is string
+        && data.qualification.size() <= 160
+        && data.className is string
+        && data.className.size() > 0
+        && data.className.size() <= 80
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp
+        && data.schemaVersion == 1;
+    }
+
     function validAttendance(data) {
       return data.keys().hasOnly([
           'localStudentId', 'registrationNumber', 'studentName', 'className',
@@ -79,6 +98,19 @@ service cloud.firestore {
         allow create, update: if schoolAdmin(schoolId)
           && validStudent(request.resource.data)
           && studentId == 'student-' + request.resource.data.registrationNumber;
+        allow delete: if schoolAdmin(schoolId);
+      }
+
+      match /teacherProfiles/{teacherUid} {
+        // Teachers may get only their own profile. Listing is Admin-only.
+        allow get: if schoolAdmin(schoolId)
+          || (schoolMember(schoolId)
+              && request.auth.token.role == 'teacher'
+              && request.auth.uid == teacherUid
+              && resource.data.teacherUid == request.auth.uid);
+        allow list: if schoolAdmin(schoolId);
+        allow create, update: if schoolAdmin(schoolId)
+          && validTeacherProfile(request.resource.data, teacherUid);
         allow delete: if schoolAdmin(schoolId);
       }
 
