@@ -1276,7 +1276,7 @@ fun SchoolApp(initialDb: SchoolDb) {
     val context = LocalContext.current
     var selectedBranchId by remember { mutableStateOf(SchoolBranchRegistry.activeId(context)) }
     var branchMenuExpanded by remember { mutableStateOf(false) }
-    val availableBranches = remember(refresh) { SchoolBranchRegistry.all(context) }
+    val availableBranches = SchoolBranchRegistry.all(context)
     val selectedBranch = availableBranches.firstOrNull { it.id==selectedBranchId } ?: availableBranches.first()
     val cloudScope = rememberCoroutineScope()
 
@@ -2194,7 +2194,7 @@ fun BackupRestorePage(db: SchoolDb) {
                             val stageDir=java.io.File(context.cacheDir,"restore_validation").apply { mkdirs() }
                             try {
                                 val stageDb=java.io.File(stageDir,"school.db")
-                                SchoolBackup.restoreArchive(plain,stageDb,java.io.File(stageDir,"photos"))
+                                SchoolBackup.restoreArchive(plain,stageDb,java.io.File(stageDir,"photos"),db.photoDirectoryName)
                                 stageDb.copyTo(temp,overwrite=true)
                             } finally {
                                 stageDir.deleteRecursively()
@@ -2255,7 +2255,7 @@ fun BackupRestorePage(db: SchoolDb) {
                             val restoreDir=java.io.File(context.cacheDir,"restore_apply").apply { mkdirs() }
                             val stagedDb=java.io.File(restoreDir,"school.db")
                             stagedDb.delete()
-                            SchoolBackup.restoreArchive(plain,stagedDb,livePhotos)
+                            SchoolBackup.restoreArchive(plain,stagedDb,livePhotos,db.photoDirectoryName)
                             require(stagedDb.isFile && stagedDb.length()>0L) { "Restored database stage is missing." }
                             stagedDb.copyTo(live,overwrite=true)
                         } else {
