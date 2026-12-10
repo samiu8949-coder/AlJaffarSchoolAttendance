@@ -238,12 +238,13 @@ fun CameraConfigurationPage() {
                                         streamCameraName=camera.name
                                         streamStatus="Connecting to ${camera.name}…"
                                         streamPlayer=player
-                                        pendingPlayer=null
                                         player.setMediaSource(source)
                                         player.prepare()
                                         player.playWhenReady=true
+                                        pendingPlayer=null
                                     } catch(error:Exception) {
                                         pendingPlayer?.release()
+                                        if(streamPlayer===pendingPlayer) streamPlayer=null
                                         streamStatus="Could not start RTSP preview. Check the camera configuration."
                                     }
                                 }
