@@ -32,9 +32,10 @@ for (const key of ["schoolId", "role", "cloudSyncEnabled", "studentCloudSyncEnab
   delete claims[key];
 }
 await auth.setCustomUserClaims(uid, claims);
+await auth.revokeRefreshTokens(uid);
 if (option === "--disable-auth-user") {
   await auth.updateUser(uid, { disabled: true });
 }
 console.log(`Revoked Al Jaffar school claims for UID ${uid} in project ${projectId}.`);
 if (option === "--disable-auth-user") console.log("Firebase Authentication account is disabled.");
-console.log("Ask the user to sign out; existing ID tokens expire according to Firebase token lifetime.");
+console.log("Ask the user to sign out; existing ID tokens remain valid until their normal expiry.");
