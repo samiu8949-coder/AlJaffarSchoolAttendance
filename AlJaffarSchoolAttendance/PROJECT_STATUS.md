@@ -154,3 +154,14 @@ No final acceptance testing or physical-device camera test is claimed by this up
 - WorkManager remains inexact; Android may delay the cutoff worker. Source change only; notification permission and delivery still require final device verification.
 
 - The cutoff database operation now selects and inserts missing attendance rows inside one SQLite write transaction, so the foreground attendance screen and WorkManager cannot both count the same rows as newly marked. Outbox and audit entries are created only for rows actually inserted.
+
+
+## Attendance conflict review — 2026-12-10 (source changes; verification pending)
+
+- Local database schema is now version 16 and includes a durable attendance-conflict review table with a pending-only uniqueness guard for each student/date.
+- During a trusted class-scoped cloud attendance import, if an existing local attendance status differs from the incoming cloud status and there is no pending/failed local outbox write, the app records both versions as a pending conflict instead of silently replacing the local row.
+- Admin can review all conflicts stored on that device. A Teacher with attendance permission can review only conflicts belonging to the teacher's own assigned class.
+- **Keep local** preserves the local attendance and places it back in the upload outbox. **Accept cloud** updates local attendance and creates an audit entry.
+- Resolution is protected against stale snapshots: if the local attendance changed after conflict detection, or a newer local upload is pending/failed, the app refuses the resolution and asks the user to refresh.
+- Conflicts are currently stored on the device where the cloud import detected them. They are not yet published to a central cloud conflict queue, so an Admin on a different device will not automatically see a teacher device's pending conflict. The assigned teacher can review that class conflict on their own device.
+- This is attendance conflict handling, not full teacher profile synchronization or general-purpose document versioning. Firestore rules, cloud behavior, database migration, and UI still require final build/emulator/device verification.
