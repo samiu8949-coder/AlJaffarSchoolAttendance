@@ -62,8 +62,10 @@ object OnvifClient {
             .find(streamResponse)?.groupValues?.getOrNull(1)?.let(::xmlDecode)?.trim()
             ?: throw IllegalStateException("ONVIF did not return an RTSP stream URI.")
         val parsed = URI(rawUri)
-        require(parsed.scheme.equals("rtsp", true) && !parsed.host.isNullOrBlank()) {
-            "Camera returned an unsupported stream URI. A direct RTSP stream is required."
+        require(parsed.scheme.equals("rtsp", true) &&
+            !parsed.host.isNullOrBlank() &&
+            parsed.host.equals(device.host, ignoreCase = true)) {
+            "Camera returned an unsupported or off-device RTSP URI. Only a stream on the discovered camera host is accepted."
         }
         parsed
     }
