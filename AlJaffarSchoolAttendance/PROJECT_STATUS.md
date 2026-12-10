@@ -114,7 +114,7 @@ This section supersedes older status bullets above where they conflict.
 - Admin student directory mirroring remains explicitly opt-in through the separate trusted `studentCloudSyncEnabled` claim and is off by default.
 - Firebase-authenticated teachers now have class-scoped Firestore listeners wired into the logged-in session. The assigned-class roster and current-day attendance are merged into local SQLite.
 - Pending/failed local attendance outbox changes are not overwritten by incoming cloud attendance. Imported cloud attendance is written to the local audit history without being re-queued as a new upload.
-- Teacher Reports can now fetch assigned-class historical attendance for a selected range (maximum 366 days per request), paginate Firestore results, and merge them into local SQLite. Teacher profile synchronization and a full versioned conflict-review workflow are still incomplete. Last successful cloud write remains the current conflict policy.
+- Teacher Reports, Student Attendance Report and Class Summary can now fetch assigned-class historical attendance for their selected range (maximum 366 days per request), paginate Firestore results, and merge them into local SQLite. Teacher profile synchronization and a full versioned conflict-review workflow are still incomplete. Last successful cloud write remains the current conflict policy.
 
 ### Group-photo attendance
 - Face scan now supports temporary group-photo analysis, draws numbered face boxes over the selected photo, and lets Admin/authorized Teacher manually assign detected faces to students.
