@@ -162,7 +162,15 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                     // Revoking the opt-in claim also purges previously mirrored student records.
                     for (syncedId in db.cloudSyncedStudentIds()) {
                         val registration = db.cloudStudentRegistrationNumber(syncedId)
-                        if (!registration.isNullOrBlank()) repository.deleteStudent(schoolId, registration)
+                        if (!registration.isNullOrBlank()) {
+                            // Remove both canonical and pre-normalization document IDs.
+                            // Otherwise an old lowercase-key student mirror could survive
+                            // after the Admin revokes the student-directory opt-in.
+                            if (registration != registration.uppercase()) {
+                                repository.deleteLegacyStudentDocument(schoolId, registration)
+                            }
+                            repository.deleteStudent(schoolId, registration)
+                        }
                         db.clearCloudStudentSync(syncedId)
                     }
                 }
