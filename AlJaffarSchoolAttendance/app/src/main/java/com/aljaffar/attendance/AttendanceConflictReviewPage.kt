@@ -127,16 +127,21 @@ fun AttendanceConflictReviewPage(db: SchoolDb, role: String, teacherId: Long) {
                                                                 conflict.cloudStatus to conflict.cloudMarkedAt
                                                             )
                                                     }
-                                                    if (shared != null) {
-                                                        runCatching {
-                                                            val chooseOne = shared.versionOneStatus == conflict.localStatus &&
-                                                                shared.versionOneMarkedAt == conflict.localMarkedAt
-                                                            val schoolId = FirebaseAuth.getInstance().currentUser
-                                                                ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
-                                                            CloudSchoolRepository().resolveCloudAttendanceConflict(schoolId, shared.id, chooseOne)
-                                                        }
+                                                    val sharedResolved = if (shared != null) runCatching {
+                                                        val chooseOne = shared.versionOneStatus == conflict.localStatus &&
+                                                            shared.versionOneMarkedAt == conflict.localMarkedAt
+                                                        val schoolId = FirebaseAuth.getInstance().currentUser
+                                                            ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
+                                                        CloudSchoolRepository().resolveCloudAttendanceConflict(schoolId, shared.id, chooseOne)
+                                                        true
+                                                    }.getOrDefault(false) else false
+                                                    message = if (shared == null) {
+                                                        "Kept ${conflict.localStatus}; local version queued. Shared queue will be updated after sync."
+                                                    } else if (sharedResolved) {
+                                                        "Kept ${conflict.localStatus}; local version queued and shared conflict resolved."
+                                                    } else {
+                                                        "Local version saved and queued, but shared conflict is still pending. Refresh and retry cloud resolution."
                                                     }
-                                                    message = "Kept ${conflict.localStatus}; local version queued and shared conflict decision submitted."
                                                 } else {
                                                     message = "Could not resolve this conflict. It may have changed or a newer local edit is pending."
                                                 }
@@ -164,16 +169,21 @@ fun AttendanceConflictReviewPage(db: SchoolDb, role: String, teacherId: Long) {
                                                                 conflict.cloudStatus to conflict.cloudMarkedAt
                                                             )
                                                     }
-                                                    if (shared != null) {
-                                                        runCatching {
-                                                            val chooseOne = shared.versionOneStatus == conflict.cloudStatus &&
-                                                                shared.versionOneMarkedAt == conflict.cloudMarkedAt
-                                                            val schoolId = FirebaseAuth.getInstance().currentUser
-                                                                ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
-                                                            CloudSchoolRepository().resolveCloudAttendanceConflict(schoolId, shared.id, chooseOne)
-                                                        }
+                                                    val sharedResolved = if (shared != null) runCatching {
+                                                        val chooseOne = shared.versionOneStatus == conflict.cloudStatus &&
+                                                            shared.versionOneMarkedAt == conflict.cloudMarkedAt
+                                                        val schoolId = FirebaseAuth.getInstance().currentUser
+                                                            ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
+                                                        CloudSchoolRepository().resolveCloudAttendanceConflict(schoolId, shared.id, chooseOne)
+                                                        true
+                                                    }.getOrDefault(false) else false
+                                                    message = if (shared == null) {
+                                                        "Accepted cloud ${conflict.cloudStatus}; local audit saved. Shared queue will update after sync."
+                                                    } else if (sharedResolved) {
+                                                        "Accepted cloud ${conflict.cloudStatus}; local audit saved and shared conflict resolved."
+                                                    } else {
+                                                        "Local decision saved, but shared conflict is still pending. Refresh and retry cloud resolution."
                                                     }
-                                                    message = "Accepted cloud ${conflict.cloudStatus}; local audit saved and shared decision submitted."
                                                 } else {
                                                     message = "Could not resolve this conflict. It may have changed or a newer local edit is pending."
                                                 }
