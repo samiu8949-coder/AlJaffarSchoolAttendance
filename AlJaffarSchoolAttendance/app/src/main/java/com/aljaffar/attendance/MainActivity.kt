@@ -1979,9 +1979,15 @@ fun BackupRestorePage(db: SchoolDb) {
                     }
                     require(checkpointed) { "Database is busy; restore dobara try karein." }
                     db.close()
+                    var databaseSnapshotReady=false
+                    var photoSnapshotReady=false
                     try {
                         if(live.exists()) live.copyTo(previous,overwrite=true)
-                        if(isArchive && livePhotos.exists()) livePhotos.copyRecursively(previousPhotos,overwrite=true)
+                        databaseSnapshotReady=true
+                        if(isArchive) {
+                            if(livePhotos.exists()) livePhotos.copyRecursively(previousPhotos,overwrite=true)
+                            photoSnapshotReady=true
+                        }
                         if(isArchive) {
                             val restoreDir=java.io.File(context.cacheDir,"restore_apply").apply { mkdirs() }
                             val stagedDb=java.io.File(restoreDir,"school.db")
@@ -1998,8 +2004,10 @@ fun BackupRestorePage(db: SchoolDb) {
                         previousPhotos.deleteRecursively()
                         "Restore successful. App data updated. Face templates were excluded and must be re-enrolled on this device."
                     } catch(e:Exception) {
-                        if(previous.exists()) previous.copyTo(live,overwrite=true) else live.delete()
-                        if(isArchive) {
+                        if(databaseSnapshotReady) {
+                            if(previous.exists()) previous.copyTo(live,overwrite=true) else live.delete()
+                        }
+                        if(isArchive && photoSnapshotReady) {
                             livePhotos.deleteRecursively()
                             if(previousPhotos.exists()) previousPhotos.copyRecursively(livePhotos,overwrite=true)
                         }

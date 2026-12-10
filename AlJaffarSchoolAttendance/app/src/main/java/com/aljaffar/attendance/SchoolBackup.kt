@@ -50,15 +50,40 @@ object SchoolBackup {
     }
 
     fun createArchive(database: ByteArray, photoDirectory: File): ByteArray {
+        require(database.isNotEmpty() && database.size <= 100 * 1024 * 1024) {
+            "School database exceeds the 100 MB backup limit."
+        }
         val portableDatabase=databaseWithoutFaceTemplates(database)
+        val marker=ARCHIVE_MARKER.toByteArray(Charsets.UTF_8)
+        var totalBytes=marker.size.toLong()+portableDatabase.size.toLong()
+        require(totalBytes <= 100L*1024*1024) { "Backup exceeds 100 MB." }
+        var entryCount=2
         val output=ByteArrayOutputStream()
         ZipOutputStream(output).use { zip ->
-            zip.putNextEntry(ZipEntry("manifest.txt")); zip.write(ARCHIVE_MARKER.toByteArray(Charsets.UTF_8)); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("manifest.txt")); zip.write(marker); zip.closeEntry()
             zip.putNextEntry(ZipEntry("school.db")); zip.write(portableDatabase); zip.closeEntry()
-            if(photoDirectory.exists()) photoDirectory.walkTopDown().filter { it.isFile }.forEach { file ->
-                val relative=file.relativeTo(photoDirectory).invariantSeparatorsPath
-                require(relative.isNotBlank() && !relative.startsWith("/") && !relative.split("/").any { it==".." })
-                zip.putNextEntry(ZipEntry("photos/$relative")); file.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
+            if(photoDirectory.exists()) {
+                val root=photoDirectory.canonicalFile
+                photoDirectory.walkTopDown().filter { it.isFile }.forEach { file ->
+                    entryCount++
+                    require(entryCount <= 5000) { "Backup has too many photo files." }
+                    val canonical=file.canonicalFile
+                    require(canonical.path.startsWith(root.path+File.separator)) { "Photo archive contains an unsafe file path." }
+                    val relative=file.relativeTo(photoDirectory).invariantSeparatorsPath
+                    require(relative.isNotBlank() && !relative.startsWith("/") && !relative.split("/").any { it==".." })
+                    zip.putNextEntry(ZipEntry("photos/$relative"))
+                    file.inputStream().use { input ->
+                        val buffer=ByteArray(8192)
+                        while(true) {
+                            val count=input.read(buffer)
+                            if(count<0) break
+                            totalBytes+=count
+                            require(totalBytes<=100L*1024*1024) { "Backup exceeds 100 MB." }
+                            zip.write(buffer,0,count)
+                        }
+                    }
+                    zip.closeEntry()
+                }
             }
         }
         return output.toByteArray()
@@ -116,11 +141,14 @@ object SchoolBackup {
                         }
                         out.use { stream ->
                             val buffer = ByteArray(8192)
+                            var entryBytes=0L
                             while (true) {
                                 val count = zip.read(buffer)
                                 if (count < 0) break
+                                entryBytes+=count
                                 total += count
                                 require(total <= 100L * 1024 * 1024) { "Backup exceeds 100 MB." }
+                                if(name=="manifest.txt") require(entryBytes<=64L) { "Backup manifest is invalid or too large." }
                                 stream.write(buffer, 0, count)
                             }
                         }
