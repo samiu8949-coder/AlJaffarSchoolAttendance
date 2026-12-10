@@ -362,3 +362,10 @@ These are external access, hardware, licensing or credential gates, not missing 
 - Fixed Admin teacher save feedback so a successful Firebase UID link is recognized as success instead of being converted by a null-coalescing fallback into a false failure message. The UID link itself was already written; the UI now reports its actual result and only clears the form on success.
 - Removed a redundant nullable check after trusted teacher validation and made ONVIF discovery safely skip UDP replies whose source host address is unavailable.
 - These are source fixes; the current automated CI run will verify compilation and unit/security tests after the coding pass.
+
+
+## Student directory cloud privacy enforcement — 2026-12-10
+
+- Firestore rules now require the separate trusted `studentCloudSyncEnabled: true` claim for Admin student-directory creates/updates. An ordinary Admin cloud-sync claim alone no longer authorizes student directory uploads.
+- Admin deletion remains allowed so a previously mirrored directory can be purged after opt-in revocation.
+- Emulator security tests now explicitly cover denied writes without opt-in, allowed writes with opt-in, and denied updates without opt-in.
