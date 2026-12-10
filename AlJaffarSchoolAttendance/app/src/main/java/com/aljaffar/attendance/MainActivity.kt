@@ -24,6 +24,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -1671,7 +1673,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             "Face Model" to "Face recognition model status"
         )
     )
-    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Settings",fontSize=24.sp,fontWeight=FontWeight.Bold,color=Blue)
         Text("Tamam school configuration yahan grouped hai. Kisi option ko open karne ke liye select karein.",fontSize=13.sp,color=Color.Gray)
         Card(Modifier.fillMaxWidth()) {
