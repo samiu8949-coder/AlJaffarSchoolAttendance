@@ -4,7 +4,7 @@ import {
   assertSucceeds,
   assertFails
 } from "@firebase/rules-unit-testing";
-import { ref, uploadBytes, getBytes } from "firebase/storage";
+import { ref, uploadBytes, getBytes, deleteObject } from "firebase/storage";
 
 const projectId = "demo-al-jaffar-attendance";
 const rules = await readFile(new URL("../../storage.rules", import.meta.url), "utf8");
@@ -54,6 +54,18 @@ try {
   await check("Unauthenticated users cannot upload or read student photos", async () => {
     await assertFails(getBytes(ref(anonymous, photoPath)));
     await assertFails(uploadBytes(ref(anonymous, photoPath), bytes, { contentType: "image/jpeg" }));
+  });
+
+  await check("School Admin can delete a previously uploaded student photo", async () => {
+    const target = ref(admin, `schools/${SCHOOL}/studentPhotos/student-2/delete-me.jpg`);
+    await assertSucceeds(uploadBytes(target, bytes, { contentType: "image/jpeg" }));
+    await assertSucceeds(deleteObject(target));
+  });
+
+  await check("Teacher cannot delete an Admin-managed student photo", async () => {
+    const target = ref(admin, `schools/${SCHOOL}/studentPhotos/student-3/protected.jpg`);
+    await assertSucceeds(uploadBytes(target, bytes, { contentType: "image/jpeg" }));
+    await assertFails(deleteObject(ref(teacher, target.fullPath)));
   });
 
   await check("Face-data storage is denied even to School Admin", async () => {
