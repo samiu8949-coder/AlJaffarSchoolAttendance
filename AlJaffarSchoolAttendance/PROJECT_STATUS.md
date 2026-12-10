@@ -259,3 +259,22 @@ Run details: https://github.com/samiu8949-coder/AlJaffarSchoolAttendance/actions
 7. The release APK produced by CI is **unsigned**. A signed production APK requires the school's private signing keystore and password; these must remain private and must not be committed.
 
 The project now has a passing automated debug + unsigned release build and emulator security suite, but it is still a **release candidate, not production-accepted**. No monthly fee/subscription billing feature is included.
+
+
+## Latest CI confirmation — 2026-12-10 05:25 UTC
+
+- GitHub Actions run **48478819074** for commit `0a51c01d4f061dfede0bd0a839922b143e585422` completed successfully on `feature/complete-school-system-foundation`.
+- Android `testDebugUnitTest`, `assembleDebug` and `assembleRelease` completed successfully. The release artifact is unsigned.
+- Firestore + Storage emulator security job completed successfully.
+- Debug APK artifact: `al-jaffar-debug-apk` (44,343,795 bytes).
+- Unsigned release APK artifact: `al-jaffar-release-unsigned-apk` (36,350,531 bytes).
+- This run confirms build and emulator CI only. It does not deploy Firebase rules/indexes, provision real custom claims, validate the school's Firebase project, or replace two-device/physical-device acceptance testing.
+
+### Next actions requiring school-controlled access or hardware
+1. Deploy root `firestore.rules`, `firestore.indexes.json` and `storage.rules` to Firebase project `aljaffarschoolattendance` from a trusted signed-in admin environment; provision test Admin/Teacher claims and run synthetic-data cloud acceptance tests.
+2. Verify the exact V380 Pro camera model/firmware and local ONVIF/RTSP support on the school's Wi-Fi.
+3. Complete Android device testing for migrations, attendance/cutoff notifications, XLSX import/export, group-photo consent flow, cloud sync/conflicts and encrypted backup/restore.
+4. Keep automated face identity recognition disabled until a licensed model and child-age false-match/liveness validation are completed.
+5. Sign the release APK only with the school's private keystore, then install and verify it on target devices.
+
+The app remains a release candidate, not production-accepted. Manual attendance remains the fallback; do not use real student/biometric data until the above gates pass.
