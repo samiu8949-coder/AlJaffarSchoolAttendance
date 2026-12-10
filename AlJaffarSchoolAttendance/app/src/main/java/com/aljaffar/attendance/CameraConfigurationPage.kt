@@ -55,6 +55,9 @@ fun CameraConfigurationPage() {
     var streamPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
     var streamCameraName by remember { mutableStateOf("") }
     var streamStatus by remember { mutableStateOf("No RTSP stream selected.") }
+    var discovering by remember { mutableStateOf(false) }
+    var discoveryStatus by remember { mutableStateOf("") }
+    var discoveredCameras by remember { mutableStateOf<List<DiscoveredOnvifCamera>>(emptyList()) }
 
     DisposableEffect(streamPlayer) {
         val activePlayer = streamPlayer
@@ -88,6 +91,48 @@ fun CameraConfigurationPage() {
         Text("RTSP preview credentials (used only in memory; never saved in camera settings). Leave both blank if the camera has no login.")
         OutlinedTextField(streamUsername,{streamUsername=it},label={Text("Camera username (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
         OutlinedTextField(streamPassword,{streamPassword=it},label={Text("Camera password (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        OutlinedButton(
+            enabled=!discovering,
+            onClick={
+                discovering=true
+                discoveryStatus="Searching the current Wi-Fi/LAN for ONVIF devices…"
+                scope.launch {
+                    val result=runCatching { OnvifDiscovery.discover(context) }
+                    discoveredCameras=result.getOrDefault(emptyList())
+                    discoveryStatus=when {
+                        result.isFailure -> "ONVIF discovery failed. Check Wi-Fi permissions and ensure the phone is on the camera network."
+                        discoveredCameras.isEmpty() -> "No ONVIF devices replied. Some cameras disable WS-Discovery or use a different VLAN."
+                        else -> "Found ${discoveredCameras.size} ONVIF device endpoint(s). Add a device below."
+                    }
+                    discovering=false
+                }
+            },
+            modifier=Modifier.fillMaxWidth()
+        ) { Text(if(discovering) "Discovering ONVIF…" else "Discover ONVIF on This Network") }
+        if(discoveryStatus.isNotBlank()) Text(discoveryStatus,color=MaterialTheme.colorScheme.secondary)
+        discoveredCameras.forEach { device ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text("ONVIF device found",fontWeight=FontWeight.Bold)
+                    Text(device.endpoint)
+                    TextButton(onClick={
+                        val entry=SavedCamera(
+                            java.util.UUID.randomUUID().toString(),
+                            "ONVIF ${device.host}",
+                            "ONVIF",
+                            "",
+                            "ONVIF",
+                            device.host,
+                            device.port,
+                            device.servicePath
+                        )
+                        if(cameras.none { it.host==entry.host && it.protocol=="ONVIF" }) persist(cameras+entry)
+                        discoveredCameras=discoveredCameras.filterNot { it.endpoint==device.endpoint }
+                        status="Discovered ONVIF device saved. Obtain its RTSP stream URI from the camera/NVR before preview."
+                    }) { Text("Add Camera") }
+                }
+            }
+        }
         Text("Common defaults: RTSP 554, ONVIF often 80/8080, HTTP-MJPEG often 80. Use the actual port and path supplied by the manufacturer.")
         Button(onClick={
             val p=port.toIntOrNull()
@@ -200,7 +245,8 @@ fun CameraConfigurationPage() {
         Text("This is a general IP-camera configuration layer, not a guarantee every camera can stream. RTSP, ONVIF and MJPEG are common standards; cameras using private cloud/P2P apps or proprietary protocols may not allow direct local connection.")
         Text("Test Network checks only whether the IP/port accepts a TCP connection. It does not confirm video, login, ONVIF discovery or stream decoding.")
         Text("Camera and phone/tablet should share a reachable LAN. Router client isolation, VLAN/firewall rules, disabled services or changed ports can block access.")
-        Text("This app can play a camera's direct RTSP stream when the camera exposes a compatible local RTSP endpoint. It forces RTP over TCP for networks where UDP media is blocked. ONVIF discovery/configuration and proprietary V380 cloud/P2P login are not implemented; an ONVIF camera must supply its RTSP stream URI separately.")
+        Text("ONVIF WS-Discovery can search the current LAN for devices and add their device-service endpoint. This does not yet perform ONVIF authentication, fetch media profiles or request the RTSP stream URI.")
+        Text("This app can play a camera's direct RTSP stream when the camera exposes a compatible local RTSP endpoint. It forces RTP over TCP for networks where UDP media is blocked. Proprietary V380 cloud/P2P login is not implemented; V380 works only if that exact model/firmware exposes a direct compatible RTSP stream.")
         Text("RTSP credentials entered above are held only in this screen's memory and are not written to SharedPreferences. They are cleared when this screen is destroyed. Use a dedicated camera account with view-only permission.")
         Text("Credentials are not collected or stored. Do not expose camera ports to the public internet; prefer a trusted VPN. Use cameras only in authorized school areas and inform staff/guardians as required.")
     }
