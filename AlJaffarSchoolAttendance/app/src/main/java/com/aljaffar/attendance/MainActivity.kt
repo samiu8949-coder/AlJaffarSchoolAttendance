@@ -81,6 +81,10 @@ private fun recoverInterruptedSchoolRestore(context: android.content.Context) {
         }
         val hadDatabase=flags["databaseExists"]=="true"
         val hadPhotos=flags["photosExist"]=="true"
+        // Discard any partial WAL/SHM sidecars from the interrupted restore before
+        // putting the known-good database snapshot back in place.
+        java.io.File(live.path+"-wal").delete()
+        java.io.File(live.path+"-shm").delete()
         if(hadDatabase) {
             require(previous.isFile && previous.length()>0L) {
                 "Interrupted restore detected, but the previous database recovery copy is missing. Preserve app cache and contact support."
