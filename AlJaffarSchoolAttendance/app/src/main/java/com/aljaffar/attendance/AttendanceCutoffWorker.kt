@@ -28,17 +28,18 @@ class AttendanceCutoffWorker(
             val now = Calendar.getInstance()
             val currentMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
             if (currentMinutes >= stopMinute) {
-                val db = SchoolDb(applicationContext)
-                val markedAbsent = try {
-                    db.markUnmarkedAbsentAfterCutoff(stopMinute / 60, stopMinute % 60)
-                } finally {
-                    db.close()
+                var totalMarkedAbsent=0
+                SchoolBranchRegistry.all(applicationContext).forEach { branch ->
+                    val db=SchoolDb(applicationContext,branch.id,branch.databaseName)
+                    try {
+                        totalMarkedAbsent+=db.markUnmarkedAbsentAfterCutoff(stopMinute/60,stopMinute%60)
+                    } finally { db.close() }
                 }
-                if (markedAbsent > 0) {
+                if(totalMarkedAbsent>0) {
                     SchoolNotifications.show(
                         applicationContext,
                         "Attendance cutoff completed",
-                        "$markedAbsent unmarked student(s) were automatically marked Absent.",
+                        "$totalMarkedAbsent unmarked student(s) across school branches were automatically marked Absent.",
                         9101
                     )
                 }
