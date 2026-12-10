@@ -1657,7 +1657,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         ),
         "Attendance & Camera" to listOf(
             "Attendance Timing" to "Opening time and automatic absent cutoff",
-            "CCTV Setup" to "Camera connection and configuration"
+            "Camera Configuration" to "Camera connection and configuration"
         ),
         "Notifications" to listOf(
             "Notifications" to "School notification preferences",
@@ -1678,7 +1678,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             Row(Modifier.fillMaxWidth().padding(14.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Auto Text Save",fontWeight=FontWeight.SemiBold)
-                    Text("Camera configuration form ka draft typing ke duran automatically save hoga.",fontSize=12.sp,color=Color.Gray)
+                    Text("Camera configuration aur attendance timing ki valid entries typing ke duran automatically save hongi.",fontSize=12.sp,color=Color.Gray)
                 }
                 Switch(checked=autoTextSave,onCheckedChange={ enabled ->
                     autoTextSave=enabled
@@ -1700,7 +1700,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                                     "Academic Sessions"->Icons.Default.School
                                     "Branches"->Icons.Default.Business
                                     "Attendance Timing"->Icons.Default.Schedule
-                                    "CCTV Setup"->Icons.Default.Videocam
+                                    "Camera Configuration"->Icons.Default.Videocam
                                     "Notifications","Parent Notifications"->Icons.Default.Notifications
                                     "Backup"->Icons.Default.Backup
                                     "Face Consent"->Icons.Default.VerifiedUser
@@ -1710,7 +1710,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                                 },contentDescription=null,tint=Blue)
                             },
                             trailingContent={Icon(Icons.Default.ChevronRight,contentDescription=null)},
-                            modifier=Modifier.fillMaxWidth().clickable { onNavigate(item.first) }
+                            modifier=Modifier.fillMaxWidth().clickable { onNavigate(if(item.first=="Camera Configuration") "CCTV Setup" else item.first) }
                         )
                         if(index<items.lastIndex) HorizontalDivider(color=Color(0xFFE8ECF4))
                     }
