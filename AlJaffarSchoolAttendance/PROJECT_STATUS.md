@@ -32,9 +32,9 @@ Latest verified pre-backup-fix CI run: GitHub Actions run **48557764544** (run 4
 ### Privacy, camera and cloud foundations
 - Guardian face-consent/withdrawal and encrypted local template storage foundations. Group-photo workflow is staff-reviewed; ML Kit face detection is not identity recognition. Automatic face identity matching and automatic face attendance remain disabled.
 - RTSP playback foundation and LAN ONVIF discovery/media-profile retrieval for compatible devices. ONVIF control currently requires HTTPS endpoints. Proprietary V380 P2P is not implemented; no exact school camera/NVR has been verified.
-- Firebase Auth and trusted custom-claim checks, local attendance outbox, WorkManager upload/retry, class-scoped teacher roster/current-day and historical attendance reads, minimized teacher profile mirror, shared attendance conflict queue/review and Admin opt-in student-directory mirror.
+- Firebase Auth and trusted custom-claim checks, local attendance outbox, WorkManager upload/retry, class-scoped teacher roster/current-day and historical attendance reads, minimized teacher profile mirror (stale profiles are removed after teacher unlink/deletion), shared attendance conflict queue/review and Admin opt-in student-directory mirror.
 - Student directory cloud mirroring is separately gated by the trusted `studentCloudSyncEnabled` claim and defaults off. Sensitive student identifiers, parent contacts, photos and face templates are excluded from the minimized student mirror.
-- Root `firebase.json` targets root `firestore.rules`, `firestore.indexes.json` and `storage.rules`. Emulator tests cover school/class access restrictions, student mirror opt-in and photo storage rules. Production deployment has not occurred.
+- Root `firebase.json` targets root `firestore.rules`, `firestore.indexes.json` and `storage.rules`. Admins can delete stored school photos for privacy cleanup; teachers cannot. Emulator tests cover school/class access restrictions, student mirror opt-in, teacher-profile cleanup permissions and photo storage rules. Production deployment has not occurred.
 
 ## Known limitations — do not describe these as completed
 
