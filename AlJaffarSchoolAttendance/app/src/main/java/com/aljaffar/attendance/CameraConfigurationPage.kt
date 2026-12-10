@@ -201,10 +201,7 @@ fun CameraConfigurationPage() {
                                 val rawPath=camera.path.substringBefore('?').trim().trim('/')
                                 val rawQuery=camera.path.substringAfter('?', "")
                                 val validPath=rawPath.isEmpty() || rawPath.split('/').all { it.matches(Regex("[A-Za-z0-9._~-]{1,120}")) }
-                                val validQuery=rawQuery.isEmpty() || rawQuery.matches(Regex("[A-Za-z0-9._~!                                val cleanPath=camera.path.trim().trim('/')
-                                val validPath=cleanPath.isEmpty() || cleanPath.split('/').all { it.matches(Regex("[A-Za-z0-9._~-]{1,120}")) }
-                                if(!validPath || (streamUsername.isBlank() != streamPassword.isBlank())) {
-'()*+,;=:@%/?-]{1,512}"))
+                                val validQuery=rawQuery.isEmpty() || Regex("[A-Za-z0-9._~!\\$&'()*+,;=:@%/?-]{1,512}").matches(rawQuery)
                                 if(!validPath || !validQuery || (streamUsername.isBlank() != streamPassword.isBlank())) {
                                     streamStatus="Invalid RTSP path or incomplete credentials. Enter both username and password, or leave both blank."
                                 } else {
