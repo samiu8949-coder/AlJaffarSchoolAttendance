@@ -57,3 +57,22 @@ jobs:
           name: al-jaffar-debug-apk
           path: AlJaffarSchoolAttendance/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  firestore-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Set up Java for Firestore emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install rules test dependencies
+        run: npm install --prefix tools/firebase-rules-tests --no-audit --no-fund
+      - name: Run Firestore security rules tests
+        run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-al-jaffar-attendance "npm test --prefix tools/firebase-rules-tests"
