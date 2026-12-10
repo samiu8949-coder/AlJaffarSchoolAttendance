@@ -136,7 +136,7 @@ fun AttendanceConflictReviewPage(db: SchoolDb, role: String, teacherId: Long) {
                                                         true
                                                     }.getOrDefault(false) else false
                                                     message = if (shared == null) {
-                                                        "Kept ${conflict.localStatus}; local version queued. Shared queue will be updated after sync."
+                                                        "Kept ${conflict.localStatus}; local version queued. No open shared queue item was found."
                                                     } else if (sharedResolved) {
                                                         "Kept ${conflict.localStatus}; local version queued and shared conflict resolved."
                                                     } else {
@@ -178,7 +178,7 @@ fun AttendanceConflictReviewPage(db: SchoolDb, role: String, teacherId: Long) {
                                                         true
                                                     }.getOrDefault(false) else false
                                                     message = if (shared == null) {
-                                                        "Accepted cloud ${conflict.cloudStatus}; local audit saved. Shared queue will update after sync."
+                                                        "Accepted cloud ${conflict.cloudStatus}; local audit saved. No open shared queue item was found."
                                                     } else if (sharedResolved) {
                                                         "Accepted cloud ${conflict.cloudStatus}; local audit saved and shared conflict resolved."
                                                     } else {
