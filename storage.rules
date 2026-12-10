@@ -12,20 +12,22 @@ service firebase.storage {
     // photo authorization is implemented. Biometric data is never stored here.
     match /schools/{schoolId}/studentPhotos/{studentId}/{fileName} {
       allow read: if schoolAdmin(schoolId);
+      // Admin may delete a photo for privacy/cleanup, or upload a bounded image.
       allow write: if schoolAdmin(schoolId)
-        && request.resource != null
-        && request.resource.size > 0
-        && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+        && (request.resource == null
+          || (request.resource.size > 0
+            && request.resource.size < 5 * 1024 * 1024
+            && request.resource.contentType.matches('image/(jpeg|png|webp)')));
     }
 
     match /schools/{schoolId}/teacherPhotos/{teacherId}/{fileName} {
       allow read: if schoolAdmin(schoolId);
+      // Admin may delete a photo for privacy/cleanup, or upload a bounded image.
       allow write: if schoolAdmin(schoolId)
-        && request.resource != null
-        && request.resource.size > 0
-        && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+        && (request.resource == null
+          || (request.resource.size > 0
+            && request.resource.size < 5 * 1024 * 1024
+            && request.resource.contentType.matches('image/(jpeg|png|webp)')));
     }
 
     match /schools/{schoolId}/faceData/{fileName} {
