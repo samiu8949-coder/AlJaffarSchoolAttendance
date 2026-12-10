@@ -25,6 +25,7 @@ fun StudentMonthlyCalendar(db: SchoolDb, student: StudentAttendanceSummary, onCl
     val cells = raw + List((7 - raw.size % 7) % 7) { 0 }
     val title = SimpleDateFormat("MMMM yyyy", Locale.US).format(cal.time)
     val presentCount = entries.values.count { it.equals("Present", true) }
+    val lateCount = entries.values.count { it.equals("Late", true) }
     val absentCount = entries.values.count { it.equals("Absent", true) }
     val markedCount = presentCount + absentCount
     val percentage = if (markedCount == 0) 0.0 else presentCount * 100.0 / markedCount
@@ -40,9 +41,9 @@ fun StudentMonthlyCalendar(db: SchoolDb, student: StudentAttendanceSummary, onCl
             Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Month Summary", fontWeight = FontWeight.Bold)
-                    Text("Present: $presentCount    Absent: $absentCount")
+                    Text("Present: $presentCount    Late: $lateCount    Absent: $absentCount")
                     Text("Marked days: $markedCount    Attendance: ${String.format(Locale.US, "%.1f", percentage)}%")
-                    Text("Only saved Present/Absent records are counted; unmarked days are excluded.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Only saved Present/Late/Absent records are counted; unmarked days are excluded.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Row(Modifier.fillMaxWidth()) {
@@ -52,17 +53,17 @@ fun StudentMonthlyCalendar(db: SchoolDb, student: StudentAttendanceSummary, onCl
                 Row(Modifier.fillMaxWidth()) {
                     week.forEach { day ->
                         val status = entries[day]
-                        val bg = when(status) { "Present" -> Color(0xFFDDF4E5); "Absent" -> Color(0xFFFFE1E1); else -> MaterialTheme.colorScheme.surfaceVariant }
+                        val bg = when(status) { "Present" -> Color(0xFFDDF4E5); "Late" -> Color(0xFFFFF0D6); "Absent" -> Color(0xFFFFE1E1); else -> MaterialTheme.colorScheme.surfaceVariant }
                         Card(Modifier.weight(1f).padding(2.dp), colors = CardDefaults.cardColors(containerColor = bg)) {
                             Column(Modifier.fillMaxWidth().padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(if(day == 0) " " else day.toString(), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                Text(when(status) { "Present" -> "P"; "Absent" -> "A"; else -> "—" }, fontSize = 10.sp)
+                                Text(when(status) { "Present" -> "P"; "Late" -> "L"; "Absent" -> "A"; else -> "—" }, fontSize = 10.sp)
                             }
                         }
                     }
                 }
             }
-            Text("P = Present • A = Absent • — = No saved attendance entry", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("P = Present • L = Late • A = Absent • — = No saved attendance entry", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = onClose) { Text("Close Calendar") }
         }
     }
