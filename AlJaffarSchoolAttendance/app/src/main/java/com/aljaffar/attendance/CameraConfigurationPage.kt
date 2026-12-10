@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -50,7 +51,33 @@ fun CameraConfigurationPage() {
     var host by remember { mutableStateOf("") }
     var port by remember { mutableStateOf("554") }
     var path by remember { mutableStateOf("") }
+    var draftLoaded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        if(prefs.getBoolean("auto_text_save_enabled",true)) {
+            runCatching {
+                val draft=JSONObject(prefs.getString("camera_form_draft","{}") ?: "{}")
+                name=draft.optString("name","")
+                brand=draft.optString("brand","")
+                model=draft.optString("model","")
+                protocol=draft.optString("protocol","RTSP").ifBlank{"RTSP"}
+                host=draft.optString("host","")
+                port=draft.optString("port","554").ifBlank{"554"}
+                path=draft.optString("path","")
+            }
+        }
+        draftLoaded=true
+    }
+    LaunchedEffect(name,brand,model,protocol,host,port,path,draftLoaded) {
+        if(draftLoaded && prefs.getBoolean("auto_text_save_enabled",true)) {
+            delay(350)
+            val draft=JSONObject()
+                .put("name",name).put("brand",brand).put("model",model)
+                .put("protocol",protocol).put("host",host).put("port",port).put("path",path)
+            prefs.edit().putString("camera_form_draft",draft.toString()).apply()
+        }
+    }
     var testingId by remember { mutableStateOf("") }
     var connectionResults by remember { mutableStateOf<Map<String,String>>(emptyMap()) }
     var streamUsername by remember { mutableStateOf("") }
