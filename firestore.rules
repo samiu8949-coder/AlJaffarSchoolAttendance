@@ -134,9 +134,13 @@ service cloud.firestore {
         allow read: if schoolAdmin(schoolId)
           || (resource.data.className is string
               && assignedTeacher(schoolId, resource.data.className));
+        // The student directory mirror is a separate privacy opt-in. A trusted
+        // Admin role alone must not enable student data uploads.
         allow create, update: if schoolAdmin(schoolId)
+          && request.auth.token.studentCloudSyncEnabled == true
           && validStudent(request.resource.data)
           && studentId == 'student-' + request.resource.data.registrationNumber;
+        // Admin may delete previously mirrored records when the opt-in is revoked.
         allow delete: if schoolAdmin(schoolId);
       }
 
