@@ -1311,6 +1311,7 @@ fun SchoolApp(db: SchoolDb) {
                     if(db.permission(teacherId,"students")) add("Students")
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
                     if(db.permission(teacherId,"attendance")) add("Attendance")
+                    if(db.permission(teacherId,"attendance")) add("Cloud Sync")
                     if(db.permission(teacherId,"attendance")) add("Conflicts")
                     if(db.permission(teacherId,"reports")) add("Reports")
                     add("Account")

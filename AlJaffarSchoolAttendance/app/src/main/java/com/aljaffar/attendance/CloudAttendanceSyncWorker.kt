@@ -30,8 +30,11 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         if (!enabled || role !in setOf("admin", "teacher") ||
             !schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}"))) return Result.success()
 
-        val assignedClasses = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.toSet()
-            ?: emptySet()
+        val assignedClasses = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()
+            ?.map { it.trim() }?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+        if (role == "teacher" && (assignedClasses.isEmpty() || assignedClasses.size > 30)) {
+            return Result.success()
+        }
         val db = SchoolDb(applicationContext)
         val students = db.students().associateBy { it.id }
         val repository = CloudSchoolRepository()
@@ -164,10 +167,18 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
 
         val database = db.writableDatabase
         val queue = mutableListOf<QueueItem>()
-        database.rawQuery(
-            "SELECT id,student_id,day,status,marked_at,attempts FROM sync_outbox WHERE state='PENDING' ORDER BY id LIMIT 50",
-            null
-        ).use { cursor ->
+        val queueSql: String
+        val queueArgs: Array<String>?
+        if (role == "teacher") {
+            val classes = assignedClasses.toList()
+            val placeholders = classes.joinToString(",") { "?" }
+            queueSql = "SELECT o.id,o.student_id,o.day,o.status,o.marked_at,o.attempts FROM sync_outbox o INNER JOIN students s ON s.id=o.student_id WHERE o.state='PENDING' AND s.active=1 AND trim(s.grade) IN ($placeholders) ORDER BY o.id LIMIT 50"
+            queueArgs = classes.toTypedArray()
+        } else {
+            queueSql = "SELECT id,student_id,day,status,marked_at,attempts FROM sync_outbox WHERE state='PENDING' ORDER BY id LIMIT 50"
+            queueArgs = null
+        }
+        database.rawQuery(queueSql, queueArgs).use { cursor ->
             while (cursor.moveToNext()) queue += QueueItem(
                 cursor.getLong(0), cursor.getLong(1), cursor.getString(2),
                 cursor.getString(3), cursor.getString(4), cursor.getInt(5)
@@ -183,10 +194,6 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             if (!student.reg.matches(Regex("[A-Za-z0-9_-]{1,100}"))) {
                 updateQueue(database, item.id, "FAILED", item.attempts + 1,
                     "Cloud sync requires a registration number using letters, digits, underscore or hyphen.")
-                continue
-            }
-            if (role == "teacher" && student.grade !in assignedClasses) {
-                // Leave other-class rows untouched for an Admin account on this device.
                 continue
             }
             try {
