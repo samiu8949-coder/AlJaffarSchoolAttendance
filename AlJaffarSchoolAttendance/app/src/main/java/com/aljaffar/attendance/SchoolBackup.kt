@@ -100,7 +100,7 @@ object SchoolBackup {
      * Archive photos are staged under stagedPhotos; new URIs point at destinationPhotos.
      * Missing or non-school-private paths are cleared instead of retaining stale device paths.
      */
-    fun rebasePhotoUris(databaseFile: File, stagedPhotos: File, destinationPhotos: File) {
+    fun rebasePhotoUris(databaseFile: File, stagedPhotos: File, destinationPhotos: File, photoDirectoryName:String="school_photos") {
         if(!databaseFile.isFile) return
         val sql=SQLiteDatabase.openDatabase(databaseFile.absolutePath,null,SQLiteDatabase.OPEN_READWRITE)
         try {
@@ -116,7 +116,7 @@ object SchoolBackup {
                 }
                 rows.forEach { (id,rawUri) ->
                     val oldPath=runCatching { Uri.parse(rawUri).path }.getOrNull().orEmpty()
-                    val marker="/school_photos/"
+                    val marker="/$photoDirectoryName/"
                     val relative=oldPath.substringAfter(marker,"")
                     val safe=relative.isNotBlank() && !relative.startsWith("/") &&
                         !relative.split("/").any { it==".." || it.isBlank() }
