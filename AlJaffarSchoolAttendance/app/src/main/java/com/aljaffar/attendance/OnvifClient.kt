@@ -69,6 +69,9 @@ object OnvifClient {
     }
 
     private fun soap(endpoint: String, action: String, username: String, password: String, body: String): String {
+        require(URI(endpoint).scheme.equals("https", true)) {
+            "ONVIF SOAP login requires an HTTPS device endpoint. This app blocks cleartext HTTP camera control."
+        }
         val nonce = ByteArray(20).also { SecureRandom().nextBytes(it) }
         val created = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
