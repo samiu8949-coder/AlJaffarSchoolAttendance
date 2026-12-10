@@ -230,7 +230,7 @@ object SchoolBackup {
                     stagedPhotos.copyRecursively(photoDirectory, overwrite = true)
                     require(photoDirectory.exists()) { "Restored photos could not be installed." }
                 }
-            } catch (error: Exception) {
+            } catch (error: Throwable) {
                 var rollbackError: Throwable? = null
                 fun attemptRollback(action: () -> Unit) {
                     try {
