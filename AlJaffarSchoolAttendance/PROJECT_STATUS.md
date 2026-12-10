@@ -348,3 +348,10 @@ These are external access, hardware, licensing or credential gates, not missing 
 ## Firebase staff access revocation utility — 2026-12-10
 - Added a trusted-environment Firebase Admin SDK script to remove Al Jaffar school role/school/class/cloud-sync claims from a staff UID.
 - The optional `--disable-auth-user` flag also disables the Firebase Authentication account. The script preserves unrelated custom claims and never runs from the Android client.
+
+
+## Student import duplicate diagnostics — 2026-12-10
+
+- Corrected the XLSX/CSV shared row-review logic so duplicate keys already present in the school's database are reported separately from duplicate keys repeated within the imported file.
+- File-level registration/B-Form keys are reserved only after a row passes all validation, so an invalid row cannot block a later valid row.
+- This resolves two unit-test failures in the latest CI run; the updated commit is awaiting its automated build/test result.
