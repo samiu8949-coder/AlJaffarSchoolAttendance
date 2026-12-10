@@ -73,12 +73,14 @@ fun validSchoolDay(day:String):Boolean = runCatching {
 }.getOrDefault(false)
 fun SchoolDb.isSchoolClosed(day:String):Boolean {
     if(!validSchoolDay(day)) return false
+    val special=readableDatabase.rawQuery("SELECT kind FROM school_calendar WHERE day=?",arrayOf(day)).use {
+        if(it.moveToFirst()) it.getString(0) else null
+    }
+    if(special=="WORKING_DAY") return false
+    if(special!=null) return true
     val date=SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }.parse(day) ?: return false
     val iso=java.util.Calendar.getInstance().apply { time=date }.get(java.util.Calendar.DAY_OF_WEEK).let { if(it==java.util.Calendar.SUNDAY) 7 else it-1 }
-    if(iso==weeklyOffDay()) return true
-    return readableDatabase.rawQuery("SELECT kind FROM school_calendar WHERE day=?",arrayOf(day)).use {
-        it.moveToFirst() && it.getString(0)!="WORKING_DAY"
-    }
+    return iso==weeklyOffDay()
 }
 
 fun SchoolDb.academicSessions():List<AcademicSession> {
