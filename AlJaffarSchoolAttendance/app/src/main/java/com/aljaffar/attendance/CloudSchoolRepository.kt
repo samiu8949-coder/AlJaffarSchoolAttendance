@@ -349,7 +349,7 @@ class CloudSchoolRepository(
             }
             val reference = collection.document(uid)
             val existing = reference.get().await().data
-            val same = existing?.get("teacherUid") == uid &&
+            val same = existing != null && existing["teacherUid"] == uid &&
                 existing["name"] == teacher.name.trim() &&
                 existing["qualification"] == teacher.qualification.trim() &&
                 existing["className"] == teacher.grade.trim() &&
