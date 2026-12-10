@@ -17,10 +17,11 @@ object SchoolDatabaseLock {
         processSemaphore.acquire()
         var file: RandomAccessFile? = null
         try {
-            file = RandomAccessFile(File(context.filesDir, "school_database_maintenance.lock"), "rw")
-            val channel = file.channel
+            val openedFile = RandomAccessFile(File(context.filesDir, "school_database_maintenance.lock"), "rw")
+            file = openedFile
+            val channel = openedFile.channel
             val lock = channel.lock()
-            val heldFile = file
+            val heldFile = openedFile
             return AutoCloseable {
                 try {
                     lock.release()
