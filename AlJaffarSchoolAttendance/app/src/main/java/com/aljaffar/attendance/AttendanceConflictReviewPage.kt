@@ -215,22 +215,20 @@ fun AttendanceConflictReviewPage(db: SchoolDb, role: String, teacherId: Long) {
                                         onClick = {
                                             scope.launch {
                                                 try {
-                                                    val localApplied = db.applyCentralAttendanceConflict(
-                                                        conflict, true, role, if (role == "Teacher") teacherId else null
-                                                    )
-                                                    if (!localApplied) {
-                                                        message = "Version 1 was not applied: student is missing, outside your class, or has a newer local edit."
+                                                    val schoolId = FirebaseAuth.getInstance().currentUser
+                                                        ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
+                                                    val cloudResolved = CloudSchoolRepository()
+                                                        .resolveCloudAttendanceConflict(schoolId, conflict.id, true)
+                                                    if (!cloudResolved) {
+                                                        message = "This shared conflict was already resolved by another device. Refresh the queue."
                                                     } else {
-                                                        val cloudResolved = runCatching {
-                                                            val schoolId = FirebaseAuth.getInstance().currentUser
-                                                                ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
-                                                            CloudSchoolRepository().resolveCloudAttendanceConflict(schoolId, conflict.id, true)
-                                                            true
-                                                        }.getOrDefault(false)
-                                                        message = if (cloudResolved) {
+                                                        val localApplied = db.applyCentralAttendanceConflict(
+                                                            conflict, true, role, if (role == "Teacher") teacherId else null
+                                                        )
+                                                        message = if (localApplied) {
                                                             "Version 1 accepted. Local audit saved and attendance queued for cloud sync."
                                                         } else {
-                                                            "Version 1 applied locally and queued, but the shared item is still pending. Refresh and retry cloud resolution."
+                                                            "Version 1 is locked in the shared queue, but this device has a newer edit or no matching student. Local data was not overwritten."
                                                         }
                                                     }
                                                 } catch (error: Exception) {
@@ -246,22 +244,20 @@ fun AttendanceConflictReviewPage(db: SchoolDb, role: String, teacherId: Long) {
                                         onClick = {
                                             scope.launch {
                                                 try {
-                                                    val localApplied = db.applyCentralAttendanceConflict(
-                                                        conflict, false, role, if (role == "Teacher") teacherId else null
-                                                    )
-                                                    if (!localApplied) {
-                                                        message = "Version 2 was not applied: student is missing, outside your class, or has a newer local edit."
+                                                    val schoolId = FirebaseAuth.getInstance().currentUser
+                                                        ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
+                                                    val cloudResolved = CloudSchoolRepository()
+                                                        .resolveCloudAttendanceConflict(schoolId, conflict.id, false)
+                                                    if (!cloudResolved) {
+                                                        message = "This shared conflict was already resolved by another device. Refresh the queue."
                                                     } else {
-                                                        val cloudResolved = runCatching {
-                                                            val schoolId = FirebaseAuth.getInstance().currentUser
-                                                                ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
-                                                            CloudSchoolRepository().resolveCloudAttendanceConflict(schoolId, conflict.id, false)
-                                                            true
-                                                        }.getOrDefault(false)
-                                                        message = if (cloudResolved) {
+                                                        val localApplied = db.applyCentralAttendanceConflict(
+                                                            conflict, false, role, if (role == "Teacher") teacherId else null
+                                                        )
+                                                        message = if (localApplied) {
                                                             "Version 2 accepted. Local audit saved and attendance queued for cloud sync."
                                                         } else {
-                                                            "Version 2 applied locally and queued, but the shared item is still pending. Refresh and retry cloud resolution."
+                                                            "Version 2 is locked in the shared queue, but this device has a newer edit or no matching student. Local data was not overwritten."
                                                         }
                                                     }
                                                 } catch (error: Exception) {
