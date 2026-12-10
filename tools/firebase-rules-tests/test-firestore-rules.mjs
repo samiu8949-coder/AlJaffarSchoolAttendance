@@ -7,6 +7,7 @@ import {
 import {
   collection,
   doc,
+  deleteDoc,
   getDoc,
   getDocs,
   query,
@@ -157,6 +158,12 @@ try {
     await assertSucceeds(getDoc(doc(teacherOne, `schools/${SCHOOL}/teacherProfiles/teacher-one`)));
     await assertFails(getDoc(doc(teacherOne, `schools/${SCHOOL}/teacherProfiles/teacher-two`)));
     await assertFails(getDocs(collection(teacherOne, `schools/${SCHOOL}/teacherProfiles`)));
+  });
+
+  await check("Teacher cannot delete a cloud profile, but Admin can clean up an unlinked profile", async () => {
+    const profile = doc(teacherOne, `schools/${SCHOOL}/teacherProfiles/teacher-one`);
+    await assertFails(deleteDoc(profile));
+    await assertSucceeds(deleteDoc(doc(admin, `schools/${SCHOOL}/teacherProfiles/teacher-one`)));
   });
 
   const conflictId = "conflict_" + "a".repeat(64);
