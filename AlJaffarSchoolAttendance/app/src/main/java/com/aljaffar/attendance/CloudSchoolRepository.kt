@@ -411,8 +411,8 @@ class CloudSchoolRepository(
             role in setOf("admin", "teacher")) {
             "This Firebase account is not authorized for school conflict sync."
         }
-        var created = 0
-        for (conflict in conflicts.take(100)) {
+        var processed = 0
+        for (conflict in conflicts) {
             val registration = conflict.registrationNumber.trim().uppercase(Locale.US)
             require(registration.matches(Regex("[A-Za-z0-9_-]{1,100}")) &&
                 conflict.studentName.isNotBlank() && conflict.studentName.length <= 200 &&
@@ -472,9 +472,10 @@ class CloudSchoolRepository(
                     true
                 }
             }.await()
-            if (wasCreated) created++
+            // Existing deterministic documents count as published too; they must not loop forever.
+            processed++
         }
-        return created
+        return processed
     }
 
     /** Fetch the shared pending queue, scoped by trusted role and teacher class claims. */
