@@ -238,8 +238,13 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     val photoDirectoryName:String = if(branchId=="main") "school_photos" else "school_photos_$branchId"
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
-        // Reduce recovery of deleted student/guardian fields from freed SQLite pages.
-        db.execSQL("PRAGMA secure_delete=ON")
+        // PRAGMA secure_delete may return a result row on Android SQLite builds.
+        // Read it through rawQuery rather than execSQL to avoid a startup crash.
+        db.rawQuery("PRAGMA secure_delete=ON", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                // Consume any returned status row.
+            }
+        }
     }
 
     override fun onCreate(db: SQLiteDatabase) {
