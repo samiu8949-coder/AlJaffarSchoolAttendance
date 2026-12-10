@@ -60,7 +60,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                     linkedTeacher.grade.trim() in assigned) {
                     db.unpublishedAttendanceConflicts(linkedTeacher.grade)
                 } else emptyList()
-            }
+            }.take(100)
             if (conflictsToPublish.isNotEmpty()) {
                 repository.publishAttendanceConflicts(schoolId, conflictsToPublish)
                 db.markAttendanceConflictsCloudPublished(conflictsToPublish.map { it.id })
