@@ -285,10 +285,14 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
                 val grade=record["className"] as? String ?: return@forEach
                 if(!reg.matches(Regex("[A-Za-z0-9_-]{1,100}")) || name.isBlank() ||
                     name.length>200 || grade !in allowedClasses || grade.length>80) return@forEach
-                val existingId=database.rawQuery(
-                    "SELECT id FROM students WHERE lower(trim(reg))=lower(trim(?)) LIMIT 1",
+                val matchingIds=mutableListOf<Long>()
+                database.rawQuery(
+                    "SELECT id FROM students WHERE active=1 AND lower(trim(reg))=lower(trim(?))",
                     arrayOf(reg)
-                ).use { if(it.moveToFirst()) it.getLong(0) else null }
+                ).use { while(it.moveToNext()) matchingIds.add(it.getLong(0)) }
+                // Do not guess which local student a duplicated legacy registration belongs to.
+                if(matchingIds.size>1) return@forEach
+                val existingId=matchingIds.firstOrNull()
                 val values=ContentValues().apply {
                     put("reg",reg);put("name",name.trim());put("grade",grade.trim());put("active",1)
                 }
