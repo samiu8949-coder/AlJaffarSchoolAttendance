@@ -194,3 +194,40 @@ No final acceptance testing or physical-device camera test is claimed by this up
 - Local schema version 17 tracks whether pending/superseded conflict state has reached Firestore; publication is batched in groups of 100 so older queue items are not starved.
 - Added Firestore composite indexes for Admin and class-scoped teacher conflict queries.
 - This is source-implemented only. Deploy updated `firestore.rules` and `firestore.indexes.json`, then run emulator/device tests for reverse-direction deduplication, cross-device visibility, assigned-class denial, concurrent resolution, offline retry, local audit/outbox behavior and stale-edit protection. The queue is not operational until the deployed Firebase project receives these rules and indexes.
+
+---
+
+## Authoritative consolidated status — 2026-12-10
+
+This section supersedes earlier status bullets in this file wherever they conflict. It reflects the source tree and the latest completed GitHub Actions run, not production acceptance.
+
+### Build and automated checks
+- GitHub Actions run **48475542476** for commit `2b605a1b56cc41587f048746e69f89df24d7750a` completed successfully. The Android `testDebugUnitTest` and `assembleDebug` steps passed and the debug APK artifact was uploaded.
+- The build uses a temporary placeholder Firebase configuration. It proves Android compilation and packaging only; it does not verify the school's Firebase project or physical devices.
+- A separate Firestore Emulator security-rules test job has now been added to CI. Its first run is pending and must pass before considering the rules regression suite verified.
+
+### Implemented in source
+- Offline-first attendance stored in SQLite, Admin and Teacher roles, attendance permissions, Present/Late/Absent, date/class reports, audit history and Excel-compatible exports.
+- Default automatic absence cutoff is **9:00 AM**; Admin can change it in attendance timing settings. Foreground and WorkManager checks use a transaction to avoid duplicate marking. The notification is local to the staff device; WorkManager is not an exact-time alarm.
+- Student and teacher management, local teacher password hashing with PBKDF2, first-login password change, teacher account controls and Admin-controlled permissions.
+- Encrypted password-protected backup/restore with rollback foundation. Cross-device restore and photo URI continuity still require device tests. Device-bound face templates are excluded from portable backups and require re-enrollment.
+- CSV and XLSX utilities/exports, student attendance calendar and reports. The full XLSX import preview/validation/duplicate-confirmation flow still requires end-to-end verification and may need further implementation.
+- Face consent, encrypted local template storage and human-reviewed group-photo attendance. ML Kit face detection is not identity recognition. No licensed, validated student identity model is integrated; automatic face matching remains disabled.
+- RTSP playback for compatible local streams, ONVIF LAN discovery and HTTPS ONVIF profile/stream retrieval. HTTP-only ONVIF and proprietary V380 P2P are not supported. No physical school camera has been verified.
+- Firebase Authentication integration, trusted custom-claim checks, local attendance outbox/WorkManager uploads, class-scoped teacher roster/current-day listeners, teacher historical attendance reads, Admin opt-in student directory mirror, minimized teacher profile mirror and shared attendance-conflict review queue.
+- Local conflict snapshots are published to a deterministic shared Firestore queue. Admins can review school-wide; teachers are restricted to their claimed classes. Shared resolution is first-writer-wins and local application checks for newer edits. Newer attendance edits supersede stale conflicts.
+- Firestore rules and composite indexes are in the repository root and are intentionally restrictive. Root `firebase.json` is authoritative and points to root `firestore.rules`, `firestore.indexes.json` and `storage.rules`. The nested `AlJaffarSchoolAttendance/firestore.rules` file is an old deny-all placeholder and is **not** the configured deployment target.
+
+### Remaining work and release gates
+1. Run the newly added Firestore Emulator test job; fix any rules syntax or authorization failures before moving on.
+2. Deploy the root Firestore rules, indexes and Storage rules to the intended Firebase project from a trusted admin workstation. Verify real Admin/Teacher accounts, server-issued claims, class scoping and cross-school denial. No service-account key belongs in this repository or app.
+3. Run synthetic-data end-to-end tests on at least two Android devices: offline outbox/retry, roster sync, historical reports, conflict publication, first-writer-wins resolution and superseding edits.
+4. Verify database schema migrations from supported earlier versions and fresh install; test attendance, teacher permissions, cutoff, notification permission, exports/imports, backup/restore and interrupted-restore rollback.
+5. Complete or explicitly defer a safe XLSX import flow with preview, column mapping, row-level validation, duplicate summary and confirmation. Reject malformed/oversized files safely.
+6. Verify the exact V380 camera model/firmware, ONVIF/RTSP availability, credentials, stream stability and playback on the school Wi-Fi. Do not assume V380 Pro app compatibility means a public RTSP/ONVIF interface exists.
+7. Keep face identity recognition disabled until a licensed model, preprocessing, child-age accuracy/false-match and liveness evaluation, consent, deletion/retention and teacher confirmation are validated.
+8. SMS currently opens the device composer for staff review; automated gateway delivery and receipts are not implemented. No monthly fee/subscription billing feature is part of this project.
+9. Produce a signed release APK only after acceptance checks. Signing credentials must be supplied and kept privately by the school; never commit them.
+
+### Release decision
+The latest debug build is successful, but the app is **not yet production-verified**. Keep real student data and biometric processing off until Firebase deployment, emulator authorization tests and device acceptance checks are complete. Manual attendance remains available as the fallback.
