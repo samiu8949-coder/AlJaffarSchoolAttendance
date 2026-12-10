@@ -43,6 +43,27 @@ fun StudentAttendanceReportPage(db: SchoolDb, role:String, teacherId:Long, refre
             (f.parse(fromDay)?.time ?: error("date")) <= (f.parse(toDay)?.time ?: error("date"))
         }.getOrDefault(false)
     }
+    var cloudStatus by remember { mutableStateOf("") }
+    LaunchedEffect(fromDay,toDay,role,teacherId,valid) {
+        if(role!="Teacher" || !valid || assignedGrade.isBlank()) return@LaunchedEffect
+        val rangeDays=runCatching {
+            val f=SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }
+            ((f.parse(toDay)!!.time-f.parse(fromDay)!!.time)/86400000L)+1L
+        }.getOrDefault(0L)
+        if(rangeDays>366L) {
+            cloudStatus="Cloud history download is limited to 366 days per request. Local records remain available."
+            return@LaunchedEffect
+        }
+        try {
+            val result=syncTeacherAttendanceRange(db,teacherId,assignedGrade,fromDay,toDay)
+            if(result!=null) {
+                refresh++
+                cloudStatus="Cloud history checked: ${result.first} row(s) received; ${result.second} local row(s) merged."
+            }
+        } catch(issue:Exception) {
+            cloudStatus="Cloud history unavailable: ${issue.localizedMessage ?: "connection or permissions error"}"
+        }
+    }
     val rows = remember(fromDay, toDay, selectedGrade, refresh, valid, role, teacherId, refreshKey) {
         val classFilter=if(role=="Teacher") assignedGrade else if(selectedGrade=="All Classes") "" else selectedGrade
         if (valid && (role!="Teacher" || assignedGrade.isNotBlank())) db.studentAttendanceSummary(fromDay, toDay, classFilter) else emptyList()
@@ -67,6 +88,7 @@ fun StudentAttendanceReportPage(db: SchoolDb, role:String, teacherId:Long, refre
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text("Student Attendance Report", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        if(cloudStatus.isNotBlank()) Text(cloudStatus,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Review each active student's attendance for the selected period.")
         OutlinedTextField(fromDay, { fromDay = it }, label = { Text("From (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(toDay, { toDay = it }, label = { Text("To (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
