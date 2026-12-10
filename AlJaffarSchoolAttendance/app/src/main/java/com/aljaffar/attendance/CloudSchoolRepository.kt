@@ -333,7 +333,7 @@ class CloudSchoolRepository(
             "Only the trusted school Admin can sync teacher profiles."
         }
         val linked = teachers.filter { it.firebaseUid.isNotBlank() }
-        require(linked.map { it.firebaseUid }.distinct().size == linked.size) {
+        require(linked.map { it.firebaseUid.trim() }.distinct().size == linked.size) {
             "A Firebase account is linked to more than one local teacher."
         }
         var uploaded = 0
@@ -353,7 +353,7 @@ class CloudSchoolRepository(
                 existing["name"] == teacher.name.trim() &&
                 existing["qualification"] == teacher.qualification.trim() &&
                 existing["className"] == teacher.grade.trim() &&
-                existing["schemaVersion"] == 1
+                (existing["schemaVersion"] as? Number)?.toInt() == 1
             if (same) {
                 unchanged++
                 continue
