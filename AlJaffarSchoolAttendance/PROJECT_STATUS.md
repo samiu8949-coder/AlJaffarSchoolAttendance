@@ -103,3 +103,37 @@ This section supersedes older feature-status bullets above where they conflict. 
 - Teacher cloud login refreshes and validates trusted `role`, `schoolId`, `cloudSyncEnabled` and `classIds` claims, then requires the Firebase UID to be linked by Admin to a local teacher whose assigned class is present in the claim. Local offline login remains available.
 - After cloud teacher login, class-scoped Firestore listeners merge assigned-class student records and current-day attendance into the local database. Incoming attendance does not overwrite local pending/failed outbox changes; cloud imports are audited locally and are not echoed back to the upload queue.
 - These are source changes only. They have not been build-verified, emulator-tested or exercised with a Firebase project/device. Keep production student mirroring disabled until those checks and school approval are complete.
+---
+
+## Latest development update — 2026-12-10 (source changes; verification pending)
+
+This section supersedes older status bullets above where they conflict.
+
+### Cloud synchronization
+- Admin attendance uploads use the stable student registration number plus date as the Firestore document key, rather than a device-local SQLite row ID.
+- Admin student directory mirroring remains explicitly opt-in through the separate trusted `studentCloudSyncEnabled` claim and is off by default.
+- Firebase-authenticated teachers now have class-scoped Firestore listeners wired into the logged-in session. The assigned-class roster and current-day attendance are merged into local SQLite.
+- Pending/failed local attendance outbox changes are not overwritten by incoming cloud attendance. Imported cloud attendance is written to the local audit history without being re-queued as a new upload.
+- Historical attendance downloads, teacher profile synchronization and a full versioned conflict-review workflow are still incomplete. Last successful cloud write remains the current conflict policy.
+
+### Group-photo attendance
+- Face scan now supports temporary group-photo analysis, draws numbered face boxes over the selected photo, and lets Admin/authorized Teacher manually assign detected faces to students.
+- Staff must confirm before selected students are marked Present. Unknown faces may be left unassigned; duplicate student assignments are blocked.
+- The selected photo is decoded only for the in-memory review and is not saved or uploaded by this workflow. This is manual human identification, not automated face recognition.
+- Live camera face detection remains detection-only. No identity embedding model is selected or integrated; biometric recognition and automatic face-based attendance remain disabled.
+
+### CCTV / IP cameras
+- Camera setup now includes direct RTSP playback using Media3 when a camera exposes a compatible local RTSP stream. Optional username/password are entered for preview only and are not saved in camera preferences.
+- ONVIF WS-Discovery can probe the current Wi-Fi/LAN and add discovered device-service endpoints.
+- ONVIF authentication, media-profile lookup and automatic RTSP URI retrieval are not yet implemented. Proprietary V380 Pro cloud/P2P login is not supported; a V380 model is usable only if it exposes a compatible local RTSP stream.
+- TCP port reachability is not proof of successful video playback. No physical camera has been tested.
+
+### Still-open release blockers
+1. Select and license a real on-device face embedding model, then implement enrollment, threshold calibration, false-match/liveness evaluation and explicit teacher confirmation before any identity-based attendance.
+2. Complete ONVIF authenticated media-profile and stream-URI retrieval; verify RTSP against the exact school camera/NVR models, including the user's V380 Pro model and firmware.
+3. Complete historical attendance/report cloud downloads, teacher profile sync and versioned conflict resolution.
+4. Resolve remaining cloud security and deployment tasks: deploy trusted rules/indexes, run emulator tests and verify cross-school/class denial using synthetic accounts.
+5. Build and test the latest source, database migrations, group-photo review, RTSP playback, ONVIF discovery, backup/restore, cutoff scheduling and permissions on actual school devices.
+6. Produce and verify the final release APK only after the above work and final testing.
+
+No final acceptance testing or physical-device camera test is claimed by this update. Keep real student data and production biometric processing off until the release blockers are resolved.
