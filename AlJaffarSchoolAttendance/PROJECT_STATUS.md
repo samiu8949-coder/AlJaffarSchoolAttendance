@@ -26,8 +26,15 @@ Latest verified CI run: GitHub Actions run **48575778527** (run 466), commit `ff
 - Student CSV import/export and native XLSX workbook read/write utilities.
 - XLSX import review supports header mapping, row-level validation, school-existing and file-internal duplicate checks, and Admin confirmation of valid rows.
 - Student and class attendance XLSX report exports.
+- Monthly student attendance report export to both Excel (.xlsx) and printable multi-page PDF, with current-month/previous-month shortcuts, class and student filters, totals, attendance-rate calculation, and branch name in the report header.
 - Password-protected encrypted backup archive uses PBKDF2-HMAC-SHA256 and AES-256-GCM; includes database and private student/teacher photos, excludes device-bound face templates, validates archive paths and size limits, and stages rollback copies.
 - Restore photo URI rebasing is implemented for app-private photo files. A recent source fix preserves recovery copies if automatic rollback itself fails; this behavior is compile/unit-test verified but still needs real-device interrupted-restore testing.
+
+### Multi-branch operation
+- Admin can register branches and select the active branch before login.
+- Each branch uses a separate SQLite database and a separate private photo directory; students, teachers, attendance, calendar, corrections, academic sessions, message drafts, and reports are isolated by branch.
+- Backup/restore and interrupted-restore recovery use the selected branch database and photo folder. Automatic absence cutoff processes every registered branch.
+- **Cloud limitation:** Firebase cloud sync remains enabled only for the existing Main Campus tenant. Secondary branches are deliberately fail-closed for cloud sync until branch-specific trusted claims, Firestore paths/rules, and multi-branch cloud tests are provisioned. Do not enable cloud sync for secondary branches by bypassing this gate.
 
 ### Privacy, camera and cloud foundations
 - Guardian face-consent/withdrawal and encrypted local template storage foundations. Group-photo workflow is staff-reviewed; ML Kit face detection is not identity recognition. Automatic face identity matching and automatic face attendance remain disabled.
@@ -42,6 +49,7 @@ Latest verified CI run: GitHub Actions run **48575778527** (run 466), commit `ff
 - Face identity recognition is not integrated or enabled.
 - CCTV compatibility is not guaranteed; it depends on exact model, firmware, credentials, network and exposed RTSP/ONVIF services.
 - Cloud source code and emulator tests do not prove live Firebase deployment or multi-device production sync.
+- Secondary branch Firebase cloud sync is not implemented; secondary branch records remain isolated and local on each device until branch-specific claims/rules are deployed.
 - CI build uses placeholder Firebase configuration and outputs an **unsigned** release APK. It is not a store-ready or production-signed release.
 - No school Android device acceptance test has been completed.
 
@@ -49,7 +57,8 @@ Latest verified CI run: GitHub Actions run **48575778527** (run 466), commit `ff
 
 1. Complete the remaining source review and expand regression tests for database migrations, attendance cutoff/idempotency, cloud retry/conflict handling and backup/restore safety. Latest CI currently passes on commit `ff256b8`.
 3. Test fresh install and supported database upgrades using synthetic data; verify Admin/Teacher permissions at every sensitive operation.
-4. Test CSV/XLSX import preview, duplicate handling, malformed/oversized files and export accuracy on Android devices.
+4. Test CSV/XLSX import preview, duplicate handling, malformed/oversized files and monthly PDF/Excel export accuracy on Android devices.
+4a. Test branch creation, switching, data isolation, branch-specific backup/restore, interrupted restore recovery and cutoff on at least two Android devices. Secondary branch cloud sync must remain disabled until its claims/rules are implemented and tested.
 5. Test encrypted backup/restore on a second device, including photos, SQLite WAL/SHM state, interrupted restore and rollback failure recovery.
 6. Deploy Firestore rules, indexes and Storage rules to Firebase project `aljaffarschoolattendance`; provision real identities and custom claims only through a trusted Admin SDK environment. Never put service-account credentials in the app, repository or chat.
 7. Test two-device offline attendance, retry, duplicate safety and conflict review against the real Firebase project. Keep cloud sync disabled until authorization and data-flow tests pass.
