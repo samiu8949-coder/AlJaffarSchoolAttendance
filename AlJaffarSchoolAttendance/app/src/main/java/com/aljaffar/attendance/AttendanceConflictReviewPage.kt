@@ -111,30 +111,74 @@ fun AttendanceConflictReviewPage(db: SchoolDb, role: String, teacherId: Long) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
                                         onClick = {
-                                            val ok = canReview && db.resolveAttendanceConflict(
-                                                conflict.id, true, role, if (role == "Teacher") teacherId else null
-                                            )
-                                            message = if (ok) {
-                                                "Kept ${conflict.localStatus}; the local version is queued for cloud upload."
-                                            } else {
-                                                "Could not resolve this conflict. It may have changed or a newer local edit is pending."
+                                            scope.launch {
+                                                val ok = canReview && db.resolveAttendanceConflict(
+                                                    conflict.id, true, role, if (role == "Teacher") teacherId else null
+                                                )
+                                                if (ok) {
+                                                    val shared = cloudConflicts.firstOrNull {
+                                                        it.registrationNumber.equals(conflict.registrationNumber, true) &&
+                                                            it.day == conflict.day &&
+                                                            setOf(
+                                                                it.versionOneStatus to it.versionOneMarkedAt,
+                                                                it.versionTwoStatus to it.versionTwoMarkedAt
+                                                            ) == setOf(
+                                                                conflict.localStatus to conflict.localMarkedAt,
+                                                                conflict.cloudStatus to conflict.cloudMarkedAt
+                                                            )
+                                                    }
+                                                    if (shared != null) {
+                                                        runCatching {
+                                                            val chooseOne = shared.versionOneStatus == conflict.localStatus &&
+                                                                shared.versionOneMarkedAt == conflict.localMarkedAt
+                                                            val schoolId = FirebaseAuth.getInstance().currentUser
+                                                                ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
+                                                            CloudSchoolRepository().resolveCloudAttendanceConflict(schoolId, shared.id, chooseOne)
+                                                        }
+                                                    }
+                                                    message = "Kept ${conflict.localStatus}; local version queued and shared conflict decision submitted."
+                                                } else {
+                                                    message = "Could not resolve this conflict. It may have changed or a newer local edit is pending."
+                                                }
+                                                refresh++
                                             }
-                                            refresh++
                                         },
                                         enabled = canReview,
                                         modifier = Modifier.weight(1f)
                                     ) { Text("Keep local") }
                                     Button(
                                         onClick = {
-                                            val ok = canReview && db.resolveAttendanceConflict(
-                                                conflict.id, false, role, if (role == "Teacher") teacherId else null
-                                            )
-                                            message = if (ok) {
-                                                "Accepted cloud ${conflict.cloudStatus}; the change was added to the local audit."
-                                            } else {
-                                                "Could not resolve this conflict. It may have changed or a newer local edit is pending."
+                                            scope.launch {
+                                                val ok = canReview && db.resolveAttendanceConflict(
+                                                    conflict.id, false, role, if (role == "Teacher") teacherId else null
+                                                )
+                                                if (ok) {
+                                                    val shared = cloudConflicts.firstOrNull {
+                                                        it.registrationNumber.equals(conflict.registrationNumber, true) &&
+                                                            it.day == conflict.day &&
+                                                            setOf(
+                                                                it.versionOneStatus to it.versionOneMarkedAt,
+                                                                it.versionTwoStatus to it.versionTwoMarkedAt
+                                                            ) == setOf(
+                                                                conflict.localStatus to conflict.localMarkedAt,
+                                                                conflict.cloudStatus to conflict.cloudMarkedAt
+                                                            )
+                                                    }
+                                                    if (shared != null) {
+                                                        runCatching {
+                                                            val chooseOne = shared.versionOneStatus == conflict.cloudStatus &&
+                                                                shared.versionOneMarkedAt == conflict.cloudMarkedAt
+                                                            val schoolId = FirebaseAuth.getInstance().currentUser
+                                                                ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
+                                                            CloudSchoolRepository().resolveCloudAttendanceConflict(schoolId, shared.id, chooseOne)
+                                                        }
+                                                    }
+                                                    message = "Accepted cloud ${conflict.cloudStatus}; local audit saved and shared decision submitted."
+                                                } else {
+                                                    message = "Could not resolve this conflict. It may have changed or a newer local edit is pending."
+                                                }
+                                                refresh++
                                             }
-                                            refresh++
                                         },
                                         enabled = canReview,
                                         modifier = Modifier.weight(1f)
