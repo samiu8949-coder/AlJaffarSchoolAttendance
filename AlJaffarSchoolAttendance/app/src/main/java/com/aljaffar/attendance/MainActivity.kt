@@ -198,9 +198,15 @@ private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri,
         if (!exists() && !mkdirs()) error("Photo storage folder nahi ban saka.")
     }
     val mime=runCatching { context.contentResolver.getType(source) }.getOrNull().orEmpty()
-    require(mime.startsWith("image/",ignoreCase=true)) { "Sirf image files select karein." }
+    val extensionFromName=runCatching {
+        val name=android.provider.OpenableColumns.DISPLAY_NAME
+        context.contentResolver.query(source,arrayOf(name),null,null,null)?.use { cursor ->
+            if(cursor.moveToFirst()) cursor.getString(0)?.substringAfterLast('.', "")?.lowercase().orEmpty() else ""
+        }
+    }.getOrDefault("")
     val subtype=mime.substringAfter("/", "").lowercase()
-    val extension=if(subtype.matches(Regex("[a-z0-9]{1,8}"))) ".$subtype" else ".img"
+    val safeExtension=if(subtype.matches(Regex("[a-z0-9]{1,8}"))) subtype else extensionFromName
+    val extension=if(safeExtension.matches(Regex("[a-z0-9]{1,8}"))) ".$safeExtension" else ".img"
     val id=java.util.UUID.randomUUID().toString()
     val temporary=java.io.File(directory,".$id.tmp")
     val target=java.io.File(directory,"photo_$id$extension")
@@ -2082,7 +2088,19 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         }
     }
     val allStudents = remember(refreshKey,role,teacherId) { if(role=="Teacher") db.studentsForTeacher(teacherId) else db.students() }
-    val visibleStudents = remember(allStudents,q) { allStudents.filter { it.name.contains(q,true) || it.grade.contains(q,true) || it.reg.contains(q,true) } }
+    var selectedClass by remember(role,teacherId) { mutableStateOf("All Classes") }
+    var searchMode by remember { mutableStateOf("Name") }
+    val classOptions = remember(allStudents) { listOf("All Classes") + allStudents.map { it.grade }.filter { it.isNotBlank() }.distinct().sorted() }
+    val visibleStudents = remember(allStudents,q,selectedClass,searchMode) {
+        allStudents.filter { student ->
+            (selectedClass=="All Classes" || student.grade==selectedClass) &&
+            (q.isBlank() || when(searchMode) {
+                "Registration No." -> student.reg.contains(q,true)
+                "B-Form No." -> student.bform.contains(q,true)
+                else -> student.name.contains(q,true)
+            })
+        }
+    }
     val statusById = remember(refreshKey,allStudents) { allStudents.associate { it.id to db.status(it.id) } }
     // Bulk absent messaging always covers the whole school, independent of the search filter.
     val absentStudents = allStudents.filter { statusById[it.id] == "Absent" && it.phone.isNotBlank() }
@@ -2126,7 +2144,23 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             if(correctionMessage.isNotBlank()) Text(correctionMessage,color=MaterialTheme.colorScheme.primary,fontSize=12.sp)
         } }
     }
-    OutlinedTextField(q,{q=it},modifier=Modifier.fillMaxWidth(),label={Text("Search student / class")},leadingIcon={Icon(Icons.Default.Search,null)})
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+        var classExpanded by remember { mutableStateOf(false) }
+        ExposedDropdownMenuBox(expanded=classExpanded,onExpandedChange={classExpanded=!classExpanded},modifier=Modifier.weight(1f)) {
+            OutlinedTextField(selectedClass,{},{readOnly=true;label={Text("Class")};modifier=Modifier.menuAnchor().fillMaxWidth();singleLine=true;trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=classExpanded)}})
+            ExposedDropdownMenu(expanded=classExpanded,onDismissRequest={classExpanded=false}) {
+                classOptions.forEach { option -> DropdownMenuItem(text={Text(option)},onClick={selectedClass=option;classExpanded=false}) }
+            }
+        }
+        var searchExpanded by remember { mutableStateOf(false) }
+        ExposedDropdownMenuBox(expanded=searchExpanded,onExpandedChange={searchExpanded=!searchExpanded},modifier=Modifier.weight(1f)) {
+            OutlinedTextField(searchMode,{},{readOnly=true;label={Text("Search by")};modifier=Modifier.menuAnchor().fillMaxWidth();singleLine=true;trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=searchExpanded)}})
+            ExposedDropdownMenu(expanded=searchExpanded,onDismissRequest={searchExpanded=false}) {
+                listOf("Name","Registration No.","B-Form No.").forEach { option -> DropdownMenuItem(text={Text(option)},onClick={searchMode=option;q="";searchExpanded=false}) }
+            }
+        }
+    }
+    OutlinedTextField(q,{q=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search $searchMode")},leadingIcon={Icon(Icons.Default.Search,null)})
     if(role=="Admin") {
         OutlinedButton(
             onClick={
