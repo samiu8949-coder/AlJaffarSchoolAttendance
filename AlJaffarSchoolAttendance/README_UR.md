@@ -1,35 +1,58 @@
-# AL JAFFAR PUBLIC SCHOOL – Attendance App (Starter Source)
+# AL JAFFAR PUBLIC SCHOOL — Attendance App
 
-## یہ کیا ہے؟
-یہ Android Studio کا ابتدائی قابلِ توسیع source project ہے۔ اس میں نیلا/سفید UI، Admin/Teacher login، طالب علم اور استاد کا بنیادی اندراج، روزانہ Present/Absent، اور بنیادی روزانہ counts شامل ہیں۔ ڈیٹا فی الحال اسی موبائل کے SQLite database میں محفوظ ہوتا ہے۔
+یہ Android attendance system ایک **offline-first** school application ہے۔ بنیادی attendance فون کے local SQLite database میں محفوظ رہتی ہے؛ انٹرنیٹ بند ہونے پر بھی manual attendance جاری رہ سکتی ہے۔
 
-## کھولنے کا طریقہ
-1. ZIP extract کریں۔
-2. Android Studio کھولیں اور `AlJaffarSchoolAttendance` فولڈر منتخب کریں۔
+## موجودہ خصوصیات
+
+- Admin اور Teacher login / role-based screens
+- Students اور Teachers کا انتظام
+- روزانہ Present، Late اور Absent attendance
+- 9:00 AM default automatic absence cutoff؛ Admin اسے settings میں تبدیل کر سکتا ہے
+- Attendance reports، date/class filters، monthly calendar اور audit history
+- Student اور class attendance Excel (.xlsx) exports اور CSV utilities
+- Teacher permissions، password change اور password hashing
+- Password-protected encrypted backup/restore foundation
+- Staff device پر cutoff notification
+- Firebase cloud sync foundation، trusted Admin/Teacher claims، teacher class-scoped access اور shared attendance conflict review
+- Compatible RTSP camera playback اور HTTPS ONVIF discovery/profile foundation
+
+## Android Studio میں کھولنے کا طریقہ
+
+1. Repository clone/download کریں۔
+2. Android Studio میں nested `AlJaffarSchoolAttendance` folder کھولیں۔
 3. Gradle sync مکمل ہونے دیں۔
-4. USB debugging آن کر کے Android فون لگائیں یا Emulator چلائیں۔
-5. Run دبائیں۔
+4. اپنی Firebase configuration کو `app/google-services.json` میں رکھیں۔
+5. Android device یا emulator پر debug build چلائیں۔
 
-## ابتدائی لاگ اِن
-- Admin username: `admin`
-- Admin password: `admin123`
-- Teacher: Admin پہلے Teachers tab میں teacher شامل کرے۔ Default username اس کا CNIC اور default password `1234` ہے۔
-- یہ ابتدائی credentials production میں لازماً تبدیل کریں۔
+Windows build command:
 
-## اہم حدود — یہ ابھی مکمل production system نہیں
-- ابھی ڈیٹا local ہے؛ دوسرے موبائلز پر ہر سیکنڈ live sync کے لیے Firebase/Supabase backend، user accounts، security rules اور hosting configure کرنا ضروری ہے۔
-- Face Scan UI کے لیے ہے؛ حقیقی شناختی face-recognition model اور ہر بچے کے consent کے ساتھ enrollment ابھی شامل نہیں۔ عام face detector صرف چہرہ ڈھونڈتا ہے، طالب علم کی شناخت نہیں کرتا۔
-- V380 Pro کے تمام ماڈلز کے لیے ایک عمومی public API دستیاب نہیں۔ RTSP/ONVIF یا vendor-supported SDK اور ہر camera model کی تصدیق درکار ہے۔ Hikvision کے لیے بھی compatible model، ISAPI/RTSP access اور network setup چاہیے۔
-- SMS/call کے لیے پاکستان میں SMS gateway/provider account، approved sender ID، balance اور والدین کی رضامندی درکار ہے۔
-- Excel `.xlsx` import، تصاویر، password change، class-wise historical reports، late cutoff automation اور camera integration اگلے development modules ہیں۔
+```powershell
+cd AlJaffarSchoolAttendance
+.gradlew.bat testDebugUnitTest assembleDebug
+```
 
-## Production سے پہلے ضروری
-1. Admin اور ہر teacher کے الگ محفوظ accounts بنائیں؛ plaintext passwords استعمال نہ کریں۔
-2. بچوں کی تصاویر/biometric templates encrypted رکھیں، access محدود کریں، والدین کی واضح اجازت لیں، اور non-biometric manual attendance متبادل رکھیں۔
-3. Cloud database کی security rules، backups، audit logs اور offline conflict handling configure کریں۔
-4. پہلے test data کے ساتھ pilot چلائیں؛ حقیقی طلبہ کا ڈیٹا تبھی شامل کریں جب سکیورٹی اور consent مکمل ہو۔
+## Firebase configuration اور security
 
-## Project structure
-- `app/src/main/java/.../MainActivity.kt` — UI، login، SQLite data access اور screens
-- `app/src/main/AndroidManifest.xml` — app declaration and permissions
-- Gradle files — Android build configuration
+- Android package: `com.aljaffar.attendance`
+- Firebase project: `aljaffarschoolattendance`
+- `google-services.json` کو Git میں commit نہ کریں۔
+- Firebase Admin service-account key یا signing key کو app/repository/chat میں نہ رکھیں۔
+- Firebase roles، school ID اور teacher class IDs صرف trusted Admin SDK environment سے custom claims کے طور پر set ہوں۔
+- Deployment کے لیے repository root کی `firebase.json` استعمال کریں؛ یہی root `firestore.rules`, `firestore.indexes.json` اور `storage.rules` کو target کرتی ہے۔
+- Rules/indexes deploy کرنے اور emulator/device authorization tests پاس ہونے تک cloud sync کو production-ready نہ سمجھیں۔
+- Student directory cloud mirror الگ trusted opt-in claim سے بند (default off) رہتا ہے۔
+
+تفصیلی ہدایات: `../FIREBASE_CLOUD_SYNC_SETUP.md`
+
+## اہم حدود
+
+- Debug APK کا کامیاب build Firebase project، real accounts یا physical devices کی کامیابی ثابت نہیں کرتا۔
+- Face detection، face identity recognition نہیں ہے۔ Automatic face-based student identification فی الحال enabled نہیں؛ group-photo attendance staff کی manual review اور consent کے ساتھ ہے۔
+- V380 Pro app ہونے سے RTSP/ONVIF support ثابت نہیں ہوتی۔ Exact camera model/firmware پر test ضروری ہے؛ proprietary V380 P2P integration شامل نہیں۔
+- SMS فی الحال phone کا SMS composer کھولتا ہے؛ staff خود review اور send کرتا ہے۔ Automated SMS gateway/receipts شامل نہیں۔
+- Backup/restore، database migrations، camera playback، notifications اور cloud multi-device flows کی school devices پر final acceptance testing باقی ہے۔
+- یہ development/release-candidate project ہے؛ production استعمال سے پہلے `PROJECT_STATUS.md` کے release gates مکمل کریں۔
+
+## Privacy
+
+ابتدائی tests synthetic data سے کریں۔ والدین/سرپرست کی واضح اجازت، data minimization، retention/deletion policy اور access controls کے بغیر بچوں کی تصاویر یا biometric templates کو cloud پر upload نہ کریں۔ Manual attendance ہمیشہ دستیاب رکھیں۔
