@@ -2158,7 +2158,7 @@ fun BackupRestorePage(db: SchoolDb) {
                             if(livePhotos.exists()) livePhotos.copyRecursively(previousPhotos,overwrite=true)
                             photoSnapshotReady=true
                         }
-                        restoreMarker.writeText("databaseExists=${live.exists()}\\nphotosExist=${livePhotos.exists()}")
+                        restoreMarker.writeText("databaseExists=${live.exists()}\nphotosExist=${livePhotos.exists()}")
                         if(isArchive) {
                             val restoreDir=java.io.File(context.cacheDir,"restore_apply").apply { mkdirs() }
                             val stagedDb=java.io.File(restoreDir,"school.db")
