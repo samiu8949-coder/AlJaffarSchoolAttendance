@@ -318,6 +318,79 @@ class CloudSchoolRepository(
         return registration
     }
 
+
+    /**
+     * Admin-only, minimized teacher profile mirror.
+     * Never uploads CNIC, father name, login username, password, photo, or permissions.
+     */
+    suspend fun syncTeacherProfiles(schoolId: String, teachers: List<Teacher>): Pair<Int, Int> {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before teacher profile sync.")
+        val claims = user.getIdToken(true).await().claims
+        require(claims["role"] == "admin" &&
+            claims["cloudSyncEnabled"] == true &&
+            claims["schoolId"] == schoolId) {
+            "Only the trusted school Admin can sync teacher profiles."
+        }
+        val linked = teachers.filter { it.firebaseUid.isNotBlank() }
+        require(linked.map { it.firebaseUid }.distinct().size == linked.size) {
+            "A Firebase account is linked to more than one local teacher."
+        }
+        var uploaded = 0
+        var unchanged = 0
+        val collection = schoolDocument(schoolId).collection("teacherProfiles")
+        for (teacher in linked) {
+            val uid = teacher.firebaseUid.trim()
+            require(uid.length in 1..128 &&
+                teacher.name.isNotBlank() && teacher.name.length <= 200 &&
+                teacher.qualification.length <= 160 &&
+                teacher.grade.isNotBlank() && teacher.grade.length <= 80) {
+                "A linked teacher profile contains invalid fields."
+            }
+            val reference = collection.document(uid)
+            val existing = reference.get().await().data
+            val same = existing?.get("teacherUid") == uid &&
+                existing["name"] == teacher.name.trim() &&
+                existing["qualification"] == teacher.qualification.trim() &&
+                existing["className"] == teacher.grade.trim() &&
+                existing["schemaVersion"] == 1
+            if (same) {
+                unchanged++
+                continue
+            }
+            val data = hashMapOf<String, Any>(
+                "teacherUid" to uid,
+                "name" to teacher.name.trim(),
+                "qualification" to teacher.qualification.trim(),
+                "className" to teacher.grade.trim(),
+                "updatedBy" to user.uid,
+                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                "schemaVersion" to 1
+            )
+            reference.set(data).await()
+            uploaded++
+        }
+        return uploaded to unchanged
+    }
+
+    /** A teacher can fetch only their own profile document; Firestore rules enforce this too. */
+    suspend fun fetchTeacherProfile(schoolId: String, teacherUid: String): Map<String, Any>? {
+        validateSchoolId(schoolId)
+        require(teacherUid.isNotBlank() && teacherUid.length <= 128) {
+            "Invalid teacher account identifier."
+        }
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in with the teacher cloud account.")
+        require(user.uid == teacherUid) { "A teacher may only fetch their own cloud profile." }
+        val claims = user.getIdToken(true).await().claims
+        require(claims["role"] == "teacher" &&
+            claims["cloudSyncEnabled"] == true &&
+            claims["schoolId"] == schoolId) {
+            "This Firebase account is not authorized to read a teacher profile."
+        }
+        return schoolDocument(schoolId).collection("teacherProfiles")
+            .document(teacherUid).get().await().data
+    }
+
     fun removeListener(registration: ListenerRegistration?) {
         registration?.remove()
     }
