@@ -2,6 +2,7 @@ package com.aljaffar.attendance
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -18,14 +19,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,64 +44,161 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/** Live camera and still-image face DETECTION. Identity recognition is not enabled yet. */
+/**
+ * Live face detection plus teacher/admin-reviewed group-photo attendance.
+ * Face detection never identifies a student. Every photo-to-student assignment is
+ * selected manually by an authorized staff member before attendance is written.
+ * Selected images and face crops are not persisted and no biometric template is made.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FaceCameraScreen() {
+fun FaceCameraScreen(
+    db: SchoolDb,
+    role: String,
+    teacherId: Long,
+    onAttendanceMarked: () -> Unit
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val students = remember(role, teacherId) {
+        if (role == "Teacher") db.studentsForTeacher(teacherId) else db.students()
+    }
     var hasPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     var faceCount by remember { mutableIntStateOf(0) }
-    var photoFaceCount by remember { mutableIntStateOf(0) }
     var photoStatus by remember { mutableStateOf("No photo selected.") }
     var cameraError by remember { mutableStateOf("") }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
+    var photoFaces by remember { mutableStateOf<List<Rect>>(emptyList()) }
+    val photoAssignments = remember { mutableStateMapOf<Int, Long>() }
+    var expandedFace by remember { mutableStateOf<Int?>(null) }
+    var photoBusy by remember { mutableStateOf(false) }
+    var marking by remember { mutableStateOf(false) }
+
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         hasPermission = it
         if (!it) cameraError = "Camera permission is required to start the live preview."
     }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            photoStatus = "Analyzing selected image..."
-            try {
-                val image = InputImage.fromFilePath(context, uri)
+            photoBusy = true
+            photoFaces = emptyList()
+            photoAssignments.clear()
+            photoStatus = "Analyzing group photo. No student identities are inferred."
+            scope.launch {
                 val detector = FaceDetection.getClient(
                     FaceDetectorOptions.Builder()
                         .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
                         .build()
                 )
-                detector.process(image)
-                    .addOnSuccessListener { faces ->
-                        photoFaceCount = faces.size
-                        photoStatus = "Photo analysis complete. Faces detected: ${faces.size}. Identity matching is not active."
-                        detector.close()
+                try {
+                    val image = InputImage.fromFilePath(context, uri)
+                    val faces = detector.process(image).await()
+                    photoFaces = faces.map { Rect(it.boundingBox) }
+                    photoStatus = if (faces.isEmpty()) {
+                        "No faces detected. Try a clearer, well-lit group photo."
+                    } else {
+                        "${faces.size} face(s) detected. Assign each known student manually below; unknown people can be left unassigned."
                     }
-                    .addOnFailureListener { error ->
-                        photoStatus = error.localizedMessage ?: "Could not analyze this photo."
-                        detector.close()
-                    }
-            } catch (error: Exception) {
-                photoStatus = error.localizedMessage ?: "Could not open selected photo."
+                } catch (error: Exception) {
+                    photoStatus = error.localizedMessage ?: "Could not analyze this photo."
+                } finally {
+                    detector.close()
+                    photoBusy = false
+                }
             }
         }
     }
 
+    val assignedIds = photoAssignments.values.toList()
+    val hasDuplicates = assignedIds.size != assignedIds.distinct().size
+    val canMark = photoFaces.isNotEmpty() && assignedIds.isNotEmpty() && !hasDuplicates &&
+        assignedIds.all { id -> students.any { it.id == id } } && !marking && !photoBusy
+
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Student Face Scan", style = MaterialTheme.typography.titleLarge)
-        Text("Live video and photo face detection. This screen does not identify students or mark attendance.")
-        Button(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
-            Text("Select Single / Group Photo")
-        }
+        Text("Live camera detects faces only. It does not identify students or automatically mark attendance.")
+        Button(
+            onClick = { photoPicker.launch("image/*") },
+            enabled = !photoBusy && !marking,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Select Group Photo for Manual Review") }
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(photoStatus)
-                Text("Faces detected in selected photo: $photoFaceCount")
+                Text("Detected faces: ${photoFaces.size}")
+                Text("Photos are analyzed temporarily. They are not saved, uploaded, or used to create biometric templates.")
             }
         }
+        if (photoBusy) Text("Analyzing photo…")
+        photoFaces.forEachIndexed { index, bounds ->
+            val selected = students.firstOrNull { it.id == photoAssignments[index] }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Detected face #${index + 1}", style = MaterialTheme.typography.titleMedium)
+                    Text("Image bounds: left ${bounds.left}, top ${bounds.top}, width ${bounds.width()}, height ${bounds.height()}")
+                    ExposedDropdownMenuBox(
+                        expanded = expandedFace == index,
+                        onExpandedChange = { expandedFace = if (expandedFace == index) null else index }
+                    ) {
+                        OutlinedTextField(
+                            value = selected?.let { "${it.name} • ${it.grade} • ${it.reg}" } ?: "Leave unknown / choose student",
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Staff: identify this face manually") },
+                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = expandedFace == index,
+                            onDismissRequest = { expandedFace = null }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Leave unassigned / unknown") },
+                                onClick = { photoAssignments.remove(index); expandedFace = null }
+                            )
+                            students.forEach { student ->
+                                DropdownMenuItem(
+                                    text = { Text("${student.name} • ${student.grade} • ${student.reg}") },
+                                    onClick = { photoAssignments[index] = student.id; expandedFace = null }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (hasDuplicates) {
+            Text("A student is assigned to more than one detected face. Please correct the assignments.", color = MaterialTheme.colorScheme.error)
+        }
+        Button(
+            onClick = {
+                if (!canMark) return@Button
+                marking = true
+                try {
+                    photoAssignments.toSortedMap().forEach { (_, studentId) ->
+                        db.mark(studentId, "Present", role, if (role == "Teacher") teacherId else null)
+                    }
+                    val count = photoAssignments.size
+                    photoFaces = emptyList()
+                    photoAssignments.clear()
+                    photoStatus = "Confirmed: $count manually identified student(s) marked Present for today. Unassigned faces were skipped."
+                    onAttendanceMarked()
+                } catch (error: Exception) {
+                    photoStatus = "Attendance could not be completed: ${error.localizedMessage ?: "unknown error"}"
+                } finally {
+                    marking = false
+                }
+            },
+            enabled = canMark,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (marking) "Saving attendance…" else "Confirm Selected Students as Present") }
         if (!hasPermission) {
             Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) { Text("Allow Camera") }
         } else {
@@ -111,7 +215,7 @@ fun FaceCameraScreen() {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
                     Text("Faces currently detected in live video: $faceCount", style = MaterialTheme.typography.titleMedium)
-                    Text("Student identity matching and attendance are not enabled.")
+                    Text("Live detection does not identify students. Use manual photo review or the regular attendance screen.")
                 }
             }
         }
