@@ -2147,14 +2147,14 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
         var classExpanded by remember { mutableStateOf(false) }
         ExposedDropdownMenuBox(expanded=classExpanded,onExpandedChange={classExpanded=!classExpanded},modifier=Modifier.weight(1f)) {
-            OutlinedTextField(selectedClass,{},{readOnly=true;label={Text("Class")};modifier=Modifier.menuAnchor().fillMaxWidth();singleLine=true;trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=classExpanded)}})
+            OutlinedTextField(value=selectedClass,onValueChange={},readOnly=true,label={Text("Class")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true,trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=classExpanded)})
             ExposedDropdownMenu(expanded=classExpanded,onDismissRequest={classExpanded=false}) {
                 classOptions.forEach { option -> DropdownMenuItem(text={Text(option)},onClick={selectedClass=option;classExpanded=false}) }
             }
         }
         var searchExpanded by remember { mutableStateOf(false) }
         ExposedDropdownMenuBox(expanded=searchExpanded,onExpandedChange={searchExpanded=!searchExpanded},modifier=Modifier.weight(1f)) {
-            OutlinedTextField(searchMode,{},{readOnly=true;label={Text("Search by")};modifier=Modifier.menuAnchor().fillMaxWidth();singleLine=true;trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=searchExpanded)}})
+            OutlinedTextField(value=searchMode,onValueChange={},readOnly=true,label={Text("Search by")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true,trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=searchExpanded)})
             ExposedDropdownMenu(expanded=searchExpanded,onDismissRequest={searchExpanded=false}) {
                 listOf("Name","Registration No.","B-Form No.").forEach { option -> DropdownMenuItem(text={Text(option)},onClick={searchMode=option;q="";searchExpanded=false}) }
             }
