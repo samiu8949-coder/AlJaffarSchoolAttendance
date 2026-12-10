@@ -41,7 +41,29 @@ fun ClassAttendanceSummaryPage(db: SchoolDb, role:String, teacherId:Long, refres
         }.getOrDefault(false)
     }
     val assignedGrade=if(role=="Teacher") db.teacherAssignedGrade(teacherId) else ""
-    val summaries=remember(fromDay,toDay,valid,role,teacherId,refreshKey) {
+    var cloudRefresh by remember { mutableIntStateOf(0) }
+    var cloudStatus by remember { mutableStateOf("") }
+    LaunchedEffect(fromDay,toDay,role,teacherId,valid) {
+        if(role!="Teacher" || !valid || assignedGrade.isBlank()) return@LaunchedEffect
+        val rangeDays=runCatching {
+            val f=SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }
+            ((f.parse(toDay)!!.time-f.parse(fromDay)!!.time)/86400000L)+1L
+        }.getOrDefault(0L)
+        if(rangeDays>366L) {
+            cloudStatus="Cloud history download is limited to 366 days per request. Local records remain available."
+            return@LaunchedEffect
+        }
+        try {
+            val result=syncTeacherAttendanceRange(db,teacherId,assignedGrade,fromDay,toDay)
+            if(result!=null) {
+                cloudRefresh++
+                cloudStatus="Cloud history checked: ${result.first} row(s) received; ${result.second} local row(s) merged."
+            }
+        } catch(issue:Exception) {
+            cloudStatus="Cloud history unavailable: ${issue.localizedMessage ?: "connection or permissions error"}"
+        }
+    }
+    val summaries=remember(fromDay,toDay,valid,role,teacherId,refreshKey,cloudRefresh) {
         if(!valid || (role=="Teacher" && assignedGrade.isBlank())) emptyList()
         else {
             val all=db.classAttendanceSummary(fromDay,toDay)
@@ -72,6 +94,7 @@ fun ClassAttendanceSummaryPage(db: SchoolDb, role:String, teacherId:Long, refres
     }
     Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("Class-wise Attendance Summary",fontSize=22.sp,fontWeight=FontWeight.Bold)
+        if(cloudStatus.isNotBlank()) Text(cloudStatus,fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             listOf("Today","Week","Month","Year").forEach { item ->
                 FilterChip(selected=false,onClick={
