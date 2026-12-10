@@ -27,8 +27,8 @@ fun StudentMonthlyCalendar(db: SchoolDb, student: StudentAttendanceSummary, onCl
     val presentCount = entries.values.count { it.equals("Present", true) }
     val lateCount = entries.values.count { it.equals("Late", true) }
     val absentCount = entries.values.count { it.equals("Absent", true) }
-    val markedCount = presentCount + absentCount
-    val percentage = if (markedCount == 0) 0.0 else presentCount * 100.0 / markedCount
+    val markedCount = presentCount + lateCount + absentCount
+    val percentage = if (markedCount == 0) 0.0 else (presentCount + lateCount) * 100.0 / markedCount
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Monthly Attendance Calendar", fontWeight = FontWeight.Bold, fontSize = 18.sp)
