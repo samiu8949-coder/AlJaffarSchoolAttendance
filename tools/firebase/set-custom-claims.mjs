@@ -12,7 +12,20 @@
 import { applicationDefault, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 
-const [uid, schoolId, role, rawClasses = "", studentSyncOption = ""] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const [uid, schoolId, role] = args;
+let rawClasses = "";
+let studentSyncOption = "";
+if (role === "admin") {
+  if ((args[3] ?? "").startsWith("--")) studentSyncOption = args[3];
+  else {
+    rawClasses = args[3] ?? "";
+    studentSyncOption = args[4] ?? "";
+  }
+} else {
+  rawClasses = args[3] ?? "";
+  studentSyncOption = args[4] ?? "";
+}
 const projectId = process.env.FIREBASE_PROJECT_ID;
 
 if (!projectId) {

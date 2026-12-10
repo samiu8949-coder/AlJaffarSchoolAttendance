@@ -33,12 +33,12 @@ Review the deployment output and Firebase Console rules pages. Do not replace re
 
 ## 3. Trusted identity claims (server-side only)
 
-Never let the Android client or an ordinary user assign their own school, role or class permissions. The ID token must contain. The Android Admin sign-in also checks the refreshed server-issued Admin role, school ID and cloud-sync claim before opening Admin screens:
+Never let the Android client or an ordinary user assign their own school, role or class permissions. The ID token must contain the following. The Android Admin sign-in also checks the refreshed server-issued Admin role, school ID and cloud-sync claim before opening Admin screens:
 
 - `schoolId`: stable string, 3–64 characters, matching `[A-Za-z0-9_-]+`
 - `role`: `admin` or `teacher`
 - `cloudSyncEnabled`: boolean `true`
-- Teacher only: `classIds`, an array of exact class names matching the local student's `grade` values.
+- Teacher only: `classIds`, an array of 1–30 exact class names matching local student `grade` values; each class name is at most 80 characters and combined class-name length is at most 500 characters.
 
 The repository utility `tools/firebase/set-custom-claims.mjs` uses Firebase Admin SDK from a trusted environment. Example:
 
@@ -50,6 +50,8 @@ export FIREBASE_PROJECT_ID=aljaffarschoolattendance
 
 # Use the Firebase Authentication UID, not an email address.
 node set-custom-claims.mjs <admin-uid> <schoolId> admin
+# Only after privacy approval; off by default:
+node set-custom-claims.mjs <admin-uid> <schoolId> admin --enable-student-sync
 node set-custom-claims.mjs <teacher-uid> <schoolId> teacher "Class 1,Class 2"
 ```
 
