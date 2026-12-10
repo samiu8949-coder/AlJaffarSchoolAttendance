@@ -233,7 +233,7 @@ data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val mar
 data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int,val late:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else (present+late)*100.0/markedDays }
 
-class SchoolDb(ctx: Context, val branchId:String="main", val databaseName:String=if(branchId=="main") "aljaffar_school.db" else "aljaffar_branch_$branchId.db") : SQLiteOpenHelper(ctx.applicationContext, databaseName, null, 17) {
+class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=if(branchId=="main") "aljaffar_school.db" else "aljaffar_branch_$branchId.db") : SQLiteOpenHelper(ctx.applicationContext, dbFileName, null, 17) {
     private val context: Context = ctx.applicationContext
     val photoDirectoryName:String = if(branchId=="main") "school_photos" else "school_photos_$branchId"
     override fun onConfigure(db: SQLiteDatabase) {
@@ -2160,7 +2160,7 @@ fun BackupRestorePage(db: SchoolDb) {
                     val lease=runCatching { SchoolDatabaseLock.acquire(context) }.getOrElse { null }
                     if(lease==null) "Backup failed: school database is busy." else try {
                         runCatching {
-                    val file=context.getDatabasePath(db.databaseName)
+                    val file=context.getDatabasePath(db.dbFileName)
                     val checkpointed=db.writableDatabase.rawQuery("PRAGMA wal_checkpoint(FULL)",null).use {
                         it.moveToFirst() && it.getInt(0)==0
                     }
@@ -2240,7 +2240,7 @@ fun BackupRestorePage(db: SchoolDb) {
                             check.close()
                             if(isArchive || !validationPassed) temp.delete()
                         }
-                    val live=context.getDatabasePath(db.databaseName)
+                    val live=context.getDatabasePath(db.dbFileName)
                     val recoveryDir=java.io.File(context.filesDir,if(db.branchId=="main") "restore_recovery" else "restore_recovery_${db.branchId}")
                     require(recoveryDir.exists() || recoveryDir.mkdirs()) { "Could not create restore recovery folder." }
                     val previous=java.io.File(recoveryDir,"before_restore.db")
