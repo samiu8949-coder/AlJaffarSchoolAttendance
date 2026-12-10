@@ -1268,7 +1268,10 @@ fun SchoolApp(initialDb: SchoolDb) {
     var currentDb by remember {
         mutableStateOf(
             if(startupBranch.id=="main") initialDb
-            else SchoolDb(context,startupBranch.id,startupBranch.databaseName).also { it.ensureSchoolFeatures() }
+            else {
+                initialDb.close()
+                SchoolDb(context,startupBranch.id,startupBranch.databaseName).also { it.ensureSchoolFeatures() }
+            }
         )
     }
     val db = currentDb
@@ -1366,7 +1369,10 @@ fun SchoolApp(initialDb: SchoolDb) {
                         DropdownMenuItem(text={Text(branch.name)},onClick={
                             val chosen=SchoolBranchRegistry.select(context,branch.id)
                             selectedBranchId=chosen.id
-                            currentDb=SchoolDb(context,chosen.id,chosen.databaseName).also { it.ensureSchoolFeatures() }
+                            val nextDb=SchoolDb(context,chosen.id,chosen.databaseName).also { it.ensureSchoolFeatures() }
+                            val previousDb=currentDb
+                            currentDb=nextDb
+                            if(previousDb!==nextDb) previousDb.close()
                             branchMenuExpanded=false
                             error=""
                             page="Home"
@@ -1571,7 +1577,10 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Branches" -> if(role=="Admin") BranchManagementPage(context,selectedBranchId) { chosen ->
                         val selected=SchoolBranchRegistry.select(context,chosen.id)
                         selectedBranchId=selected.id
-                        currentDb=SchoolDb(context,selected.id,selected.databaseName).also { it.ensureSchoolFeatures() }
+                        val nextDb=SchoolDb(context,selected.id,selected.databaseName).also { it.ensureSchoolFeatures() }
+                        val previousDb=currentDb
+                        currentDb=nextDb
+                        if(previousDb!==nextDb) previousDb.close()
                         refresh++
                         page="Home"
                     } else AccessDenied()
