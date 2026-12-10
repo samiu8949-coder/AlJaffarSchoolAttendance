@@ -1432,7 +1432,11 @@ fun SchoolApp(initialDb: SchoolDb) {
                                 } else {
                                     isLoading = false
                                     FirebaseAuth.getInstance().signOut()
-                                    error = task.exception?.localizedMessage ?: "Admin login failed. Check your email and password."
+                                    val authFailure = task.exception
+                                    val authCode = (authFailure as? com.google.firebase.auth.FirebaseAuthException)?.errorCode
+                                        ?: authFailure?.javaClass?.simpleName
+                                        ?: "UNKNOWN"
+                                    error = "Firebase sign-in failed [" + authCode + "]: " + (authFailure?.localizedMessage ?: "Check your email and password.")
                                 }
                             }
                     }
@@ -1468,7 +1472,11 @@ fun SchoolApp(initialDb: SchoolDb) {
                                 if(!signInTask.isSuccessful) {
                                     isLoading=false
                                     auth.signOut()
-                                    error=signInTask.exception?.localizedMessage ?: "Teacher cloud sign-in failed."
+                                    val authFailure=signInTask.exception
+                                    val authCode=(authFailure as? com.google.firebase.auth.FirebaseAuthException)?.errorCode
+                                        ?: authFailure?.javaClass?.simpleName
+                                        ?: "UNKNOWN"
+                                    error="Firebase sign-in failed [" + authCode + "]: " + (authFailure?.localizedMessage ?: "Teacher cloud sign-in failed.")
                                 } else {
                                     val user=auth.currentUser
                                     if(user==null) {
