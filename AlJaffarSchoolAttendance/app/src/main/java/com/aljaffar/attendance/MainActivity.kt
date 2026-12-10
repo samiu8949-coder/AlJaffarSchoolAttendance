@@ -1440,9 +1440,11 @@ fun SchoolApp(db: SchoolDb) {
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) runCatching {
             val rows=context.contentResolver.openInputStream(uri)?.use { StudentCsv.read(it) } ?: emptyList()
-            db.importStudents(rows)
-        }.onSuccess { count -> onChange();Toast.makeText(context,"Imported $count student rows.",Toast.LENGTH_LONG).show() }
-         .onFailure { Toast.makeText(context,"Import failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+            db.existingStudentImportKeys().let { keys -> StudentXlsx.review(rows,keys.first,keys.second) }
+        }.onSuccess { review ->
+            pendingStudentImport=review
+            if(review.totalRows==0) Toast.makeText(context,"CSV file has no student rows.",Toast.LENGTH_LONG).show()
+        }.onFailure { Toast.makeText(context,"CSV import failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
     }
     val xlsxExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
         if(uri!=null) runCatching {
@@ -1490,7 +1492,7 @@ fun SchoolApp(db: SchoolDb) {
     pendingStudentImport?.let { review ->
         AlertDialog(
             onDismissRequest={pendingStudentImport=null},
-            title={Text("Review Excel Import")},
+            title={Text("Review Student Import")},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text("Total rows: ${review.totalRows}")

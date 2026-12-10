@@ -2,8 +2,10 @@ package com.aljaffar.attendance
 
 import java.io.BufferedReader
 import java.io.InputStream
+import java.io.InputStreamReader
 import java.io.OutputStream
 import java.io.OutputStreamWriter
+import java.io.PushbackReader
 
 /**
  * Excel-compatible UTF-8 CSV interchange. This is CSV, not a native XLSX workbook.
@@ -28,40 +30,98 @@ object StudentCsv {
 
     fun read(input: InputStream): List<List<String>> {
         val rows = mutableListOf<List<String>>()
-        BufferedReader(input.reader(Charsets.UTF_8)).use { reader ->
-            var line: String?
-            var first = true
-            while (reader.readLine().also { line = it } != null) {
-                var current = line ?: continue
-                if (first) { current = current.removePrefix("\uFEFF"); first = false }
-                if (current.isBlank()) continue
-                rows.add(parseLine(current))
+        val reader = PushbackReader(BufferedReader(InputStreamReader(input, Charsets.UTF_8)), 1)
+        reader.use {
+            var row = mutableListOf<String>()
+            var cell = StringBuilder()
+            var quoted = false
+            var afterQuote = false
+            var firstCharacter = true
+            var totalCharacters = 0
+            fun finishCell() {
+                require(row.size < 32) { "CSV contains too many columns." }
+                row.add(cell.toString())
+                cell = StringBuilder()
+                afterQuote = false
             }
+            fun finishRow() {
+                finishCell()
+                if (row.any { value -> value.isNotBlank() }) {
+                    require(rows.size < 10001) { "CSV exceeds the 10,000-row import limit." }
+                    rows.add(row.toList())
+                }
+                row = mutableListOf()
+            }
+            while (true) {
+                val value = reader.read()
+                if (value < 0) break
+                totalCharacters++
+                require(totalCharacters <= 12 * 1024 * 1024) { "CSV file is too large." }
+                val ch = value.toChar()
+                if (firstCharacter) {
+                    firstCharacter = false
+                    if (ch == '\uFEFF') continue
+                }
+                if (quoted) {
+                    if (ch == '"') {
+                        val next = reader.read()
+                        if (next == '"'.code) {
+                            cell.append('"')
+                            totalCharacters++
+                        } else {
+                            quoted = false
+                            afterQuote = true
+                            if (next >= 0) reader.unread(next)
+                        }
+                    } else cell.append(ch)
+                } else {
+                    when {
+                        afterQuote && ch == ',' -> finishCell()
+                        afterQuote && (ch == '\n' || ch == '\r') -> {
+                            if (ch == '\r') {
+                                val next = reader.read()
+                                if (next >= 0 && next != '\n'.code) reader.unread(next)
+                            }
+                            finishRow()
+                        }
+                        afterQuote && ch.isWhitespace() -> Unit
+                        afterQuote -> error("CSV contains unexpected characters after a quoted field.")
+                        ch == '"' -> {
+                            require(cell.isEmpty()) { "CSV quote must begin at the start of a field." }
+                            quoted = true
+                        }
+                        ch == ',' -> finishCell()
+                        ch == '\n' || ch == '\r' -> {
+                            if (ch == '\r') {
+                                val next = reader.read()
+                                if (next >= 0 && next != '\n'.code) reader.unread(next)
+                            }
+                            finishRow()
+                        }
+                        else -> cell.append(ch)
+                    }
+                }
+                require(cell.length <= 10000) { "CSV contains a field that is too large." }
+            }
+            require(!quoted) { "CSV contains an unterminated quoted field." }
+            if (cell.isNotEmpty() || row.isNotEmpty() || afterQuote) finishRow()
         }
         if (rows.isEmpty()) return emptyList()
-        val normalized = rows.first().map { it.trim().lowercase() }
-        val hasHeader = normalized.contains("student_name") || normalized.contains("name")
-        return if (hasHeader) rows.drop(1) else rows
+        val header = rows.first().map { it.trim().lowercase().filter { ch -> ch.isLetterOrDigit() } }
+        fun findHeader(vararg names: String): Int = header.indexOfFirst { it in names }
+        val mapping = listOf(
+            findHeader("registrationno", "registrationnumber", "regno", "regnumber"),
+            findHeader("studentname"),
+            findHeader("fathername"),
+            findHeader("bform", "bformnumber", "bayform", "bayformnumber"),
+            findHeader("class", "classname", "grade"),
+            findHeader("mobile", "mobileno", "phone", "phonenumber", "contactnumber")
+        )
+        require(mapping.all { it >= 0 } && mapping.distinct().size == 6) {
+            "CSV must contain Registration No, Student Name, Father Name, B-Form, Class and Mobile/Phone columns."
+        }
+        return rows.drop(1).map { source -> mapping.map { source.getOrElse(it) { "" } } }
     }
 
     private fun quote(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
-
-    private fun parseLine(line: String): List<String> {
-        val cells = mutableListOf<String>()
-        val cell = StringBuilder()
-        var quoted = false
-        var i = 0
-        while (i < line.length) {
-            val c = line[i]
-            when {
-                c == '"' && quoted && i + 1 < line.length && line[i + 1] == '"' -> { cell.append('"'); i++ }
-                c == '"' -> quoted = !quoted
-                c == ',' && !quoted -> { cells.add(cell.toString()); cell.setLength(0) }
-                else -> cell.append(c)
-            }
-            i++
-        }
-        cells.add(cell.toString())
-        return cells
-    }
 }
