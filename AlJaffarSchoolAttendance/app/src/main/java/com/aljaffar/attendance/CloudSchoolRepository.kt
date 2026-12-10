@@ -42,6 +42,24 @@ class CloudSchoolRepository(
         require(schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}"))) { "Invalid school identifier." }
     }
 
+
+    private fun attendanceConflictDocumentId(conflict: AttendanceConflict): String {
+        val registration = conflict.registrationNumber.trim().uppercase(Locale.US)
+        val versions = listOf(
+            conflict.localStatus to conflict.localMarkedAt,
+            conflict.cloudStatus to conflict.cloudMarkedAt
+        ).sortedWith(compareBy<Pair<String, String>>({ it.first }, { it.second }))
+        val canonical = listOf(
+            registration, conflict.day,
+            versions[0].first, versions[0].second,
+            versions[1].first, versions[1].second
+        ).joinToString("|")
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        return "conflict_$digest"
+    }
+
     private fun validateStudent(student: Student) {
         require(student.id > 0L) { "Student identifier must be positive." }
         require(student.name.isNotBlank() && student.grade.isNotBlank()) {
@@ -437,15 +455,7 @@ class CloudSchoolRepository(
                 conflict.localStatus to conflict.localMarkedAt,
                 conflict.cloudStatus to conflict.cloudMarkedAt
             ).sortedWith(compareBy<Pair<String, String>>({ it.first }, { it.second }))
-            val canonical = listOf(
-                registration, conflict.day,
-                versions[0].first, versions[0].second,
-                versions[1].first, versions[1].second
-            ).joinToString("|")
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-                .digest(canonical.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-            val documentId = "conflict_$digest"
+            val documentId = attendanceConflictDocumentId(conflict)
             val reference = schoolDocument(schoolId).collection("attendanceConflicts").document(documentId)
             val data = hashMapOf<String, Any>(
                 "registrationNumber" to registration,
@@ -476,6 +486,43 @@ class CloudSchoolRepository(
             processed++
         }
         return processed
+    }
+
+
+    /** Mark a shared queue item superseded when a newer local edit replaces its snapshots. */
+    suspend fun supersedeCloudAttendanceConflict(
+        schoolId: String,
+        conflict: AttendanceConflict
+    ): Boolean {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in to sync conflict updates.")
+        val claims = user.getIdToken(true).await().claims
+        val role = claims["role"] as? String ?: ""
+        require(claims["cloudSyncEnabled"] == true && claims["schoolId"] == schoolId &&
+            role in setOf("admin", "teacher")) {
+            "This Firebase account is not authorized to update school conflicts."
+        }
+        val classes = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()
+            ?.map { it.trim() }?.toSet() ?: emptySet()
+        if (role == "teacher") {
+            require(conflict.grade in classes) {
+                "A teacher may update conflicts only for assigned classes."
+            }
+        }
+        val reference = schoolDocument(schoolId).collection("attendanceConflicts")
+            .document(attendanceConflictDocumentId(conflict))
+        val current = reference.get().await()
+        if (!current.exists() || current.getString("state") != "PENDING") return false
+        if (current.getString("className") != conflict.grade.trim()) return false
+        reference.update(
+            mapOf(
+                "state" to "SUPERSEDED",
+                "resolution" to "NEW_LOCAL_EDIT",
+                "resolvedBy" to user.uid,
+                "resolvedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            )
+        ).await()
+        return true
     }
 
     /** Fetch the shared pending queue, scoped by trusted role and teacher class claims. */
