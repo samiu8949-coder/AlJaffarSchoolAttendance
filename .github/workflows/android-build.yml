@@ -1,5 +1,6 @@
 name: Android debug build
 
+# Build uses the repository Actions secret FIREBASE_GOOGLE_SERVICES_JSON_BASE64.
 on:
   push:
     branches:
