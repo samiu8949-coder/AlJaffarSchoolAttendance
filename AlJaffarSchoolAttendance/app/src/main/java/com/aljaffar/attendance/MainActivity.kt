@@ -124,6 +124,7 @@ private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri)
         if (!exists() && !mkdirs()) error("Photo storage folder nahi ban saka.")
     }
     val mime=runCatching { context.contentResolver.getType(source) }.getOrNull().orEmpty()
+    require(mime.startsWith("image/",ignoreCase=true)) { "Sirf image files select karein." }
     val subtype=mime.substringAfter("/", "").lowercase()
     val extension=if(subtype.matches(Regex("[a-z0-9]{1,8}"))) ".$subtype" else ".img"
     val id=java.util.UUID.randomUUID().toString()
@@ -131,7 +132,19 @@ private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri)
     val target=java.io.File(directory,"photo_$id$extension")
     try {
         val input=context.contentResolver.openInputStream(source) ?: error("Photo file read nahi ho saki.")
-        input.use { stream -> temporary.outputStream().use { output -> stream.copyTo(output) } }
+        input.use { stream ->
+            temporary.outputStream().use { output ->
+                val buffer=ByteArray(8192)
+                var total=0L
+                while(true) {
+                    val count=stream.read(buffer)
+                    if(count<0) break
+                    total+=count
+                    require(total<=10L*1024*1024) { "Photo 10 MB se chhoti honi chahiye." }
+                    output.write(buffer,0,count)
+                }
+            }
+        }
         if(temporary.length()<=0L) error("Photo file khali hai.")
         if(!temporary.renameTo(target)) error("Photo storage mein save nahi ho saki.")
         return Uri.fromFile(target).toString()
