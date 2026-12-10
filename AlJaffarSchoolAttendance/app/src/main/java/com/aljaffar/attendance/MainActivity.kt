@@ -583,6 +583,66 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             database.setTransactionSuccessful()
         } finally { database.endTransaction() }
     }
+    /** Atomically mark a manually reviewed group-photo selection Present. */
+    fun markGroupPhotoAttendance(studentIds:List<Long>, actorRole:String, teacherId:Long?=null):Int {
+        val ids=studentIds.distinct()
+        if(ids.isEmpty() || ids.any { it<=0L }) return 0
+        if(actorRole=="Teacher" && (teacherId==null || !permission(teacherId,"attendance"))) return 0
+        if(actorRole!="Admin" && actorRole!="Teacher") return 0
+        val assigned=if(actorRole=="Teacher") teacherAssignedGrade(teacherId!!) else ""
+        val studentNames=linkedMapOf<Long,String>()
+        ids.forEach { id ->
+            val row=readableDatabase.rawQuery(
+                "SELECT name,grade FROM students WHERE id=? AND active=1",
+                arrayOf(id.toString())
+            ).use { if(it.moveToFirst()) (it.getString(0) ?: "") to (it.getString(1) ?: "") else null }
+                ?: return 0
+            if(actorRole=="Teacher" && !row.second.trim().equals(assigned.trim(),true)) return 0
+            studentNames[id]=row.first
+        }
+        val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+        val now=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
+        val database=writableDatabase
+        database.beginTransaction()
+        try {
+            ids.forEach { id ->
+                val old=database.rawQuery(
+                    "SELECT status FROM attendance WHERE student_id=? AND day=?",
+                    arrayOf(id.toString(),day)
+                ).use { if(it.moveToFirst()) it.getString(0) ?: "Not marked" else "Not marked" }
+                val values=ContentValues().apply {
+                    put("student_id",id);put("day",day);put("status","Present");put("marked_at",now)
+                }
+                check(database.insertWithOnConflict("attendance",null,values,SQLiteDatabase.CONFLICT_REPLACE)!=-1L) {
+                    "Could not save group-photo attendance."
+                }
+                val outbox=ContentValues().apply {
+                    put("entity_type","attendance");put("entity_key","attendance_${id}_$day")
+                    put("student_id",id);put("day",day);put("status","Present")
+                    put("marked_at",now);put("state","PENDING");put("created_at",now)
+                }
+                check(database.insertWithOnConflict("sync_outbox",null,outbox,SQLiteDatabase.CONFLICT_REPLACE)!=-1L) {
+                    "Could not queue group-photo attendance for cloud sync."
+                }
+                if(old!="Present") {
+                    val audit=ContentValues().apply {
+                        put("student_id",id);put("student_name",studentNames[id] ?: "")
+                        put("day",day);put("old_status",old);put("new_status","Present")
+                        put("changed_at",now);put("actor_role","${actorRole} (manual group-photo confirmation)")
+                        if(teacherId!=null) put("teacher_id",teacherId)
+                    }
+                    check(database.insert("attendance_audit",null,audit)!=-1L) {
+                        "Could not write group-photo attendance audit."
+                    }
+                }
+            }
+            database.setTransactionSuccessful()
+            return ids.size
+        } finally {
+            database.endTransaction()
+        }
+    }
+
     fun teacherAttendanceSummary(fromDay:String,toDay:String):List<TeacherAttendanceSummary> {
         val out=mutableListOf<TeacherAttendanceSummary>()
         readableDatabase.rawQuery("SELECT t.id,t.name,COUNT(a.id),COALESCE(SUM(CASE WHEN a.new_status='Present' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN a.new_status='Absent' THEN 1 ELSE 0 END),0) FROM teachers t LEFT JOIN attendance_audit a ON a.teacher_id=t.id AND a.day>=? AND a.day<=? GROUP BY t.id,t.name ORDER BY t.name",arrayOf(fromDay,toDay)).use {
