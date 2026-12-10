@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         val db = SchoolDb(this)
+        db.ensureSchoolFeatures()
         val cutoffWork = PeriodicWorkRequestBuilder<AttendanceCutoffWorker>(15, TimeUnit.MINUTES).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
             "aljaffar_daily_attendance_cutoff",
@@ -1213,6 +1214,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "aljaffa
         val currentMinutes=now.get(java.util.Calendar.HOUR_OF_DAY)*60+now.get(java.util.Calendar.MINUTE)
         if(currentMinutes < cutoffHour*60+cutoffMinute) return 0
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+        if(isSchoolClosed(day)) return 0
         val stamp=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
         val database=writableDatabase
         var insertedCount=0
@@ -1469,11 +1471,12 @@ fun SchoolApp(db: SchoolDb) {
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
             NavigationBar {
-                ((if(mustChangeTeacherPassword) listOf("Account") else if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Attendance Timing","Reports","Student Report","Class Summary","Attendance Audit","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","Conflicts","CCTV Setup","Notifications","Teacher Performance") else buildList {
+                ((if(mustChangeTeacherPassword) listOf("Account") else if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Attendance Timing","Reports","Student Report","Class Summary","Attendance Analytics","Student Profiles","School Calendar","Correction Approvals","Academic Sessions","Attendance Audit","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","Conflicts","CCTV Setup","Notifications","Parent Notifications","Teacher Performance") else buildList {
                     add("Home")
                     if(db.permission(teacherId,"students")) add("Students")
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
                     if(db.permission(teacherId,"attendance")) add("Attendance")
+                    if(db.permission(teacherId,"attendance")) add("Correction Request")
                     if(db.permission(teacherId,"attendance")) add("Cloud Sync")
                     if(db.permission(teacherId,"attendance")) add("Conflicts")
                     if(db.permission(teacherId,"reports")) add("Reports")
@@ -1511,6 +1514,12 @@ fun SchoolApp(db: SchoolDb) {
                     "Student Report" -> if(role=="Admin" || db.permission(teacherId,"reports")) StudentAttendanceReportPage(db,role,teacherId,refresh) else AccessDenied()
                     "Attendance Audit" -> if(role=="Admin") AttendanceAuditPage(db) else AccessDenied()
                     "Class Summary" -> if(role=="Admin" || db.permission(teacherId,"reports")) ClassAttendanceSummaryPage(db,role,teacherId,refresh) else AccessDenied()
+                    "Attendance Analytics" -> if(role=="Admin" || db.permission(teacherId,"reports")) AttendanceAnalyticsPage(db) else AccessDenied()
+                    "Student Profiles" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentProfilesPage(db) else AccessDenied()
+                    "School Calendar" -> if(role=="Admin") SchoolCalendarPage(db,{refresh++}) else AccessDenied()
+                    "Correction Approvals" -> if(role=="Admin") AttendanceCorrectionApprovalPage(db,{refresh++}) else AccessDenied()
+                    "Correction Request" -> if(role=="Teacher" && db.permission(teacherId,"attendance")) TeacherCorrectionRequestPage(db,teacherId) else AccessDenied()
+                    "Academic Sessions" -> if(role=="Admin") AcademicSessionPage(db,{refresh++}) else AccessDenied()
  
                     "Backup" -> if(role=="Admin") BackupRestorePage(db) else AccessDenied()
                     "Face Consent" -> if(role=="Admin") FaceConsentPage(db) else AccessDenied()
@@ -1521,6 +1530,7 @@ fun SchoolApp(db: SchoolDb) {
                     "Conflicts" -> if(role=="Admin" || (role=="Teacher" && db.permission(teacherId,"attendance"))) AttendanceConflictReviewPage(db,role,teacherId) else AccessDenied()
                     "CCTV Setup" -> if(role=="Admin") CameraConfigurationPage() else AccessDenied()
                     "Notifications" -> if(role=="Admin") SchoolNotificationPage() else AccessDenied()
+                    "Parent Notifications" -> if(role=="Admin") ParentNotificationCenterPage(db) else AccessDenied()
                     "Teacher Performance" -> if(role=="Admin") TeacherPerformancePage(db) else AccessDenied()
                     "Account" -> if(role=="Teacher") TeacherAccountPage(db,teacherId,username,{username=it;if(mustChangeTeacherPassword){mustChangeTeacherPassword=false;page="Home"}}) else AccessDenied()
                 }
