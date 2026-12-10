@@ -33,6 +33,7 @@ object SchoolBackup {
             staged.writeBytes(database)
             val sql = SQLiteDatabase.openDatabase(staged.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
             try {
+                sql.execSQL("PRAGMA secure_delete=ON")
                 val exists = sql.rawQuery(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='face_templates' LIMIT 1",
                     null
@@ -43,6 +44,9 @@ object SchoolBackup {
                         sql.delete("face_templates", null, null)
                         sql.setTransactionSuccessful()
                     } finally { sql.endTransaction() }
+                    // Rebuild the portable copy so deleted device-bound biometric blobs
+                    // cannot remain in unused SQLite pages inside the exported archive.
+                    sql.execSQL("VACUUM")
                 }
             } finally { sql.close() }
             return staged.readBytes()
