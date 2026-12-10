@@ -6,7 +6,7 @@ This project intentionally fails closed. A successful Android build does not pro
 
 - Android application ID: `com.aljaffar.attendance`
 - Firebase project ID: `aljaffarschoolattendance`
-- Firestore paths: `schools/{schoolId}/attendance/{localStudentId_YYYY-MM-DD}`
+- Firestore paths: `schools/{schoolId}/attendance/{registrationNumber_YYYY-MM-DD}`
 - Required Firebase Authentication: Email/Password (or another explicitly configured provider).
 - Required trusted ID-token custom claims:
   - `schoolId`: string, 3–64 characters, matching `[A-Za-z0-9_-]+`
@@ -14,7 +14,7 @@ This project intentionally fails closed. A successful Android build does not pro
   - `cloudSyncEnabled`: boolean `true`
   - `classIds`: list of exact class-name strings for teachers
 - Teacher `classIds` values must exactly match the local student's `grade` value.
-- Attendance document ID is exactly `{localStudentId}_{YYYY-MM-DD}`.
+- Attendance document ID is exactly `{registrationNumber}_{YYYY-MM-DD}`. Registration numbers must be unique school-wide and contain only letters, digits, underscores or hyphens (maximum 100 characters).
 - Attendance fields are restricted by root `firestore.rules`; the client sets `updatedBy` to the authenticated UID.
 
 ## 1. Configure Firebase Android app
@@ -84,13 +84,15 @@ provides a Logout action that clears the Firebase session. This prevents a previ
 signed-in Admin token from being silently reused while a local Teacher is operating
 the app.
 
-**Current limitation:** Teachers can now use Firebase Authentication through
+**Current source behavior:** Teachers can use Firebase Authentication through
 the separate Teacher Cloud Login after an Admin links the Firebase UID to the local
 teacher record and trusted claims are verified. The local/offline login remains
-available. The teacher-scoped cloud listener APIs are not yet wired into the Teacher
-screens; student and attendance screens still read local SQLite data. Do not treat
-teacher cloud read access as production-ready until screen integration and security
-testing are completed.
+available. After cloud login, class-scoped listeners are wired into the session and
+merge the assigned-class roster plus the current day's attendance into local SQLite.
+Pending/failed local attendance outbox entries are protected from incoming overwrite.
+Imported attendance is audited locally and is not echoed back into the upload queue.
+Historical attendance/report downloads, teacher profile sync and full conflict review
+remain incomplete. These flows are source-implemented but not build- or device-verified.
 
 ## 5. End-to-end test checklist
 
@@ -200,9 +202,11 @@ This is intentionally a separate trusted custom claim; the ordinary
 environment after the school approves the data purpose, privacy/guardian notice,
 retention and deletion process. Do not set it from the Android app. Cloud student
 documents exclude B-Form, father name, parent phone, photos and face templates.
-Teacher accounts do not upload the student directory. This is a one-way Admin
-mirror, not bidirectional student synchronization; cloud edits are not downloaded
-into local SQLite.
+Teacher accounts do not upload the student directory. The Admin mirror remains
+one-way from the Admin device to Firestore. Firebase-authenticated teachers can
+download their assigned class roster and current-day attendance through the
+class-scoped listeners described above; historical data and full conflict review
+are not yet synchronized.
 Cloud document IDs now use the student's registration number rather than a
 device-local SQLite row ID: `student-<registrationNumber>` and
 `<registrationNumber>_<YYYY-MM-DD>` for attendance. This lets two devices referring
