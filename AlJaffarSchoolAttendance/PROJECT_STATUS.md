@@ -179,3 +179,16 @@ No final acceptance testing or physical-device camera test is claimed by this up
 - The Teacher Account screen now displays the cloud-synced name, qualification and class after validating the Firebase teacher role, school claim, local UID link and assigned-class claim.
 - This is a one-way Admin-to-cloud profile mirror plus teacher self-read. It does not let teachers edit their school profile. When an account is unlinked/deleted, the trusted Firebase administrator must revoke its teacher claims; do not rely on a stale profile document as account revocation.
 - The rules have not yet been deployed or emulator-tested. Build, claim-based access, cross-school denial, profile refresh and unlink/revocation behavior remain part of final verification.
+
+
+## Centralized attendance conflict queue — 2026-12-10 (source changes; verification pending)
+
+- Locally detected attendance disagreements are now published by the authenticated sync worker to `schools/{schoolId}/attendanceConflicts/{conflictId}`.
+- Conflict document IDs are deterministic from registration number, day and the two canonical attendance versions. The two versions are sorted before hashing, so devices observing the same disagreement in opposite directions converge on one queue item.
+- The shared document contains only registration number, student display name, class, day, both status/timestamp versions, the cloud updater UID, detection metadata and resolution metadata. It does not include B-Form, parent phone, father name, photos or biometric information.
+- Admin can list pending conflicts for the school. A teacher can list/create/resolve only conflicts whose class is in the teacher's trusted Firebase `classIds` claim. Firestore rules deny unassigned-class access and prevent deleting queue history.
+- The conflict review page now displays local conflicts plus shared cloud conflicts from other devices. A decision on a shared item is applied to the local attendance row, recorded in the local audit, queued for cloud attendance upload, and then marked resolved in the central queue.
+- Local conflict review also attempts to mark its matching shared queue item resolved. If network resolution fails after the local decision, the central item remains pending and can still be reviewed from an authorized device.
+- Applying a shared decision refuses to overwrite a local attendance edit that is neither of the two reviewed versions, and rejects ambiguous duplicate active registration/class matches.
+- Added Firestore composite indexes for Admin and class-scoped teacher conflict queries.
+- This is source-implemented only. Deploy updated `firestore.rules` and `firestore.indexes.json`, then run emulator/device tests for reverse-direction deduplication, cross-device visibility, assigned-class denial, concurrent resolution, offline retry, local audit/outbox behavior and stale-edit protection. The queue is not operational until the deployed Firebase project receives these rules and indexes.
