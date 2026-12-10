@@ -1646,6 +1646,9 @@ fun SchoolApp(initialDb: SchoolDb) {
 
 @Composable
 fun SettingsHubPage(onNavigate:(String)->Unit) {
+    val context = LocalContext.current
+    val autoSavePrefs = remember { context.getSharedPreferences("camera_setup",android.content.Context.MODE_PRIVATE) }
+    var autoTextSave by remember { mutableStateOf(autoSavePrefs.getBoolean("auto_text_save_enabled",true)) }
     val groups = listOf(
         "School & Academic" to listOf(
             "School Calendar" to "School holidays, working days and calendar",
@@ -1671,6 +1674,18 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Settings",fontSize=24.sp,fontWeight=FontWeight.Bold,color=Blue)
         Text("Tamam school configuration yahan grouped hai. Kisi option ko open karne ke liye select karein.",fontSize=13.sp,color=Color.Gray)
+        Card(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(14.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Auto Text Save",fontWeight=FontWeight.SemiBold)
+                    Text("Camera configuration form ka draft typing ke duran automatically save hoga.",fontSize=12.sp,color=Color.Gray)
+                }
+                Switch(checked=autoTextSave,onCheckedChange={ enabled ->
+                    autoTextSave=enabled
+                    autoSavePrefs.edit().putBoolean("auto_text_save_enabled",enabled).apply()
+                })
+            }
+        }
         groups.forEach { (heading,items) ->
             Text(heading,fontSize=16.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=6.dp))
             Card(Modifier.fillMaxWidth()) {
