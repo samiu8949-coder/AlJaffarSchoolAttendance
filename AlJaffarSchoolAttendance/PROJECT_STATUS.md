@@ -4,11 +4,11 @@
 
 **Status: Release candidate under development; not yet approved for live school records.**
 
-Latest verified pre-backup-fix CI run: GitHub Actions run **48557764544** (run 457), commit `1de9c73130f6f4bb2bf0163cd6de17ced3443735`.
-- Android `testDebugUnitTest`, `assembleDebug`, and `assembleRelease` completed successfully.
-- Debug APK and unsigned release APK artifacts were uploaded.
-- Firestore and Firebase Storage emulator rules tests both ran through the npm test script and passed.
-- The subsequent source change to preserve recovery copies after a failed restore rollback is newer than that CI run and still needs its own CI verification.
+Latest verified CI run: GitHub Actions run **48575778527** (run 466), commit `ff256b8fce00db6602daf54f9fd45b8a3156129a`.
+- Android `testDebugUnitTest`, `assembleDebug`, and `assembleRelease` completed successfully (`BUILD SUCCESSFUL`).
+- Debug APK and unsigned release candidate APK artifacts were uploaded.
+- Firestore emulator security checks: **19 passed**. Firebase Storage emulator security checks: **9 passed**.
+- The verified source includes restore rollback recovery-copy preservation, stale teacher-profile cleanup, Admin-only school-photo deletion, and deletion of legacy lowercase student mirror documents when the Admin revokes student-directory opt-in.
 - CI uses a placeholder Firebase configuration solely to compile. It does not validate the real school's Firebase project, real accounts, production deployment, signed APK, or physical devices.
 
 ## Implemented in source
@@ -27,7 +27,7 @@ Latest verified pre-backup-fix CI run: GitHub Actions run **48557764544** (run 4
 - XLSX import review supports header mapping, row-level validation, school-existing and file-internal duplicate checks, and Admin confirmation of valid rows.
 - Student and class attendance XLSX report exports.
 - Password-protected encrypted backup archive uses PBKDF2-HMAC-SHA256 and AES-256-GCM; includes database and private student/teacher photos, excludes device-bound face templates, validates archive paths and size limits, and stages rollback copies.
-- Restore photo URI rebasing is implemented for app-private photo files. A recent source fix preserves recovery copies if automatic rollback itself fails; its CI verification is pending.
+- Restore photo URI rebasing is implemented for app-private photo files. A recent source fix preserves recovery copies if automatic rollback itself fails; this behavior is compile/unit-test verified but still needs real-device interrupted-restore testing.
 
 ### Privacy, camera and cloud foundations
 - Guardian face-consent/withdrawal and encrypted local template storage foundations. Group-photo workflow is staff-reviewed; ML Kit face detection is not identity recognition. Automatic face identity matching and automatic face attendance remain disabled.
@@ -47,8 +47,7 @@ Latest verified pre-backup-fix CI run: GitHub Actions run **48557764544** (run 4
 
 ## Remaining release gates
 
-1. Run CI again on the latest source, including unit tests, debug/release builds, Firestore emulator tests and Storage emulator tests; resolve any failures.
-2. Complete source review and expand regression tests for import validation, database migrations, attendance cutoff/idempotency, cloud retry/conflict handling and backup/restore safety.
+1. Complete the remaining source review and expand regression tests for database migrations, attendance cutoff/idempotency, cloud retry/conflict handling and backup/restore safety. Latest CI currently passes on commit `ff256b8`.
 3. Test fresh install and supported database upgrades using synthetic data; verify Admin/Teacher permissions at every sensitive operation.
 4. Test CSV/XLSX import preview, duplicate handling, malformed/oversized files and export accuracy on Android devices.
 5. Test encrypted backup/restore on a second device, including photos, SQLite WAL/SHM state, interrupted restore and rollback failure recovery.
