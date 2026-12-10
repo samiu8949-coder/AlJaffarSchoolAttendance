@@ -64,9 +64,9 @@ This section supersedes older feature-status bullets above where they conflict. 
 - Low-attendance filter/alert below 75% in the student attendance report.
 - Attendance audit history and teacher attendance activity summary.
 - Encrypted backup archive using AES-GCM/PBKDF2 includes the SQLite database and copied student/teacher photos from app-private storage; restore rollback logic is present but still needs device verification.
-- Camera configuration screen for manually supplied RTSP/ONVIF settings. It is not a live camera viewer and does not discover/test V380 Pro devices.
+- Camera configuration includes RTSP playback and ONVIF WS-Discovery/media-profile support (HTTPS device endpoints only); no exact physical camera model has been verified and proprietary V380 P2P is not supported.
 - Face consent, encrypted template storage and privacy controls exist as foundations. ML Kit face detection is not identity recognition; no production recognition model is integrated.
-- Cloud outbox/status foundation exists. CloudSyncStatusPage explicitly reports cloud sync disabled; Firestore rules require trusted server-side claims and remain intentionally restrictive.
+- Cloud outbox/status foundation and trusted-claim-gated attendance uploads are present. Firestore rules require server-issued claims and remain intentionally restrictive; cloud behavior is not production-verified.
 - XLSX read/write utility exists in StudentXlsx.kt. The existence of the parser alone does not prove end-to-end import preview, validation, duplicate handling or UI wiring; verify those flows on-device before release.
 - Student/teacher photo URI fields and picker flows exist. The current encrypted archive includes the app-private photo directory; verify photo URI continuity after restore on a second device.
 
