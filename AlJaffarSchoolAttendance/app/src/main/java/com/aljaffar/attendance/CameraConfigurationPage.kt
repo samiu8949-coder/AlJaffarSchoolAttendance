@@ -5,6 +5,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import android.net.Uri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.rtsp.RtspMediaSource
+import androidx.media3.ui.PlayerView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,6 +50,16 @@ fun CameraConfigurationPage() {
     var status by remember { mutableStateOf("") }
     var testingId by remember { mutableStateOf("") }
     var connectionResults by remember { mutableStateOf<Map<String,String>>(emptyMap()) }
+    var streamUsername by remember { mutableStateOf("") }
+    var streamPassword by remember { mutableStateOf("") }
+    var streamPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
+    var streamCameraName by remember { mutableStateOf("") }
+    var streamStatus by remember { mutableStateOf("No RTSP stream selected.") }
+
+    DisposableEffect(streamPlayer) {
+        val activePlayer = streamPlayer
+        onDispose { activePlayer?.release() }
+    }
 
     fun persist(updated:List<SavedCamera>) {
         cameras=updated
@@ -67,6 +85,9 @@ fun CameraConfigurationPage() {
         OutlinedTextField(host,{host=it},label={Text("Camera IP address / hostname")},modifier=Modifier.fillMaxWidth(),singleLine=true)
         OutlinedTextField(port,{port=it},label={Text("Service port")},modifier=Modifier.fillMaxWidth(),singleLine=true)
         OutlinedTextField(path,{path=it},label={Text("Stream / service path (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        Text("RTSP preview credentials (used only in memory; never saved in camera settings). Leave both blank if the camera has no login.")
+        OutlinedTextField(streamUsername,{streamUsername=it},label={Text("Camera username (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        OutlinedTextField(streamPassword,{streamPassword=it},label={Text("Camera password (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
         Text("Common defaults: RTSP 554, ONVIF often 80/8080, HTTP-MJPEG often 80. Use the actual port and path supplied by the manufacturer.")
         Button(onClick={
             val p=port.toIntOrNull()
@@ -94,6 +115,51 @@ fun CameraConfigurationPage() {
                     Text("${camera.protocol} • ${camera.host}:${camera.port}${camera.path}")
                     Text(connectionResults[camera.id] ?: "Connection: Not tested",color=MaterialTheme.colorScheme.secondary)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            enabled=testingId.isBlank() && camera.protocol=="RTSP",
+                            onClick={
+                                val cleanPath=camera.path.trim().trim('/')
+                                val validPath=cleanPath.isEmpty() || cleanPath.split('/').all { it.matches(Regex("[A-Za-z0-9._~-]{1,120}")) }
+                                if(!validPath || (streamUsername.isBlank() && streamPassword.isNotBlank())) {
+                                    streamStatus="Invalid RTSP path or incomplete credentials. Enter both username and password, or leave both blank."
+                                } else {
+                                    try {
+                                        val encodedPath=cleanPath.split('/').filter { it.isNotEmpty() }.joinToString("/") { Uri.encode(it) }
+                                        val userInfo=if(streamUsername.isBlank()) "" else "${Uri.encode(streamUsername)}:${Uri.encode(streamPassword)}@"
+                                        val uri=Uri.Builder()
+                                            .scheme("rtsp")
+                                            .encodedAuthority("$userInfo${camera.host}:${camera.port}")
+                                            .encodedPath(if(encodedPath.isBlank()) "/" else "/$encodedPath")
+                                            .build()
+                                        val player=ExoPlayer.Builder(context).build()
+                                        player.addListener(object: Player.Listener {
+                                            override fun onPlaybackStateChanged(playbackState:Int) {
+                                                streamStatus=when(playbackState) {
+                                                    Player.STATE_BUFFERING -> "Connecting to ${camera.name}…"
+                                                    Player.STATE_READY -> "RTSP video connected: ${camera.name}"
+                                                    Player.STATE_ENDED -> "Stream ended: ${camera.name}"
+                                                    else -> streamStatus
+                                                }
+                                            }
+                                            override fun onPlayerError(error:PlaybackException) {
+                                                streamStatus="RTSP playback failed. Check camera RTSP settings, path, credentials and local network."
+                                            }
+                                        })
+                                        val source=RtspMediaSource.Factory()
+                                            .setForceUseRtpTcp(true)
+                                            .createMediaSource(MediaItem.fromUri(uri))
+                                        streamCameraName=camera.name
+                                        streamStatus="Connecting to ${camera.name}…"
+                                        streamPlayer=player
+                                        player.setMediaSource(source)
+                                        player.prepare()
+                                        player.playWhenReady=true
+                                    } catch(error:Exception) {
+                                        streamStatus="Could not start RTSP preview. Check the camera configuration."
+                                    }
+                                }
+                            }
+                        ) { Text("Preview RTSP") }
                         OutlinedButton(enabled=testingId.isBlank(),onClick={
                             testingId=camera.id
                             connectionResults=connectionResults+(camera.id to "Testing TCP reachability…")
@@ -110,11 +176,32 @@ fun CameraConfigurationPage() {
                 }
             }
         }
+        if(streamPlayer!=null) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Text("Live RTSP preview — $streamCameraName",fontWeight=FontWeight.Bold)
+                    AndroidView(
+                        modifier=Modifier.fillMaxWidth().height(220.dp),
+                        factory={ viewContext -> PlayerView(viewContext).apply { useController=true; player=streamPlayer } },
+                        update={ it.player=streamPlayer }
+                    )
+                    Text(streamStatus,color=MaterialTheme.colorScheme.secondary)
+                    OutlinedButton(onClick={
+                        streamPlayer=null
+                        streamStatus="Stream stopped."
+                    }) { Text("Stop Stream") }
+                }
+            }
+        } else if(streamStatus.isNotBlank()) {
+            Text(streamStatus,color=MaterialTheme.colorScheme.secondary)
+        }
         HorizontalDivider()
         Text("Compatibility & security",fontWeight=FontWeight.Bold)
         Text("This is a general IP-camera configuration layer, not a guarantee every camera can stream. RTSP, ONVIF and MJPEG are common standards; cameras using private cloud/P2P apps or proprietary protocols may not allow direct local connection.")
         Text("Test Network checks only whether the IP/port accepts a TCP connection. It does not confirm video, login, ONVIF discovery or stream decoding.")
         Text("Camera and phone/tablet should share a reachable LAN. Router client isolation, VLAN/firewall rules, disabled services or changed ports can block access.")
+        Text("This app can play a camera's direct RTSP stream when the camera exposes a compatible local RTSP endpoint. It forces RTP over TCP for networks where UDP media is blocked. ONVIF discovery/configuration and proprietary V380 cloud/P2P login are not implemented; an ONVIF camera must supply its RTSP stream URI separately.")
+        Text("RTSP credentials entered above are held only in this screen's memory and are not written to SharedPreferences. They are cleared when this screen is destroyed. Use a dedicated camera account with view-only permission.")
         Text("Credentials are not collected or stored. Do not expose camera ports to the public internet; prefer a trusted VPN. Use cameras only in authorized school areas and inform staff/guardians as required.")
     }
 }
