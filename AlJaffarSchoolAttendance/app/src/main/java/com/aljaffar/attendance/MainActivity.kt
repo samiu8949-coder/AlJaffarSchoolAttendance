@@ -282,7 +282,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         )
     }
 
-    /** Admin chooses which version becomes authoritative after a conflict is reviewed. */
+    /** Admin or the assigned class teacher chooses which version becomes authoritative after review. */
     fun resolveAttendanceConflict(conflictId:Long, keepLocal:Boolean, actorRole:String, teacherId:Long?=null):Boolean {
         if(conflictId<=0L || (actorRole!="Admin" && actorRole!="Teacher")) return false
         if(actorRole=="Teacher" && (teacherId==null || !permission(teacherId,"attendance"))) return false
@@ -327,6 +327,16 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
                     put("last_error","");put("created_at",now)
                 }
                 database.insertWithOnConflict("sync_outbox",null,outbox,SQLiteDatabase.CONFLICT_REPLACE)
+                val name=database.rawQuery("SELECT name FROM students WHERE id=?",arrayOf(studentId.toString())).use {
+                    if(it.moveToFirst()) it.getString(0) ?: "" else ""
+                }
+                val audit=ContentValues().apply {
+                    put("student_id",studentId);put("student_name",name);put("day",day)
+                    put("old_status",conflict[2]);put("new_status",conflict[2])
+                    put("changed_at",now);put("actor_role","$actorRole (kept local cloud conflict)")
+                    if(teacherId!=null) put("teacher_id",teacherId)
+                }
+                database.insert("attendance_audit",null,audit)
             } else {
                 val values=ContentValues().apply {
                     put("status",conflict[4]);put("marked_at",conflict[5])
@@ -338,7 +348,8 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
                 val audit=ContentValues().apply {
                     put("student_id",studentId);put("student_name",name);put("day",day)
                     put("old_status",conflict[2]);put("new_status",conflict[4])
-                    put("changed_at",now);put("actor_role","Admin (accepted cloud conflict)")
+                    put("changed_at",now);put("actor_role","$actorRole (accepted cloud conflict)")
+                    if(teacherId!=null) put("teacher_id",teacherId)
                 }
                 database.insert("attendance_audit",null,audit)
             }
