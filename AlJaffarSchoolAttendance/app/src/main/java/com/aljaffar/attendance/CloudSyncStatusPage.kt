@@ -19,6 +19,14 @@ import com.google.firebase.auth.FirebaseAuth
 @Composable
 fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = -1L) {
     val context = LocalContext.current
+    if(db.branchId!="main") {
+        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Branch cloud sync is not configured",fontSize=21.sp,fontWeight=FontWeight.Bold)
+            Text("This branch is safely isolated in its own local database. Cloud upload/download is disabled here so its records cannot be mixed with the Main Campus Firebase collection.")
+            Text("To enable cloud sync for this branch, its branchId claim, Firestore branch paths, and deployed security rules must be provisioned and tested first.",color=MaterialTheme.colorScheme.error)
+        }
+        return
+    }
     val allowedGrade = remember(role, teacherId) { if (role == "Teacher") db.teacherAssignedGrade(teacherId) else null }
     var refresh by remember { mutableIntStateOf(0) }
     var authEmail by remember { mutableStateOf("Checking Firebase account…") }
