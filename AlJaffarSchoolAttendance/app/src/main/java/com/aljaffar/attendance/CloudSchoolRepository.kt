@@ -70,14 +70,14 @@ class CloudSchoolRepository(
         val uid = requireSignedInUid()
         val data = hashMapOf<String, Any>(
             "localId" to student.id,
-            "registrationNumber" to student.reg,
+            "registrationNumber" to student.reg.trim().uppercase(Locale.US),
             "name" to student.name,
             "className" to student.grade,
             "updatedBy" to uid,
             "schemaVersion" to 1
         )
         schoolDocument(schoolId).collection("students")
-            .document("student-${student.reg}")
+            .document("student-${student.reg.trim().uppercase(Locale.US)}")
             .set(data, SetOptions.merge()).await()
     }
 
@@ -86,7 +86,7 @@ class CloudSchoolRepository(
         require(registrationNumber.matches(Regex("[A-Za-z0-9_-]{1,100}"))) { "Invalid student registration number." }
         requireSignedInUid()
         schoolDocument(schoolId).collection("students")
-            .document("student-$registrationNumber")
+            .document("student-${registrationNumber.trim().uppercase(Locale.US)}")
             .delete().await()
     }
 
@@ -97,10 +97,11 @@ class CloudSchoolRepository(
         val uid = requireSignedInUid()
         require(status in setOf("Present", "Absent", "Late")) { "Attendance status must be Present, Absent or Late." }
         validateDay(day)
-        val recordId = "${student.reg}_$day"
+        val canonicalRegistration = student.reg.trim().uppercase(Locale.US)
+        val recordId = "${canonicalRegistration}_$day"
         val data = hashMapOf<String, Any>(
             "localStudentId" to student.id,
-            "registrationNumber" to student.reg,
+            "registrationNumber" to canonicalRegistration,
             "studentName" to student.name,
             "className" to student.grade,
             "day" to day,
