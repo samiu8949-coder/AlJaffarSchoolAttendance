@@ -134,8 +134,8 @@ This section supersedes older status bullets above where they conflict.
 
 ### Still-open release blockers
 1. Select and license a real on-device face embedding model, then implement enrollment, threshold calibration, false-match/liveness evaluation and explicit teacher confirmation before any identity-based attendance.
-2. Complete ONVIF authenticated media-profile and stream-URI retrieval; verify RTSP against the exact school camera/NVR models, including the user's V380 Pro model and firmware.
-3. Complete historical attendance/report cloud downloads, teacher profile sync and versioned conflict resolution.
+2. Verify ONVIF HTTPS authentication, media-profile lookup and RTSP URI retrieval against the actual school camera/NVR models; verify direct RTSP playback, including whether the exact V380 Pro model/firmware exposes a local RTSP endpoint.
+3. Complete teacher profile synchronization and versioned cloud conflict review; historical attendance/report downloads are now implemented for assigned teachers.
 4. Resolve remaining cloud security and deployment tasks: deploy trusted rules/indexes, run emulator tests and verify cross-school/class denial using synthetic accounts.
 5. Build and test the latest source, database migrations, group-photo review, RTSP playback, ONVIF discovery, backup/restore, cutoff scheduling and permissions on actual school devices.
 6. Produce and verify the final release APK only after the above work and final testing.
