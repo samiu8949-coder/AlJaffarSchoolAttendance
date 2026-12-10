@@ -1569,7 +1569,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Biometric Privacy" -> if(role=="Admin") BiometricPrivacyPage(db) else AccessDenied()
                     "Face Model" -> if(role=="Admin") FaceModelFoundationPage() else AccessDenied()
                     "Cloud Sync" -> if(role=="Admin" || (role=="Teacher" && db.permission(teacherId,"attendance"))) CloudSyncStatusPage(db,role,teacherId) else AccessDenied()
-                    "Conflicts" -> if(role=="Admin" || (role=="Teacher" && db.permission(teacherId,"attendance"))) AttendanceConflictReviewPage(db,role,teacherId) else AccessDenied()
+                    "Conflicts" -> if(db.branchId=="main" && (role=="Admin" || (role=="Teacher" && db.permission(teacherId,"attendance")))) AttendanceConflictReviewPage(db,role,teacherId) else AccessDenied()
                     "CCTV Setup" -> if(role=="Admin") CameraConfigurationPage() else AccessDenied()
                     "Notifications" -> if(role=="Admin") SchoolNotificationPage() else AccessDenied()
                     "Parent Notifications" -> if(role=="Admin") ParentNotificationCenterPage(db) else AccessDenied()
