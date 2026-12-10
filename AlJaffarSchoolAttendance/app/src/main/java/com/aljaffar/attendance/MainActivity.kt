@@ -164,6 +164,12 @@ data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int,val late:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else (present+late)*100.0/markedDays }
 
 class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 17) {
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        // Reduce recovery of deleted student/guardian fields from freed SQLite pages.
+        db.execSQL("PRAGMA secure_delete=ON")
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT, active INTEGER NOT NULL DEFAULT 1, photo_uri TEXT)")
         db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT, password_change_required INTEGER NOT NULL DEFAULT 0, firebase_uid TEXT UNIQUE, photo_uri TEXT)")
