@@ -354,11 +354,14 @@ fun FaceCameraScreen(
         var executor: ExecutorService? = null
         var detector: FaceDetector? = null
         var provider: ProcessCameraProvider? = null
+        var disposed = false
         if (hasPermission && consentConfirmed && consentedStudents.isNotEmpty() && previewView != null) {
             val future = ProcessCameraProvider.getInstance(context)
             future.addListener({
+                if(disposed) return@addListener
                 try {
                     val cameraProvider = future.get()
+                    if(disposed) return@addListener
                     provider = cameraProvider
                     executor = Executors.newSingleThreadExecutor()
                     detector = FaceDetection.getClient(
@@ -391,6 +394,7 @@ fun FaceCameraScreen(
             }, ContextCompat.getMainExecutor(context))
         }
         onDispose {
+            disposed = true
             provider?.unbindAll()
             detector?.close()
             executor?.shutdown()
