@@ -355,3 +355,10 @@ These are external access, hardware, licensing or credential gates, not missing 
 - Corrected the XLSX/CSV shared row-review logic so duplicate keys already present in the school's database are reported separately from duplicate keys repeated within the imported file.
 - File-level registration/B-Form keys are reserved only after a row passes all validation, so an invalid row cannot block a later valid row.
 - This resolves two unit-test failures in the latest CI run; the updated commit is awaiting its automated build/test result.
+
+
+## Teacher linking and ONVIF safety fixes — 2026-12-10
+
+- Fixed Admin teacher save feedback so a successful Firebase UID link is recognized as success instead of being converted by a null-coalescing fallback into a false failure message. The UID link itself was already written; the UI now reports its actual result and only clears the form on success.
+- Removed a redundant nullable check after trusted teacher validation and made ONVIF discovery safely skip UDP replies whose source host address is unavailable.
+- These are source fixes; the current automated CI run will verify compilation and unit/security tests after the coding pass.
