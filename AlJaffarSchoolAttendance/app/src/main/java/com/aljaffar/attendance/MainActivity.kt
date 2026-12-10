@@ -1704,6 +1704,7 @@ fun SchoolApp(db: SchoolDb) {
     var saved by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("My Teacher Account",fontSize=22.sp,fontWeight=FontWeight.Bold)
+        TeacherCloudProfileCard(db,teacherId)
         if(db.teacherNeedsPasswordChange(teacherId)) Text("Security notice: Your password is still the temporary default. Change it now to continue using the app.",color=Orange,fontWeight=FontWeight.SemiBold)
         OutlinedTextField(username,{username=it},label={Text("Login username")},modifier=Modifier.fillMaxWidth())
         OutlinedTextField(oldPassword,{oldPassword=it},label={Text("Current password")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
