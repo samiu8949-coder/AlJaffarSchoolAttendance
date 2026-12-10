@@ -50,7 +50,13 @@ jobs:
         working-directory: AlJaffarSchoolAttendance
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease
+      - name: Upload release candidate APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: al-jaffar-release-unsigned-apk
+          path: AlJaffarSchoolAttendance/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -71,8 +77,8 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - name: Install rules test dependencies
         run: npm install --prefix tools/firebase-rules-tests --no-audit --no-fund
       - name: Run Firestore security rules tests
-        run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-al-jaffar-attendance "npm test --prefix tools/firebase-rules-tests"
+        run: npx --yes firebase-tools@latest emulators:exec --only firestore,storage --project demo-al-jaffar-attendance "npm test --prefix tools/firebase-rules-tests"
