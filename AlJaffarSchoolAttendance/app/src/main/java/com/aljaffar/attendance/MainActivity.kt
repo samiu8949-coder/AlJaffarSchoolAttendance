@@ -1438,7 +1438,7 @@ fun SchoolApp(db: SchoolDb) {
                                                 schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}")) &&
                                                 localTeacher!=null &&
                                                 localTeacher.grade.trim() in classIds
-                                            if(!trustedTeacher || localTeacher==null) {
+                                            if(!trustedTeacher) {
                                                 auth.signOut()
                                                 error="Teacher cloud account is not trusted, linked by Admin, or assigned to this local teacher's class."
                                             } else if(db.teacherNeedsPasswordChange(localTeacher.id)) {
@@ -1789,11 +1789,15 @@ fun SchoolApp(db: SchoolDb) {
                     else db.updateTeacher(editingId,name,father,cnic,qual,grade,photoUri)
                 if(ok) {
                     val linkedTeacherId=if(creating) db.teachers().firstOrNull { it.cnic==cnic.trim() }?.id else editingId
-                    val linkError=linkedTeacherId?.let { db.linkTeacherFirebaseUid(it,firebaseUid) } ?: "Teacher was saved but its local record could not be found."
-                    if(linkError==null) {
-                        feedback=if(creating) "Teacher added. Username: $cnic • One-time temporary password: ${db.lastTemporaryTeacherPassword}" else "Teacher profile and Firebase link updated."
-                        clearForm()
-                    } else feedback="Teacher profile saved, but Firebase link was not saved: $linkError"
+                    if(linkedTeacherId==null) {
+                        feedback="Teacher profile saved, but its local record could not be found for Firebase linking."
+                    } else {
+                        val linkError=db.linkTeacherFirebaseUid(linkedTeacherId,firebaseUid)
+                        if(linkError==null) {
+                            feedback=if(creating) "Teacher added. Username: $cnic • One-time temporary password: ${db.lastTemporaryTeacherPassword}" else "Teacher profile and Firebase link updated."
+                            clearForm()
+                        } else feedback="Teacher profile saved, but Firebase link was not saved: $linkError"
+                    }
                     onChange()
                 } else feedback="Could not save. Check required fields and duplicate CNIC."
             }
