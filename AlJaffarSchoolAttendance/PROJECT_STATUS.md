@@ -326,3 +326,9 @@ These are external access, hardware, licensing or credential gates, not missing 
 - Backup archive creation and restore now share 100 MB expanded-content and 5,000-entry bounds. Archive creation also rejects photo paths resolving outside the private photo directory; restore limits the manifest to 64 bytes.
 - Restore creates its database/photo rollback snapshots only after a successful WAL checkpoint and database close. If rollback itself fails, the backup copies are retained for recovery rather than deleted.
 - These changes are source implementation updates. They still require the final automated build/unit/security run and physical device acceptance after the coding pass.
+
+
+## Trusted Admin login and claims validation — 2026-12-10
+- Admin sign-in now refreshes the Firebase ID token and requires server-issued `role=admin`, a valid `schoolId` and `cloudSyncEnabled=true` before opening Admin screens. Email/password authentication alone is not treated as proof of school Admin authority.
+- Teacher cloud sync requires the same trusted school scope plus the local Firebase UID link and local attendance permission. Teacher outbox processing is restricted to claimed classes.
+- The custom-claims provisioning script now enforces the Firestore class query ceiling (maximum 30 classes), 80 characters per class and 500 total class-name characters to avoid unusable/oversized claims.

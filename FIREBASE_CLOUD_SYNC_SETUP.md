@@ -33,7 +33,7 @@ Review the deployment output and Firebase Console rules pages. Do not replace re
 
 ## 3. Trusted identity claims (server-side only)
 
-Never let the Android client or an ordinary user assign their own school, role or class permissions. The ID token must contain:
+Never let the Android client or an ordinary user assign their own school, role or class permissions. The ID token must contain. The Android Admin sign-in also checks the refreshed server-issued Admin role, school ID and cloud-sync claim before opening Admin screens:
 
 - `schoolId`: stable string, 3–64 characters, matching `[A-Za-z0-9_-]+`
 - `role`: `admin` or `teacher`

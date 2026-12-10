@@ -31,8 +31,13 @@ if (!/^[A-Za-z0-9_-]{3,64}$/.test(schoolId)) {
 }
 
 const classIds = [...new Set(rawClasses.split(",").map((value) => value.trim()).filter(Boolean))];
-if (role === "teacher" && (classIds.length === 0 || classIds.some((value) => value.length > 80))) {
-  throw new Error("A teacher must have at least one class; each class name must be 1-80 characters.");
+if (role === "teacher" && (
+  classIds.length === 0 ||
+  classIds.length > 30 ||
+  classIds.some((value) => value.length > 80) ||
+  classIds.reduce((total, value) => total + value.length, 0) > 500
+)) {
+  throw new Error("A teacher must have 1-30 classes; each class name must be 1-80 characters and total class-name length must not exceed 500 characters.");
 }
 if (role === "admin" && classIds.length > 0) {
   throw new Error("Do not pass class names for an admin account.");
