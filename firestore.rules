@@ -162,8 +162,13 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'state', 'resolution', 'resolvedBy', 'resolvedAt'
           ])
-          && request.resource.data.state == 'RESOLVED'
-          && request.resource.data.resolution in ['VERSION_1', 'VERSION_2']
+          && request.resource.data.state in ['RESOLVED', 'SUPERSEDED']
+          && (
+            (request.resource.data.state == 'RESOLVED'
+              && request.resource.data.resolution in ['VERSION_1', 'VERSION_2'])
+            || (request.resource.data.state == 'SUPERSEDED'
+              && request.resource.data.resolution == 'NEW_LOCAL_EDIT')
+          )
           && request.resource.data.resolvedBy == request.auth.uid
           && request.resource.data.resolvedAt is timestamp;
         allow delete: if false;
