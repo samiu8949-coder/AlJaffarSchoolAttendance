@@ -1,44 +1,39 @@
-# V380 Pro camera integration plan
+# V380 Pro Camera Integration — Current Status
 
-## Current decision
-The school has a camera using the V380 Pro app, but its exact hardware model, chipset and firmware are unknown. Therefore the Android app must not assume that this camera exposes RTSP or ONVIF. The implementation target is a LAN-first adapter that can be enabled only after the actual device passes a stream test.
+## Device compatibility boundary
 
-## What vendor/platform documentation says
-- V380 platform networking documentation lists RTSP and ONVIF among supported protocols, but explicitly says ONVIF is supported only on Anyka and GM solution variants. It also notes some Anyka 2505 / GM 3505 firmware builds do not expose RTSP without a vendor firmware package.
-- V380 support's ONVIF instructions say the ONVIF switch appears in the app only when the device firmware supports it: Settings > Advanced settings > ONVIF setting.
-- V380 support's NVR guide recommends same LAN/gateway and ONVIF port 8899. Its manual guide lists H.264, TCP and optional /live/ch00_1 stream path.
-- These are platform-family capabilities, not proof that this school's unknown camera supports them.
+The school uses the V380 Pro app, but the exact camera model, hardware revision and firmware are not known. V380 Pro is an app/platform name, not a unique hardware model. The Android app must not assume that this particular camera exposes RTSP or ONVIF.
 
-## School-side discovery checklist
-1. Open V380 Pro app and open the camera's Settings > Advanced settings. Record whether an ONVIF setting is visible and enabled.
-2. Open device information/about and record equipment/model ID, firmware/software version and UID. Do not post the UID, passwords or QR code publicly.
-3. In the school router's connected-device list, find the camera's LAN IP and reserve that IP (DHCP reservation).
-4. Keep camera and Android viewing device on the same trusted school LAN/VLAN for first test. Disable AP/client isolation for that trusted camera VLAN only; do not expose the camera directly to the public internet.
-5. If ONVIF is available, test discovery with an ONVIF-compatible NVR/client. Vendor guidance commonly uses ONVIF port 8899; verify on this exact camera rather than hard-coding.
-6. If RTSP is enabled, test the vendor-documented stream path with VLC on the same LAN. V380 vendor help identifies /live/ch00_1 as a main/master stream and /live/ch00_0 as a substream in its NVR troubleshooting guidance. The exact port, credentials and stream availability must be confirmed from the device.
-7. Record codec (prefer H.264 for broad compatibility), resolution, frame rate, audio availability and whether the stream remains stable for at least 30 minutes.
+## Implemented in the Android source
 
-## Planned app architecture after successful test
-- Add Camera Settings for Admin only: display name, protocol (ONVIF discovery or manual RTSP), LAN host, port, stream path, username/password, enabled state.
-- Store credentials encrypted using Android Keystore-backed encryption; never write credentials to source control, logs, analytics or plain preferences.
-- Discover ONVIF devices on the local network where Android multicast/network restrictions permit. Use ONVIF only for discovery/device profile and obtain the media stream URI from the camera.
-- Use an RTSP-capable playback component for the returned stream URI. Keep the stream LAN-only by default; do not relay video to Firebase/cloud.
-- Keep the V380 Pro app as fallback if the camera is P2P/cloud-only or lacks compatible local protocols.
-- Add explicit connection status, timeout, retry/backoff and manual camera removal.
-- Do not run face recognition or attendance automation on camera footage until consent, accuracy, retention, human review and security controls are implemented. Manual attendance remains available.
+- Admin-only camera configuration for supported local protocols.
+- Direct RTSP playback through Media3 when a compatible local RTSP stream is available.
+- ONVIF WS-Discovery on the current Wi-Fi/LAN.
+- ONVIF WS-Security authentication, media-profile lookup and RTSP URI retrieval for discovered HTTPS ONVIF device endpoints.
+- Preview username/password fields are transient and are not persisted in camera preferences.
+- Cleartext HTTP camera control remains blocked by the app's network policy.
+- Proprietary V380 Pro cloud/P2P login is not implemented.
+
+## Verify the actual school camera
+
+1. In V380 Pro, open Settings → Advanced settings and check whether an ONVIF option is present. Its presence depends on the camera firmware.
+2. Check device information for exact model, hardware solution and firmware version. Do not share the UID, QR code or password publicly.
+3. Find the camera's LAN IP in the router and reserve it with DHCP.
+4. Connect the Android device and camera to the same trusted LAN. Guest Wi-Fi/client isolation or VLAN rules may block discovery.
+5. If ONVIF is enabled, test discovery and media-profile retrieval on this exact device.
+6. If RTSP is exposed, verify the actual stream URI, credentials, codec, resolution and stability with a trusted LAN client before entering it in the app.
+7. Keep camera access LAN-only; do not expose RTSP ports to the public internet.
 
 ## Compatibility outcomes
-- ONVIF present + RTSP stream verified: integrate as ONVIF-discovered RTSP camera.
-- ONVIF absent but RTSP verified: allow Admin manual RTSP setup.
-- Both absent: no direct third-party live integration is supported by this app for this unit; use V380 Pro app or replace/upgrade with a model whose exact datasheet confirms ONVIF/RTSP.
-- Avoid unofficial SD-card configuration hacks or firmware flashing. They can brick the camera, weaken security or be incompatible with this board/firmware.
 
-## Sources reviewed
-- V380 network protocol support and chipset/firmware caveats: https://v380.org/network-setting/
-- V380 ONVIF toggle availability: https://v380.net/docs/other-questions/nvr-issues/onvif-function
-- V380 official NVR setup: https://www.v380camera.com/en/article/how-to-add-cameras-to-nvr
-- V380 official manual NVR connection parameters: https://www.v380camera.com/en/article/nvr-manual-connection-method
-- V380 official NVR troubleshooting stream paths: https://www.v380camera.com/en/article/nvr-found-device-ip-but-failed-to-connect
+- ONVIF + RTSP available and verified: use ONVIF discovery and the returned stream URI.
+- RTSP only: use Admin manual RTSP configuration after a successful stream test.
+- Neither protocol available: direct live viewing in this app is unsupported for this unit; keep using the V380 Pro app or select a camera with documented ONVIF/RTSP support.
+
+## Privacy and attendance boundary
+
+Camera connectivity does not authorize biometric identification. Face identity matching remains disabled pending a licensed and validated model, guardian consent, liveness/false-match evaluation and teacher confirmation. Manual attendance remains available.
 
 ## Status
-Planning document only. No camera has been discovered or tested, and no live video integration is claimed.
+
+The RTSP and HTTPS ONVIF source implementation exists, but **no physical school camera/NVR has been tested**. Exact model/firmware compatibility, credentials, stream stability and Wi-Fi behavior remain external acceptance tests.
