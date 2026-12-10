@@ -95,7 +95,7 @@ class CloudSchoolRepository(
         validateStudent(student)
         validateMarkedAt(markedAt)
         val uid = requireSignedInUid()
-        require(status == "Present" || status == "Absent") { "Attendance status must be Present or Absent." }
+        require(status in setOf("Present", "Absent", "Late")) { "Attendance status must be Present, Absent or Late." }
         validateDay(day)
         val recordId = "${student.reg}_$day"
         val data = hashMapOf<String, Any>(
