@@ -931,7 +931,7 @@ fun SchoolApp(db: SchoolDb) {
                     "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,teacherId,{refresh++}) else AccessDenied()
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Attendance Timing" -> if(role=="Admin") AttendanceTimingPage() else AccessDenied()
-                    "Face Scan" -> if(role=="Admin" || db.permission(teacherId,"attendance")) FaceCameraScreen() else AccessDenied()
+                    "Face Scan" -> if(role=="Admin" || db.permission(teacherId,"attendance")) FaceCameraScreen(db,role,teacherId,{refresh++}) else AccessDenied()
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db,role,teacherId,refresh) else AccessDenied()
                     "Student Report" -> if(role=="Admin" || db.permission(teacherId,"reports")) StudentAttendanceReportPage(db,role,teacherId,refresh) else AccessDenied()
                     "Attendance Audit" -> if(role=="Admin") AttendanceAuditPage(db) else AccessDenied()
