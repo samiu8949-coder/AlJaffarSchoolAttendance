@@ -63,9 +63,9 @@ private val Green = Color(0xFF20A96B)
 private val Orange = Color(0xFFFF9F1C)
 private val Purple = Color(0xFF7954E8)
 
-private fun recoverInterruptedSchoolRestore(context: android.content.Context) {
+private fun recoverInterruptedSchoolRestore(context: android.content.Context, databaseName:String="aljaffar_school.db", photoDirectoryName:String="school_photos", recoveryFolder:String="restore_recovery") {
     val cache=context.cacheDir
-    val recoveryDir=java.io.File(context.filesDir,"restore_recovery_${db.branchId}")
+    val recoveryDir=java.io.File(context.filesDir,recoveryFolder)
     val marker=java.io.File(recoveryDir,"restore_in_progress.flag")
     val markerTemp=java.io.File(recoveryDir,"restore_in_progress.tmp")
     val previous=java.io.File(recoveryDir,"before_restore.db")
@@ -75,7 +75,7 @@ private fun recoverInterruptedSchoolRestore(context: android.content.Context) {
             val split=line.split("=",limit=2)
             if(split.size==2) split[0] to split[1] else null
         }.toMap()
-        val live=context.getDatabasePath(db.databaseName)
+        val live=context.getDatabasePath(databaseName)
         val livePhotos=java.io.File(context.filesDir,photoDirectoryName)
         val databaseFlag=flags["databaseExists"]
         val photosFlag=flags["photosExist"]
@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 701)
             }
         }
-        val recoveryError=runCatching { recoverInterruptedSchoolRestore(this) }.exceptionOrNull()
+        val recoveryError=runCatching { SchoolBranchRegistry.all(this).forEach { branch -> recoverInterruptedSchoolRestore(this,branch.databaseName,if(branch.id=="main") "school_photos" else "school_photos_${branch.id}","restore_recovery_${branch.id}") } }.exceptionOrNull()
         if(recoveryError!=null) {
             setContent {
                 MaterialTheme {
