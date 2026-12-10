@@ -140,7 +140,7 @@ data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val mar
 data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int,val late:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else (present+late)*100.0/markedDays }
 
-class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 14) {
+class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 15) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT, active INTEGER NOT NULL DEFAULT 1, photo_uri TEXT)")
         db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT, password_change_required INTEGER NOT NULL DEFAULT 0, firebase_uid TEXT UNIQUE)")
@@ -170,6 +170,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         if (oldVersion < 12) db.execSQL("CREATE TABLE IF NOT EXISTS cloud_student_sync(student_id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, synced_at TEXT NOT NULL)")
         if (oldVersion < 13) db.execSQL("ALTER TABLE teachers ADD COLUMN firebase_uid TEXT")
         if (oldVersion < 14) db.execSQL("ALTER TABLE cloud_student_sync ADD COLUMN registration_number TEXT NOT NULL DEFAULT ''")
+        if (oldVersion < 15) db.execSQL("UPDATE students SET reg=upper(trim(reg)) WHERE reg IS NOT NULL AND trim(reg)<>''")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
     }
 
@@ -294,7 +295,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
                 if(matchingIds.size>1) return@forEach
                 val existingId=matchingIds.firstOrNull()
                 val values=ContentValues().apply {
-                    put("reg",reg);put("name",name.trim());put("grade",grade.trim());put("active",1)
+                    put("reg",reg.trim().uppercase(Locale.US));put("name",name.trim());put("grade",grade.trim());put("active",1)
                 }
                 if(existingId==null) {
                     values.put("father","");values.put("bform","");values.put("phone","")
@@ -405,13 +406,13 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
     }
     fun addStudent(reg:String,name:String,father:String,bform:String,grade:String,phone:String,photoUri:String):Boolean {
         if(studentNumberExists(reg,bform)!=null) return false
-        val v=ContentValues().apply { put("reg",reg.trim());put("name",name.trim());put("father",father.trim());put("bform",bform.trim());put("grade",grade);put("phone",phone.trim());put("photo_uri",photoUri) }
+        val v=ContentValues().apply { put("reg",reg.trim().uppercase(Locale.US));put("name",name.trim());put("father",father.trim());put("bform",bform.trim());put("grade",grade);put("phone",phone.trim());put("photo_uri",photoUri) }
         return writableDatabase.insert("students",null,v) != -1L
     }
     fun updateStudent(id:Long,reg:String,name:String,father:String,bform:String,grade:String,phone:String,photoUri:String):String? {
         if(name.isBlank()) return "Student name is required."
         studentNumberExists(reg,bform,id)?.let { return it }
-        val v=ContentValues().apply { put("reg",reg.trim());put("name",name.trim());put("father",father.trim());put("bform",bform.trim());put("grade",grade);put("phone",phone.trim());put("photo_uri",photoUri) }
+        val v=ContentValues().apply { put("reg",reg.trim().uppercase(Locale.US));put("name",name.trim());put("father",father.trim());put("bform",bform.trim());put("grade",grade);put("phone",phone.trim());put("photo_uri",photoUri) }
         return if(writableDatabase.update("students",v,"id=? AND active=1",arrayOf(id.toString()))>0) null else "Student could not be updated."
     }
     fun archiveStudent(id:Long):Boolean {
@@ -433,7 +434,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             }
             rows.forEach { row ->
                 if(row.size>=6 && row[1].isNotBlank()) {
-                    val regValue=row[0].trim()
+                    val regValue=row[0].trim().uppercase(Locale.US)
                     val bformValue=row[3].trim()
                     val regKey=regValue.lowercase()
                     val bformKey=bformValue.lowercase()
