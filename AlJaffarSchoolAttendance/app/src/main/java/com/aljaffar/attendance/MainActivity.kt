@@ -1916,12 +1916,21 @@ fun BackupRestorePage(db: SchoolDb) {
             scope.launch {
                 val result=withContext(Dispatchers.IO) { runCatching {
                     val file=context.getDatabasePath("aljaffar_school.db")
-                    db.writableDatabase.rawQuery("PRAGMA wal_checkpoint(FULL)",null).use { it.moveToFirst() }
-                    val bytes=file.readBytes()
-                    val archive=SchoolBackup.createArchive(bytes,java.io.File(context.filesDir,"school_photos"))
-                    val encrypted=SchoolBackup.encrypt(archive,backupPassword)
-                    context.contentResolver.openOutputStream(uri)?.use { it.write(encrypted) } ?: error("Backup file save nahi ho saki.")
-                    "Encrypted backup successfully saved. Password safe rakhein."
+                    val checkpointed=db.writableDatabase.rawQuery("PRAGMA wal_checkpoint(FULL)",null).use {
+                        it.moveToFirst() && it.getInt(0)==0
+                    }
+                    require(checkpointed) { "Database is busy; backup dobara try karein." }
+                    db.close()
+                    try {
+                        require(file.isFile && file.length()>0L) { "School database file nahi mili." }
+                        val bytes=file.readBytes()
+                        val archive=SchoolBackup.createArchive(bytes,java.io.File(context.filesDir,"school_photos"))
+                        val encrypted=SchoolBackup.encrypt(archive,backupPassword)
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(encrypted) } ?: error("Backup file save nahi ho saki.")
+                        "Encrypted backup successfully saved. Password safe rakhein."
+                    } finally {
+                        db.writableDatabase
+                    }
                 }.getOrElse { "Backup failed: ${it.localizedMessage}" } }
                 message=result;busy=false;backupPassword=""
             }
@@ -1951,13 +1960,19 @@ fun BackupRestorePage(db: SchoolDb) {
                     require(found.containsAll(required)) { "Backup file mein required school tables nahi hain." }
                     val live=context.getDatabasePath("aljaffar_school.db")
                     val previous=java.io.File(context.cacheDir,"before_restore.db")
+                    val livePhotos=java.io.File(context.filesDir,"school_photos")
+                    val previousPhotos=java.io.File(context.cacheDir,"before_restore_photos")
+                    previousPhotos.deleteRecursively()
                     if(live.exists()) live.copyTo(previous,overwrite=true)
+                    if(isArchive && livePhotos.exists()) livePhotos.copyRecursively(previousPhotos,overwrite=true)
                     db.close()
                     try {
                         if(isArchive) {
                             val restoreDir=java.io.File(context.cacheDir,"restore_apply").apply { mkdirs() }
                             val stagedDb=java.io.File(restoreDir,"school.db")
-                            SchoolBackup.restoreArchive(plain,stagedDb,java.io.File(context.filesDir,"school_photos"))
+                            stagedDb.delete()
+                            SchoolBackup.restoreArchive(plain,stagedDb,livePhotos)
+                            require(stagedDb.isFile && stagedDb.length()>0L) { "Restored database stage is missing." }
                             stagedDb.copyTo(live,overwrite=true)
                         } else temp.copyTo(live,overwrite=true)
                         db.writableDatabase
@@ -1965,12 +1980,20 @@ fun BackupRestorePage(db: SchoolDb) {
                         db.deleteAllFaceTemplates()
                         runCatching { SecureFaceTemplateCrypto.deleteKey() }
                         previous.delete()
+                        previousPhotos.deleteRecursively()
                         "Restore successful. App data updated. Face templates were excluded and must be re-enrolled on this device."
                     } catch(e:Exception) {
-                        if(previous.exists()) previous.copyTo(live,overwrite=true)
+                        if(previous.exists()) previous.copyTo(live,overwrite=true) else live.delete()
+                        if(isArchive) {
+                            livePhotos.deleteRecursively()
+                            if(previousPhotos.exists()) previousPhotos.copyRecursively(livePhotos,overwrite=true)
+                        }
                         db.writableDatabase
                         throw e
-                    } finally { temp.delete() }
+                    } finally {
+                        temp.delete()
+                        previousPhotos.deleteRecursively()
+                    }
                 }.getOrElse { "Restore failed: ${it.localizedMessage}" } }
                 message=result;busy=false;backupPassword=""
             }

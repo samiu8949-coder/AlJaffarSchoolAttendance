@@ -85,7 +85,7 @@ fun CameraConfigurationPage() {
         OutlinedTextField(model,{model=it},label={Text("Model / firmware (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
         Text("Network protocol")
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            listOf("RTSP","ONVIF","HTTP-MJPEG").forEach { item ->
+            listOf("RTSP","ONVIF").forEach { item ->
                 FilterChip(selected=protocol==item,onClick={protocol=item;port=when(item){"RTSP"->"554";"ONVIF"->"80";else->"80"}},label={Text(item)})
             }
         }
