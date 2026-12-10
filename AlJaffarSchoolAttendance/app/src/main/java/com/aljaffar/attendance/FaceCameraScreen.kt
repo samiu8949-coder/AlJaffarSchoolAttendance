@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
@@ -179,7 +181,7 @@ fun FaceCameraScreen(
     val canMark = consentConfirmed && photoFaces.isNotEmpty() && assignedIds.isNotEmpty() && !hasDuplicates &&
         assignedIds.all { id -> consentedStudents.any { it.id == id } } && !marking && !photoBusy
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Student Face Scan", style = MaterialTheme.typography.titleLarge)
         Text("Live camera detects faces only. It does not identify students or automatically mark attendance.")
         Card(Modifier.fillMaxWidth()) {
@@ -331,7 +333,7 @@ fun FaceCameraScreen(
             Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) { Text("Allow Camera") }
         } else {
             AndroidView(
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxWidth().height(260.dp),
                 factory = { viewContext ->
                     PreviewView(viewContext).apply {
                         scaleType = PreviewView.ScaleType.FILL_CENTER
