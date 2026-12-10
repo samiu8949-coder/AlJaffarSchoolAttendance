@@ -217,11 +217,11 @@ fun FaceCameraScreen(
         Text("Only students with active guardian consent can be selected. Face detection is temporary; no photo or face template is saved.")
         Button(
             onClick = { photoPicker.launch("image/*") },
-            enabled = consentConfirmed && consentedStudents.isNotEmpty() && !photoBusy && !marking,
+            enabled = consentConfirmed && !photoBusy && !marking,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Select Group Photo for Manual Review") }
         if(consentConfirmed && consentedStudents.isEmpty()) {
-            Text("No students have active guardian consent recorded. Group-photo matching is unavailable.",color=MaterialTheme.colorScheme.error)
+            Text("Photo face detection is available, but attendance cannot be assigned or marked until guardian consent is recorded for students in Settings > Face Consent.",color=MaterialTheme.colorScheme.error)
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
