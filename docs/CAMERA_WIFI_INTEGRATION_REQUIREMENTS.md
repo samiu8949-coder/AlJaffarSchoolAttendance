@@ -37,3 +37,11 @@
 - Router model and whether the camera and phone can join the same Wi-Fi LAN.
 
 **Current status:** User confirmed V380 Pro as the camera app. This document records the Wi-Fi-router and V380 Pro integration requirements. It does not claim that a live camera stream or V380 connection has already been implemented or tested.
+
+## Current implementation status — 2026-12-10
+
+The Android source now includes Admin-only camera setup, Media3 direct RTSP playback for compatible local streams, ONVIF WS-Discovery, HTTPS ONVIF WS-Security authentication, media-profile lookup and RTSP URI retrieval. Preview credentials are transient and are not stored in camera preferences. Cleartext HTTP camera control and proprietary V380 Pro P2P/cloud login are not supported.
+
+The exact V380 camera model and firmware have not been verified. Test the camera and Android device on the same trusted Wi-Fi/LAN, confirm whether ONVIF/RTSP is exposed, and verify actual playback before using the feature at school. A V380 Pro app connection alone does not prove third-party RTSP/ONVIF support. No physical camera/NVR test is claimed.
+
+Face identity recognition is separate and remains disabled. Camera preview or face detection must never automatically mark attendance.
