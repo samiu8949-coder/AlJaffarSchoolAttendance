@@ -29,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -134,9 +133,8 @@ fun FaceCameraScreen(
     var expandedFace by remember { mutableStateOf<Int?>(null) }
     var photoBusy by remember { mutableStateOf(false) }
     var marking by remember { mutableStateOf(false) }
-    var consentConfirmed by remember { mutableStateOf(false) }
+    val faceEnabled = remember { context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE).getBoolean("face_recognition_enabled",false) }
     var photoRequestId by remember { mutableIntStateOf(0) }
-    val consentedStudents = remember(students,refreshKey) { students.filter { db.faceConsent(it.id)?.get(2)=="CONSENTED" } }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         hasPermission = it
@@ -186,43 +184,22 @@ fun FaceCameraScreen(
 
     val assignedIds = photoAssignments.values.toList()
     val hasDuplicates = assignedIds.size != assignedIds.distinct().size
-    val canMark = consentConfirmed && photoFaces.isNotEmpty() && assignedIds.isNotEmpty() && !hasDuplicates &&
-        assignedIds.all { id -> consentedStudents.any { it.id == id } } && !marking && !photoBusy
+    val canMark = faceEnabled && photoFaces.isNotEmpty() && assignedIds.isNotEmpty() && !hasDuplicates &&
+        assignedIds.all { id -> students.any { it.id == id } } && !marking && !photoBusy
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Student Face Scan", style = MaterialTheme.typography.titleLarge)
-        Text("Live camera detects faces only. It does not identify students or automatically mark attendance.")
-        Card(Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                Checkbox(
-                    checked=consentConfirmed,
-                    onCheckedChange={ confirmed ->
-                        consentConfirmed=confirmed
-                        if(!confirmed) {
-                            photoRequestId++
-                            photoBusy=false
-                            photoBitmap=null
-                            photoFaces=emptyList()
-                            photoAssignments.clear()
-                            photoStatus="Photo review cleared because consent confirmation was turned off."
-                        }
-                    }
-                )
-                Column(Modifier.weight(1f)) {
-                    Text("Guardian consent confirmation",style=MaterialTheme.typography.titleSmall)
-                    Text("I confirm that every student I may identify in this photo or live camera view has active guardian consent recorded. I will leave unknown and non-consented faces unassigned.",style=MaterialTheme.typography.bodySmall)
-                }
-            }
+        if(!faceEnabled) {
+            Text("Face Recognition is disabled by School Admin. Admin can enable it from Settings > Biometric Privacy.",color=MaterialTheme.colorScheme.error)
+            return@Column
         }
-        Text("Only students with active guardian consent can be selected. Face detection is temporary; no photo or face template is saved.")
+        Text("Live camera detects faces only. It does not identify students or automatically mark attendance.")
+        Text("School-authorized staff may manually match detected faces to students. Face detection is temporary; no photo or face template is saved.")
         Button(
             onClick = { photoPicker.launch("image/*") },
-            enabled = consentConfirmed && !photoBusy && !marking,
+            enabled = !photoBusy && !marking,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Select Group Photo for Manual Review") }
-        if(consentConfirmed && consentedStudents.isEmpty()) {
-            Text("Photo face detection is available, but attendance cannot be assigned or marked until guardian consent is recorded for students in Settings > Face Consent.",color=MaterialTheme.colorScheme.error)
-        }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(photoStatus)
@@ -275,7 +252,7 @@ fun FaceCameraScreen(
             },modifier=Modifier.fillMaxWidth()) { Text("Clear Selected Photo") }
         }
         photoFaces.forEachIndexed { index, bounds ->
-            val selected = consentedStudents.firstOrNull { it.id == photoAssignments[index] }
+            val selected = students.firstOrNull { it.id == photoAssignments[index] }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Detected face #${index + 1}", style = MaterialTheme.typography.titleMedium)
@@ -299,7 +276,7 @@ fun FaceCameraScreen(
                                 text = { Text("Leave unassigned / unknown") },
                                 onClick = { photoAssignments.remove(index); expandedFace = null }
                             )
-                            consentedStudents.forEach { student ->
+                            students.forEach { student ->
                                 DropdownMenuItem(
                                     text = { Text("${student.name} • ${student.grade} • ${student.reg}") },
                                     onClick = { photoAssignments[index] = student.id; expandedFace = null }
@@ -339,9 +316,7 @@ fun FaceCameraScreen(
             enabled = canMark,
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (marking) "Saving attendance…" else "Confirm Selected Students as Present") }
-        if (!consentConfirmed) {
-            Text("Live face detection is disabled until guardian-consent confirmation is provided.")
-        } else if (!hasPermission) {
+        if (!hasPermission) {
             Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) { Text("Allow Camera") }
         } else {
             AndroidView(
@@ -370,7 +345,7 @@ fun FaceCameraScreen(
         var detector: FaceDetector? = null
         var provider: ProcessCameraProvider? = null
         var disposed = false
-        if (hasPermission && consentConfirmed && consentedStudents.isNotEmpty() && previewView != null) {
+        if (faceEnabled && hasPermission && previewView != null) {
             val future = ProcessCameraProvider.getInstance(context)
             future.addListener({
                 if(disposed) return@addListener
