@@ -22,7 +22,7 @@ This branch is still a development build. A GitHub Actions run for an earlier co
 - Face recognition/matching. A camera permission or face-detection library alone is not face recognition.
 - CCTV live viewing/ingestion. RTSP/ONVIF/Hikvision/V380 support depends on the exact camera/NVR model, firmware, credentials and network access.
 - SMS gateway automation, delivery reports and provider credentials. Current feature only opens the phone's SMS composer.
-- Admin teacher password reset workflow and server-side role enforcement.
+- Verify Admin teacher password reset and trusted server-issued cloud role enforcement in final security testing; local password hashing and forced first-login change are implemented.
 - Local/cloud audit event coverage, backup/restore automation, consent records and biometric retention controls.
 
 ## Firebase security rules added (not yet deployed)
@@ -75,7 +75,7 @@ This section supersedes older feature-status bullets above where they conflict. 
 2. Test fresh install and database upgrades from every supported prior schema version; verify attendance, student/teacher CRUD, permissions, reports, Excel import/export and backup/restore.
 3. Complete a safe native XLSX import flow with preview, required-column mapping, row-level validation, duplicate summary and explicit confirmation; reject malformed/oversized workbooks safely.
 4. Verify encrypted photo archive restore, photo URI continuity, WAL/SHM handling and rollback after an interrupted restore on target devices.
-5. Security review: remove/rework default teacher password 1234 as a production credential; ensure first-login password change and Admin-only reset are enforced. Validate teacher permissions at every sensitive action, not only navigation visibility.
+5. Security review: random one-time temporary teacher passwords, PBKDF2 password hashing, forced first-login change and Admin-only password reset are present in source. Verify them on-device and validate teacher permissions at every sensitive action, not only navigation visibility.
 6. Cloud: provision identities and custom claims only from a trusted backend; implement retry-safe two-way sync and conflict policy; test Firestore/Storage rules in emulator, including cross-school denial. Keep cloud sync disabled until all are complete.
 7. CCTV: obtain exact V380 Pro camera model/firmware and determine whether ONVIF/RTSP is available; implement and test discovery/stream connection only against that supported device. Current camera screen is configuration-only.
 8. Face recognition: integrate only a licensed, validated model with documented accuracy/liveness safeguards and guardian consent/withdrawal; do not auto-mark attendance from face detection alone. Keep recognition disabled until verified.
