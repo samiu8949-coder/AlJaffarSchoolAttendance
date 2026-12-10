@@ -2028,7 +2028,9 @@ fun BackupRestorePage(db: SchoolDb) {
                     val previous=java.io.File(context.cacheDir,"before_restore.db")
                     val livePhotos=java.io.File(context.filesDir,"school_photos")
                     val previousPhotos=java.io.File(context.cacheDir,"before_restore_photos")
-                    previousPhotos.deleteRecursively()
+                    require(!previous.exists() && !previousPhotos.exists()) {
+                        "A previous restore recovery snapshot is still present. Preserve it and resolve recovery before starting another restore."
+                    }
                     val checkpointed=db.writableDatabase.rawQuery("PRAGMA wal_checkpoint(FULL)",null).use {
                         it.moveToFirst() && it.getInt(0)==0
                     }
