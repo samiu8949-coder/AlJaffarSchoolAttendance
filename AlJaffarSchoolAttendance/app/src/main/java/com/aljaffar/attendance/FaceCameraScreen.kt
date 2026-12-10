@@ -136,6 +136,7 @@ fun FaceCameraScreen(
     var photoBusy by remember { mutableStateOf(false) }
     var marking by remember { mutableStateOf(false) }
     var consentConfirmed by remember { mutableStateOf(false) }
+    var photoRequestId by remember { mutableIntStateOf(0) }
     val consentedStudents = remember(students,refreshKey) { students.filter { db.faceConsent(it.id)?.get(2)=="CONSENTED" } }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -144,6 +145,8 @@ fun FaceCameraScreen(
     }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
+            photoRequestId++
+            val requestId=photoRequestId
             photoBusy = true
             photoFaces = emptyList()
             photoBitmap = null
@@ -158,6 +161,10 @@ fun FaceCameraScreen(
                 try {
                     val bitmap = withContext(Dispatchers.IO) { loadOrientedPreviewBitmap(context,uri) }
                     val faces = detector.process(InputImage.fromBitmap(bitmap,0)).await()
+                    if(requestId!=photoRequestId) {
+                        bitmap.recycle()
+                        return@launch
+                    }
                     photoBitmap = bitmap
                     photoFaces = faces.map { Rect(it.boundingBox) }
                         .sortedWith(compareBy<Rect> { it.top }.thenBy { it.left })
@@ -167,10 +174,12 @@ fun FaceCameraScreen(
                         "${faces.size} face(s) detected. Match the numbered boxes to students manually; unknown people can be left unassigned."
                     }
                 } catch (error: Exception) {
-                    photoStatus = error.localizedMessage ?: "Could not analyze this photo."
+                    if(requestId==photoRequestId) {
+                        photoStatus = error.localizedMessage ?: "Could not analyze this photo."
+                    }
                 } finally {
                     detector.close()
-                    photoBusy = false
+                    if(requestId==photoRequestId) photoBusy = false
                 }
             }
         }
@@ -191,6 +200,8 @@ fun FaceCameraScreen(
                     onCheckedChange={ confirmed ->
                         consentConfirmed=confirmed
                         if(!confirmed) {
+                            photoRequestId++
+                            photoBusy=false
                             photoBitmap=null
                             photoFaces=emptyList()
                             photoAssignments.clear()
@@ -256,6 +267,8 @@ fun FaceCameraScreen(
                 }
             }
             OutlinedButton(onClick={
+                photoRequestId++
+                photoBusy=false
                 photoBitmap=null
                 photoFaces=emptyList()
                 photoAssignments.clear()
