@@ -1339,6 +1339,11 @@ fun SchoolApp(db: SchoolDb) {
                         correctionMessage=if(ok) "Historical attendance saved as Absent." else "Check the date and student."
                         if(ok) onChange()
                     },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFB3261E))) { Text("Set Absent") }
+                    Button(onClick={
+                        val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Late",role,if(role=="Teacher") teacherId else null)
+                        correctionMessage=if(ok) "Historical attendance saved as Late." else "Check the date and student."
+                        if(ok) onChange()
+                    },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFF0D6),contentColor=Color(0xFF9A5B00))) { Text("Set Late") }
                 }
             }
             if(correctionMessage.isNotBlank()) Text(correctionMessage,color=MaterialTheme.colorScheme.primary,fontSize=12.sp)
@@ -1366,10 +1371,11 @@ fun SchoolApp(db: SchoolDb) {
             val currentStatus = statusById[s.id] ?: "Not marked"
             Card { Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=10.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(s.name,fontWeight=FontWeight.Bold);Text("${s.grade} • ${s.reg}");Text(currentStatus,color=if(currentStatus=="Present") Green else if(currentStatus=="Absent") Color.Red else Color.Gray,fontSize=12.sp) }
+                    Column(Modifier.weight(1f)) { Text(s.name,fontWeight=FontWeight.Bold);Text("${s.grade} • ${s.reg}");Text(currentStatus,color=when(currentStatus){"Present"->Green;"Absent"->Color.Red;"Late"->Color(0xFFB26A00);else->Color.Gray},fontSize=12.sp) }
                     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         FilledTonalButton(onClick={db.mark(s.id,"Present",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=LightBlue,contentColor=Green)){ Text("Present",fontSize=11.sp) }
                         FilledTonalButton(onClick={db.mark(s.id,"Absent",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFEEEE),contentColor=Color.Red)){ Text("Absent",fontSize=11.sp) }
+                        FilledTonalButton(onClick={db.mark(s.id,"Late",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFF0D6),contentColor=Color(0xFF9A5B00))){ Text("Late",fontSize=11.sp) }
                     }
                 }
                 if(role=="Admin" && s.phone.isNotBlank()) {
