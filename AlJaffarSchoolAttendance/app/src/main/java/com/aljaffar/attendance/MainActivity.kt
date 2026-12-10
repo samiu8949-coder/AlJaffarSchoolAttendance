@@ -270,6 +270,18 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         return output
     }
 
+    private fun supersedePendingAttendanceConflict(database:SQLiteDatabase,studentId:Long,day:String,now:String,actor:String) {
+        val values=ContentValues().apply {
+            put("state","SUPERSEDED");put("resolution","NEW_LOCAL_EDIT")
+            put("resolved_at",now);put("resolved_by",actor)
+        }
+        database.update(
+            "attendance_conflicts",values,
+            "student_id=? AND day=? AND state='PENDING'",
+            arrayOf(studentId.toString(),day)
+        )
+    }
+
     /** Admin chooses which version becomes authoritative after a conflict is reviewed. */
     fun resolveAttendanceConflict(conflictId:Long, keepLocal:Boolean, actorRole:String, teacherId:Long?=null):Boolean {
         if(conflictId<=0L || (actorRole!="Admin" && actorRole!="Teacher")) return false
@@ -698,6 +710,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             val studentName=database.rawQuery("SELECT name FROM students WHERE id=?",arrayOf(studentId.toString())).use { if(it.moveToFirst()) it.getString(0) ?: "" else "" }
             val v=ContentValues().apply { put("student_id",studentId);put("day",day);put("status",status);put("marked_at",now) }
             database.insertWithOnConflict("attendance",null,v,SQLiteDatabase.CONFLICT_REPLACE)
+            supersedePendingAttendanceConflict(database,studentId,day,now,actorRole)
             val outbox=ContentValues().apply { put("entity_type","attendance");put("entity_key","attendance_${studentId}_$day");put("student_id",studentId);put("day",day);put("status",status);put("marked_at",now);put("state","PENDING");put("created_at",now) }
             database.insertWithOnConflict("sync_outbox",null,outbox,SQLiteDatabase.CONFLICT_REPLACE)
             if(old!=status) {
@@ -740,6 +753,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
                 check(database.insertWithOnConflict("attendance",null,values,SQLiteDatabase.CONFLICT_REPLACE)!=-1L) {
                     "Could not save group-photo attendance."
                 }
+                supersedePendingAttendanceConflict(database,id,day,now,actorRole)
                 val outbox=ContentValues().apply {
                     put("entity_type","attendance");put("entity_key","attendance_${id}_$day")
                     put("student_id",id);put("day",day);put("status","Present")
@@ -804,6 +818,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             val old=database.rawQuery("SELECT status FROM attendance WHERE student_id=? AND day=?",arrayOf(studentId.toString(),day)).use { if(it.moveToFirst()) it.getString(0) else "Not marked" }
             val values=ContentValues().apply { put("student_id",studentId);put("day",day);put("status",status);put("marked_at",now) }
             database.insertWithOnConflict("attendance",null,values,SQLiteDatabase.CONFLICT_REPLACE)
+            supersedePendingAttendanceConflict(database,studentId,day,now,"${actorRole} (newer correction)")
             val outbox=ContentValues().apply { put("entity_type","attendance");put("entity_key","attendance_${studentId}_$day");put("student_id",studentId);put("day",day);put("status",status);put("marked_at",now);put("state","PENDING");put("created_at",now) }
             database.insertWithOnConflict("sync_outbox",null,outbox,SQLiteDatabase.CONFLICT_REPLACE)
             if(old!=status) {
