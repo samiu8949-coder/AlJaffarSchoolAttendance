@@ -243,8 +243,7 @@ fun CameraConfigurationPage() {
                                         player.playWhenReady=true
                                         pendingPlayer=null
                                     } catch(error:Exception) {
-                                        pendingPlayer?.release()
-                                        if(streamPlayer===pendingPlayer) streamPlayer=null
+                                        if(streamPlayer===pendingPlayer) streamPlayer=null else pendingPlayer?.release()
                                         streamStatus="Could not start RTSP preview. Check the camera configuration."
                                     }
                                 }
