@@ -84,6 +84,10 @@ try {
     await assertFails(getDoc(doc(anonymous, `schools/${SCHOOL}/attendance/AJ-001_${DAY}`)));
   });
 
+  await check("Admin from another school cannot read this school's attendance", async () => {
+    await assertFails(getDoc(doc(otherSchoolAdmin, `schools/${SCHOOL}/attendance/AJ-001_${DAY}`)));
+  });
+
   await check("Admin can create a valid attendance record", async () => {
     await assertSucceeds(setDoc(
       doc(admin, `schools/${SCHOOL}/attendance/AJ-001_${DAY}`),
