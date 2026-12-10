@@ -2143,7 +2143,7 @@ fun BackupRestorePage(db: SchoolDb) {
                     val lease=runCatching { SchoolDatabaseLock.acquire(context) }.getOrElse { null }
                     if(lease==null) "Backup failed: school database is busy." else try {
                         runCatching {
-                    val file=context.getDatabasePath("aljaffar_school.db")
+                    val file=context.getDatabasePath(db.databaseName)
                     val checkpointed=db.writableDatabase.rawQuery("PRAGMA wal_checkpoint(FULL)",null).use {
                         it.moveToFirst() && it.getInt(0)==0
                     }
@@ -2222,11 +2222,11 @@ fun BackupRestorePage(db: SchoolDb) {
                             check.close()
                             if(isArchive || !validationPassed) temp.delete()
                         }
-                    val live=context.getDatabasePath("aljaffar_school.db")
+                    val live=context.getDatabasePath(db.databaseName)
                     val recoveryDir=java.io.File(context.filesDir,"restore_recovery")
                     require(recoveryDir.exists() || recoveryDir.mkdirs()) { "Could not create restore recovery folder." }
                     val previous=java.io.File(recoveryDir,"before_restore.db")
-                    val livePhotos=java.io.File(context.filesDir,"school_photos")
+                    val livePhotos=java.io.File(context.filesDir,db.photoDirectoryName)
                     val previousPhotos=java.io.File(recoveryDir,"before_restore_photos")
                     val restoreMarker=java.io.File(recoveryDir,"restore_in_progress.flag")
                     val restoreMarkerTemp=java.io.File(recoveryDir,"restore_in_progress.tmp")
