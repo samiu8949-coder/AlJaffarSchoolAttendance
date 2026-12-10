@@ -809,7 +809,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val databaseName:String
     }
 
     fun cleanupOrphanedPhotoFiles() {
-        val directory=java.io.File(context.filesDir,db.photoDirectoryName)
+        val directory=java.io.File(context.filesDir,photoDirectoryName)
         if(!directory.exists()) return
         val referenced=mutableSetOf<String>()
         listOf("students","teachers").forEach { table ->
@@ -2152,7 +2152,7 @@ fun BackupRestorePage(db: SchoolDb) {
                     try {
                         require(file.isFile && file.length()>0L) { "School database file nahi mili." }
                         val bytes=file.readBytes()
-                        val archive=SchoolBackup.createArchive(bytes,java.io.File(context.filesDir,"school_photos"))
+                        val archive=SchoolBackup.createArchive(bytes,java.io.File(context.filesDir,db.photoDirectoryName))
                         val encrypted=SchoolBackup.encrypt(archive,backupPassword)
                         context.contentResolver.openOutputStream(uri)?.use { it.write(encrypted) } ?: error("Backup file save nahi ho saki.")
                         "Encrypted backup successfully saved. Password safe rakhein."
