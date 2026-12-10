@@ -322,7 +322,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
                 val status=record["status"] as? String ?: return@forEach
                 val markedAt=record["markedAt"] as? String ?: return@forEach
                 if(!reg.matches(Regex("[A-Za-z0-9_-]{1,100}")) || grade !in allowedClasses ||
-                    status !in setOf("Present","Absent") ||
+                    status !in setOf("Present","Absent","Late") ||
                     !day.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) ||
                     !markedAt.matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}"))) return@forEach
                 val parsed=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }.parse(day) }.getOrNull()
