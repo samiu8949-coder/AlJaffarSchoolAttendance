@@ -27,6 +27,7 @@ fun CloudSyncStatusPage(db: SchoolDb) {
     var actionMessage by remember { mutableStateOf("") }
     val pending = remember(refresh) { db.pendingSyncCount() }
     val failed = remember(refresh) { db.failedSyncCount() }
+    val linkedTeacherProfiles = remember(refresh) { db.teachers().count { it.firebaseUid.isNotBlank() } }
 
     LaunchedEffect(refresh) {
         claimsReady = false
@@ -34,7 +35,7 @@ fun CloudSyncStatusPage(db: SchoolDb) {
         val user = FirebaseAuth.getInstance().currentUser
         authEmail = user?.email ?: "No Firebase account signed in"
         if (user == null) {
-            claimStatus = "Sign in with the school Firebase Admin account to check cloud permissions."
+            claimStatus = "Sign in with the school Firebase account to check cloud permissions."
         } else {
             user.getIdToken(true).addOnCompleteListener { task ->
                 if (task.isSuccessful) {
@@ -46,7 +47,7 @@ fun CloudSyncStatusPage(db: SchoolDb) {
                     val validSchool = schoolId?.matches(Regex("[A-Za-z0-9_-]{3,64}")) == true
                     claimsReady = enabled && validSchool && (role == "admin" || role == "teacher")
                     claimStatus = if (claimsReady) {
-                        "Trusted claims detected: $role • school $schoolId. Student mirror: ${if (studentSyncEnabled) "enabled" else "off"}. Deployment and end-to-end access still need verification."
+                        "Trusted claims detected: $role • school $schoolId. Student mirror: ${if (studentSyncEnabled) "enabled" else "off"}. Linked teacher profiles on this device: $linkedTeacherProfiles. Deployment and end-to-end access still need verification."
                     } else {
                         "Required trusted claims are missing or invalid. Ask the Firebase project administrator to provision schoolId, role and cloudSyncEnabled on the server."
                     }
@@ -89,7 +90,7 @@ fun CloudSyncStatusPage(db: SchoolDb) {
                 )
                 actionMessage = "Cloud sync work queued. Refresh after the worker has run."
             },
-            enabled = claimsReady && (pending > 0 || studentSyncEnabled),
+            enabled = claimsReady,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Run Cloud Sync Now") }
         OutlinedButton(
@@ -101,7 +102,7 @@ fun CloudSyncStatusPage(db: SchoolDb) {
         Text("Attendance continues to save in the phone's local SQLite database. Each attendance change is added to a local outbox. The background worker uploads queued attendance when a signed-in Firebase user has valid trusted claims.")
         Text("Current cloud scope", fontWeight = FontWeight.Bold)
         Text("Attendance documents use the student registration number and date as their cloud key, so separate devices can target the same record when registration numbers match. Registration numbers must be unique and use only letters, digits, underscore or hyphen. If two devices have different statuses for the same student and date, the incoming version is held as a pending conflict instead of silently overwriting the local record. Admin and the assigned class teacher can review the two versions on the device where the conflict was detected. Keeping local queues it for upload; accepting cloud is audited locally.")
-        Text("The worker can also mirror changed student name/registration/class records for Admin only when the separate studentCloudSyncEnabled claim is explicitly enabled. Student cloud mirroring is off by default. Firebase-authenticated teachers receive class-scoped live student and current-day attendance updates; their report screens also fetch assigned-class historical attendance for up to 366 days per request. Teacher profile sync remains incomplete. Versioned attendance conflict detection and review are now available on the detecting device; Firestore security and multi-device behavior still require emulator/device verification.")
+        Text("The Admin worker now mirrors linked teacher profiles to Firestore and skips unchanged profiles. Teachers can read only their own cloud profile; teacher profile fields are limited to name, qualification and assigned class. CNIC, father name, credentials, photos and permission flags are not uploaded. Student name/registration/class mirroring remains Admin-only and requires the separate studentCloudSyncEnabled claim; it is off by default. Firebase-authenticated teachers receive class-scoped live student and current-day attendance updates, and their report screens fetch assigned-class history for up to 366 days per request. Attendance conflict review is still stored on the detecting device, not in a central queue. Firestore security and multi-device behavior still require emulator/device verification.")
         Text("Privacy boundary", fontWeight = FontWeight.Bold)
         Text("Student photos, teacher photos, guardian consent records, biometric templates and face images are not included in this sync queue.")
         Text("Production setup still required", fontWeight = FontWeight.Bold)
