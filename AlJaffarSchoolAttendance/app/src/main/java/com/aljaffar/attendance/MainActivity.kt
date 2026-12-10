@@ -17,6 +17,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
@@ -1694,11 +1695,9 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                                 },contentDescription=null,tint=Blue)
                             },
                             trailingContent={Icon(Icons.Default.ChevronRight,contentDescription=null)},
-                            modifier=Modifier.fillMaxWidth()
+                            modifier=Modifier.fillMaxWidth().clickable { onNavigate(item.first) }
                         )
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE8ECF4)))
-                        androidx.compose.foundation.clickable
-                        if(index<items.lastIndex) { }
+                        if(index<items.lastIndex) HorizontalDivider(color=Color(0xFFE8ECF4))
                     }
                 }
             }
