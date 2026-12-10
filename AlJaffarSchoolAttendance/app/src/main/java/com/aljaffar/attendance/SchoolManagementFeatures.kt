@@ -241,8 +241,8 @@ fun AttendanceCorrectionApprovalPage(db:SchoolDb,onChange:()->Unit) {
 @Composable
 fun AcademicSessionPage(db:SchoolDb,onChange:()->Unit) {
     var name by remember { mutableStateOf("") }
-    var start by remember { mutableStateOf(SimpleDateFormat("yyyy-04-01",Locale.US).format(Date())) }
-    var end by remember { mutableStateOf(SimpleDateFormat("yyyy-03-31",Locale.US).format(Date())) }
+    var start by remember { mutableStateOf(SimpleDateFormat("yyyy",Locale.US).format(Date())+"-04-01") }
+    var end by remember { mutableStateOf((SimpleDateFormat("yyyy",Locale.US).format(Date()).toIntOrNull()?.plus(1) ?: 2027).toString()+"-03-31") }
     var selectedSession by remember { mutableLongStateOf(-1L) }
     var selectedClass by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
@@ -396,5 +396,37 @@ fun ParentNotificationCenterPage(db:SchoolDb) {
                 } }
             }
         }
+    }
+}
+
+
+@Composable
+fun TeacherCorrectionRequestPage(db:SchoolDb,teacherId:Long) {
+    var search by remember { mutableStateOf("") }
+    var selectedId by remember { mutableLongStateOf(-1L) }
+    var day by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())) }
+    var status by remember { mutableStateOf("Present") }
+    var reason by remember { mutableStateOf("") }
+    var feedback by remember { mutableStateOf("") }
+    var refresh by remember { mutableIntStateOf(0) }
+    val students=remember(search,teacherId,refresh) { db.studentsForTeacher(teacherId).filter { search.isBlank() || it.name.contains(search,true) || it.reg.contains(search,true) } }
+    Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Text("Request Attendance Correction",fontSize=21.sp,fontWeight=FontWeight.Bold)
+        Text("Teacher requests are limited to your assigned class. Admin must approve before the attendance record changes.")
+        OutlinedTextField(search,{search=it;selectedId=-1L},label={Text("Find student")},modifier=Modifier.fillMaxWidth())
+        students.take(8).forEach { student ->
+            TextButton(onClick={selectedId=student.id;search=student.name},modifier=Modifier.fillMaxWidth()) { Text("${student.name} • ${student.grade} • ${student.reg}") }
+        }
+        OutlinedTextField(day,{day=it},label={Text("Attendance date YYYY-MM-DD")},modifier=Modifier.fillMaxWidth())
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf("Present","Absent","Late").forEach { value -> FilterChip(selected=status==value,onClick={status=value},label={Text(value)}) }
+        }
+        OutlinedTextField(reason,{reason=it},label={Text("Reason for correction")},modifier=Modifier.fillMaxWidth(),minLines=2)
+        Button(onClick={
+            val ok=db.requestAttendanceCorrection(selectedId,day,status,reason,"Teacher #$teacherId")
+            feedback=if(ok) "Correction request sent to Admin for approval." else "Select a student, enter a valid date and reason. A pending request may already exist."
+            if(ok){reason="";refresh++}
+        },enabled=selectedId>0 && reason.isNotBlank(),modifier=Modifier.fillMaxWidth()) { Text("Submit for Admin Approval") }
+        if(feedback.isNotBlank()) Text(feedback,color=MaterialTheme.colorScheme.primary)
     }
 }
