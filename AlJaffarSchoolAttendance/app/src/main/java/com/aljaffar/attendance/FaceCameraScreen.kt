@@ -282,8 +282,9 @@ fun FaceCameraScreen(
                         "Attendance was not saved. Check that selected students are active and within the teacher's assigned class."
                     }
                     photoFaces = emptyList()
+                    photoBitmap = null
                     photoAssignments.clear()
-                    photoStatus = "Confirmed: $count manually identified student(s) marked Present for today. Unassigned faces were skipped."
+                    photoStatus = "Confirmed: $count manually identified student(s) marked Present for today. Unassigned faces were skipped; the photo preview was cleared."
                     onAttendanceMarked()
                 } catch (error: Exception) {
                     photoStatus = "Attendance could not be completed: ${error.localizedMessage ?: "unknown error"}"
