@@ -40,6 +40,10 @@ object OnvifClient {
         ).find(capabilities)?.groupValues?.getOrNull(1)?.let(::xmlDecode)?.trim()
             ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
             ?: device.endpoint
+        require(URI(mediaEndpoint).scheme.equals("https", true) &&
+            URI(mediaEndpoint).host.equals(device.host, ignoreCase = true)) {
+            "Camera advertised an insecure or off-device media endpoint. Only HTTPS services on the discovered camera host are accepted."
+        }
 
         val profiles = soap(
             mediaEndpoint, GET_PROFILES, username, password,
