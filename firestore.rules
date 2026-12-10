@@ -141,7 +141,15 @@ service cloud.firestore {
 
 
       match /attendanceConflicts/{conflictId} {
-        allow get, list: if schoolAdmin(schoolId)
+        // A teacher may transaction-read a not-yet-created hash ID; existing
+        // documents remain readable only when their class is assigned.
+        allow get: if schoolAdmin(schoolId)
+          || (schoolMember(schoolId)
+              && request.auth.token.role == 'teacher'
+              && (resource == null
+                  || (resource.data.className is string
+                      && assignedTeacher(schoolId, resource.data.className))));
+        allow list: if schoolAdmin(schoolId)
           || (resource.data.className is string
               && assignedTeacher(schoolId, resource.data.className));
         allow create: if (schoolAdmin(schoolId)
