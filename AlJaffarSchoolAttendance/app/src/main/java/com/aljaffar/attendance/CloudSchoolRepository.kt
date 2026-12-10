@@ -180,6 +180,35 @@ class CloudSchoolRepository(
         return registration
     }
 
+    /**
+     * Fetch historical attendance for a teacher's trusted class list.
+     * The range is bounded by the caller's report dates and remains query-compatible
+     * with the assignedTeacher Firestore rules.
+     */
+    suspend fun fetchAttendanceForTeacher(
+        schoolId: String,
+        fromDay: String,
+        toDay: String,
+        assignedClassIds: List<String>
+    ): List<Map<String, Any>> {
+        validateSchoolId(schoolId)
+        requireSignedInUid()
+        validateDay(fromDay)
+        validateDay(toDay)
+        require(fromDay <= toDay) { "Report start date must not be after the end date." }
+        val classes = assignedClassIds.map(String::trim).filter(String::isNotEmpty).distinct()
+        require(classes.isNotEmpty()) { "No classes are assigned to this teacher." }
+        require(classes.size <= 30 && classes.all { it.length <= 80 }) {
+            "The assigned class list exceeds Firestore query limits."
+        }
+        val snapshot = schoolDocument(schoolId).collection("attendance")
+            .whereGreaterThanOrEqualTo("day", fromDay)
+            .whereLessThanOrEqualTo("day", toDay)
+            .whereIn("className", classes)
+            .get().await()
+        return snapshot.documents.mapNotNull { it.data }
+    }
+
     fun observeAttendanceForTeacher(
         schoolId: String,
         day: String,
