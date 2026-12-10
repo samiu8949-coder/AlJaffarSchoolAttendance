@@ -144,12 +144,13 @@ private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri)
 
 data class AttendanceRecord(val studentName:String, val fatherName:String, val grade:String, val day:String, val status:String, val markedAt:String)
 data class AttendanceAuditRecord(val studentName:String,val day:String,val oldStatus:String,val newStatus:String,val changedAt:String,val actorRole:String)
+data class AttendanceConflict(val id:Long,val studentId:Long,val registrationNumber:String,val studentName:String,val grade:String,val day:String,val localStatus:String,val localMarkedAt:String,val cloudStatus:String,val cloudMarkedAt:String,val cloudUpdatedBy:String,val detectedAt:String)
 data class TeacherAttendanceSummary(val teacherId:Long,val teacherName:String,val changes:Int,val present:Int,val absent:Int,val late:Int)
 data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val markedStudents:Int,val present:Int,val absent:Int,val late:Int) { val rate:Double get()=if(present+absent+late==0) 0.0 else (present+late)*100.0/(present+absent+late) }
 data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int,val late:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else (present+late)*100.0/markedDays }
 
-class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 15) {
+class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null, 16) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE students(id INTEGER PRIMARY KEY AUTOINCREMENT, reg TEXT, name TEXT, father TEXT, bform TEXT, grade TEXT, phone TEXT, active INTEGER NOT NULL DEFAULT 1, photo_uri TEXT)")
         db.execSQL("CREATE TABLE teachers(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, father TEXT, cnic TEXT UNIQUE, qualification TEXT, grade TEXT, username TEXT, password TEXT, password_change_required INTEGER NOT NULL DEFAULT 0, firebase_uid TEXT UNIQUE)")
@@ -160,6 +161,8 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         db.execSQL("CREATE TABLE face_templates(student_id INTEGER PRIMARY KEY, iv BLOB NOT NULL, encrypted_embedding BLOB NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL UNIQUE, student_id INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, marked_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
         db.execSQL("CREATE TABLE cloud_student_sync(student_id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, registration_number TEXT NOT NULL, synced_at TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE attendance_conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, day TEXT NOT NULL, local_status TEXT NOT NULL, local_marked_at TEXT NOT NULL, cloud_status TEXT NOT NULL, cloud_marked_at TEXT NOT NULL, cloud_updated_by TEXT NOT NULL DEFAULT '', detected_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', resolution TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '', resolved_by TEXT NOT NULL DEFAULT '', UNIQUE(student_id,day,state))")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_conflict_pending ON attendance_conflicts(student_id,day) WHERE state='PENDING'")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -180,6 +183,10 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         if (oldVersion < 13) db.execSQL("ALTER TABLE teachers ADD COLUMN firebase_uid TEXT")
         if (oldVersion < 14) db.execSQL("ALTER TABLE cloud_student_sync ADD COLUMN registration_number TEXT NOT NULL DEFAULT ''")
         if (oldVersion < 15) db.execSQL("UPDATE students SET reg=upper(trim(reg)) WHERE reg IS NOT NULL AND trim(reg)<>''")
+        if (oldVersion < 16) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS attendance_conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, day TEXT NOT NULL, local_status TEXT NOT NULL, local_marked_at TEXT NOT NULL, cloud_status TEXT NOT NULL, cloud_marked_at TEXT NOT NULL, cloud_updated_by TEXT NOT NULL DEFAULT '', detected_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', resolution TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '', resolved_by TEXT NOT NULL DEFAULT '', UNIQUE(student_id,day,state))")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_conflict_pending ON attendance_conflicts(student_id,day) WHERE state='PENDING'")
+        }
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
     }
 
@@ -242,6 +249,87 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
     }
     fun failedSyncCount():Int {
         readableDatabase.rawQuery("SELECT COUNT(*) FROM sync_outbox WHERE state='FAILED'",null).use { it.moveToFirst(); return it.getInt(0) }
+    }
+
+    fun pendingAttendanceConflicts():List<AttendanceConflict> {
+        val output=mutableListOf<AttendanceConflict>()
+        readableDatabase.rawQuery(
+            "SELECT c.id,c.student_id,COALESCE(s.reg,''),COALESCE(s.name,''),COALESCE(s.grade,''),c.day,c.local_status,c.local_marked_at,c.cloud_status,c.cloud_marked_at,c.cloud_updated_by,c.detected_at FROM attendance_conflicts c INNER JOIN students s ON s.id=c.student_id WHERE c.state='PENDING' ORDER BY c.day DESC,s.grade,s.name",
+            null
+        ).use { cursor ->
+            while(cursor.moveToNext()) output.add(
+                AttendanceConflict(
+                    cursor.getLong(0),cursor.getLong(1),cursor.getString(2) ?: "",
+                    cursor.getString(3) ?: "",cursor.getString(4) ?: "",cursor.getString(5) ?: "",
+                    cursor.getString(6) ?: "",cursor.getString(7) ?: "",cursor.getString(8) ?: "",
+                    cursor.getString(9) ?: "",cursor.getString(10) ?: "",cursor.getString(11) ?: ""
+                )
+            )
+        }
+        return output
+    }
+
+    /** Admin chooses which version becomes authoritative after a conflict is reviewed. */
+    fun resolveAttendanceConflict(conflictId:Long, keepLocal:Boolean, actorRole:String):Boolean {
+        if(conflictId<=0L || actorRole!="Admin") return false
+        val database=writableDatabase
+        database.beginTransaction()
+        try {
+            val conflict=database.rawQuery(
+                "SELECT student_id,day,local_status,local_marked_at,cloud_status,cloud_marked_at FROM attendance_conflicts WHERE id=? AND state='PENDING'",
+                arrayOf(conflictId.toString())
+            ).use { cursor ->
+                if(cursor.moveToFirst()) arrayOf(
+                    cursor.getLong(0).toString(),cursor.getString(1) ?: "",
+                    cursor.getString(2) ?: "",cursor.getString(3) ?: "",
+                    cursor.getString(4) ?: "",cursor.getString(5) ?: ""
+                ) else null
+            } ?: return false
+            val studentId=conflict[0].toLong()
+            val day=conflict[1]
+            val current=database.rawQuery(
+                "SELECT status,marked_at FROM attendance WHERE student_id=? AND day=?",
+                arrayOf(studentId.toString(),day)
+            ).use { if(it.moveToFirst()) (it.getString(0) ?: "") to (it.getString(1) ?: "") else null } ?: return false
+            // A newer local edit must be reviewed separately; never resolve against a stale snapshot.
+            if(current.first!=conflict[2] || current.second!=conflict[3]) return false
+            val pendingLocal=database.rawQuery(
+                "SELECT 1 FROM sync_outbox WHERE student_id=? AND day=? AND state IN ('PENDING','FAILED') LIMIT 1",
+                arrayOf(studentId.toString(),day)
+            ).use { it.moveToFirst() }
+            if(pendingLocal) return false
+            val now=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
+            if(keepLocal) {
+                val outbox=ContentValues().apply {
+                    put("entity_type","attendance");put("entity_key","attendance_${studentId}_$day")
+                    put("student_id",studentId);put("day",day);put("status",conflict[2])
+                    put("marked_at",conflict[3]);put("state","PENDING");put("attempts",0)
+                    put("last_error","");put("created_at",now)
+                }
+                database.insertWithOnConflict("sync_outbox",null,outbox,SQLiteDatabase.CONFLICT_REPLACE)
+            } else {
+                val values=ContentValues().apply {
+                    put("status",conflict[4]);put("marked_at",conflict[5])
+                }
+                database.update("attendance",values,"student_id=? AND day=?",arrayOf(studentId.toString(),day))
+                val name=database.rawQuery("SELECT name FROM students WHERE id=?",arrayOf(studentId.toString())).use {
+                    if(it.moveToFirst()) it.getString(0) ?: "" else ""
+                }
+                val audit=ContentValues().apply {
+                    put("student_id",studentId);put("student_name",name);put("day",day)
+                    put("old_status",conflict[2]);put("new_status",conflict[4])
+                    put("changed_at",now);put("actor_role","Admin (accepted cloud conflict)")
+                }
+                database.insert("attendance_audit",null,audit)
+            }
+            val resolved=ContentValues().apply {
+                put("state","RESOLVED");put("resolution",if(keepLocal) "KEEP_LOCAL" else "ACCEPT_CLOUD")
+                put("resolved_at",now);put("resolved_by",actorRole)
+            }
+            database.update("attendance_conflicts",resolved,"id=? AND state='PENDING'",arrayOf(conflictId.toString()))
+            database.setTransactionSuccessful()
+            return true
+        } finally { database.endTransaction() }
     }
 
     fun cloudStudentFingerprint(studentId:Long):String? {
@@ -346,10 +434,24 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
                     arrayOf(studentId.toString(),day)
                 ).use { it.moveToFirst() }
                 if(hasLocalChange) return@forEach
-                val oldStatus=database.rawQuery(
-                    "SELECT status FROM attendance WHERE student_id=? AND day=?",
+                val localRecord=database.rawQuery(
+                    "SELECT status,marked_at FROM attendance WHERE student_id=? AND day=?",
                     arrayOf(studentId.toString(),day)
-                ).use { if(it.moveToFirst()) it.getString(0) else "Not marked" }
+                ).use { if(it.moveToFirst()) (it.getString(0) ?: "Not marked") to (it.getString(1) ?: "") else null }
+                val oldStatus=localRecord?.first ?: "Not marked"
+                if(oldStatus!="Not marked" && oldStatus!=status) {
+                    val conflict=ContentValues().apply {
+                        put("student_id",studentId);put("day",day)
+                        put("local_status",oldStatus);put("local_marked_at",localRecord?.second ?: "")
+                        put("cloud_status",status);put("cloud_marked_at",markedAt)
+                        put("cloud_updated_by",record["updatedBy"] as? String ?: "")
+                        put("detected_at",SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date()))
+                        put("state","PENDING")
+                    }
+                    database.insertWithOnConflict("attendance_conflicts",null,conflict,SQLiteDatabase.CONFLICT_IGNORE)
+                    // Keep the existing local row intact until an Admin reviews this conflict.
+                    return@forEach
+                }
                 val values=ContentValues().apply {
                     put("student_id",studentId);put("day",day);put("status",status);put("marked_at",markedAt)
                 }
