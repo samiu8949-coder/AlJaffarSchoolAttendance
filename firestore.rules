@@ -66,7 +66,44 @@ service cloud.firestore {
 
 
     function validAttendanceConflict(data, conflictId) {
-      return conflictId.matches('^conflict_[a-f0-9]{64}
+      return conflictId.matches('^conflict_[a-f0-9]{64}$')
+        && data.keys().hasOnly([
+          'registrationNumber', 'studentName', 'className', 'day',
+          'versionOneStatus', 'versionOneMarkedAt',
+          'versionTwoStatus', 'versionTwoMarkedAt',
+          'cloudUpdatedBy', 'detectedAt', 'detectedBy',
+          'state', 'resolution', 'resolvedAt', 'resolvedBy', 'schemaVersion'
+        ])
+        && data.registrationNumber is string
+        && data.registrationNumber.matches('^[A-Za-z0-9_-]{1,100}$')
+        && data.studentName is string
+        && data.studentName.size() > 0
+        && data.studentName.size() <= 200
+        && data.className is string
+        && data.className.size() > 0
+        && data.className.size() <= 80
+        && data.day is string
+        && data.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.versionOneStatus in ['Present', 'Absent', 'Late']
+        && data.versionTwoStatus in ['Present', 'Absent', 'Late']
+        && data.versionOneStatus != data.versionTwoStatus
+        && data.versionOneMarkedAt is string
+        && data.versionOneMarkedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$')
+        && data.versionTwoMarkedAt is string
+        && data.versionTwoMarkedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$')
+        && data.cloudUpdatedBy is string
+        && data.cloudUpdatedBy.size() <= 128
+        && data.detectedAt is string
+        && data.detectedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$')
+        && data.detectedBy == request.auth.uid
+        && data.state == 'PENDING'
+        && data.resolution == ''
+        && data.resolvedAt == ''
+        && data.resolvedBy == ''
+        && data.schemaVersion == 1;
+    }
+
+    function validAttendance(data) {
       return data.keys().hasOnly([
           'localStudentId', 'registrationNumber', 'studentName', 'className',
           'day', 'status', 'markedAt', 'updatedBy', 'schemaVersion'
