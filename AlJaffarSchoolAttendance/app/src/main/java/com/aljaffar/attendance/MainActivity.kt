@@ -2001,8 +2001,12 @@ fun BackupRestorePage(db: SchoolDb) {
                     val required=setOf("students","teachers","attendance","teacher_permissions","attendance_audit")
                     val found=mutableSetOf<String>()
                     check.rawQuery("SELECT name FROM sqlite_master WHERE type='table'",null).use { c -> while(c.moveToNext()) found.add(c.getString(0)) }
+                    val integrityOk=check.rawQuery("PRAGMA quick_check",null).use { cursor ->
+                        cursor.moveToFirst() && cursor.getString(0).equals("ok",ignoreCase=true)
+                    }
                     check.close()
                     require(found.containsAll(required)) { "Backup file mein required school tables nahi hain." }
+                    require(integrityOk) { "Backup database integrity check failed; original data was not changed." }
                     val live=context.getDatabasePath("aljaffar_school.db")
                     val previous=java.io.File(context.cacheDir,"before_restore.db")
                     val livePhotos=java.io.File(context.filesDir,"school_photos")
