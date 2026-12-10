@@ -1258,7 +1258,9 @@ class SchoolDb(ctx: Context, val branchId:String="main", val databaseName:String
 }
 
 @Composable
-fun SchoolApp(db: SchoolDb) {
+fun SchoolApp(initialDb: SchoolDb) {
+    var currentDb by remember { mutableStateOf(initialDb) }
+    val db = currentDb
     var loggedIn by remember { mutableStateOf(false) }
     var role by remember { mutableStateOf("Admin") }
     var teacherId by remember { mutableLongStateOf(-1L) }
@@ -1270,12 +1272,16 @@ fun SchoolApp(db: SchoolDb) {
     var isLoading by remember { mutableStateOf(false) }
     var mustChangeTeacherPassword by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    var selectedBranchId by remember { mutableStateOf(SchoolBranchRegistry.activeId(context)) }
+    var branchMenuExpanded by remember { mutableStateOf(false) }
+    val availableBranches = remember(refresh) { SchoolBranchRegistry.all(context) }
+    val selectedBranch = availableBranches.firstOrNull { it.id==selectedBranchId } ?: availableBranches.first()
     val cloudScope = rememberCoroutineScope()
 
     // Only Firebase-authenticated teachers get class-scoped live listeners.
     // Local/offline teacher login deliberately has no Firebase cloud session.
-    LaunchedEffect(loggedIn, role, teacherId) {
-        if (!loggedIn || role != "Teacher" || teacherId <= 0L) return@LaunchedEffect
+    LaunchedEffect(loggedIn, role, teacherId, selectedBranchId) {
+        if (db.branchId!="main" || !loggedIn || role != "Teacher" || teacherId <= 0L) return@LaunchedEffect
         val user = FirebaseAuth.getInstance().currentUser ?: return@LaunchedEffect
         var repository: CloudSchoolRepository? = null
         var studentListener: com.google.firebase.firestore.ListenerRegistration? = null
@@ -1340,7 +1346,27 @@ fun SchoolApp(db: SchoolDb) {
             Text("AL JAFFAR", fontSize=30.sp, fontWeight=FontWeight.ExtraBold, color=Blue)
             Text("PUBLIC SCHOOL", fontSize=24.sp, fontWeight=FontWeight.Bold, color=Blue)
             Text("Smart Attendance System", color=Color.DarkGray)
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick={branchMenuExpanded=true},modifier=Modifier.fillMaxWidth()) {
+                    Text("Branch: ${selectedBranch.name}  ▾")
+                }
+                DropdownMenu(expanded=branchMenuExpanded,onDismissRequest={branchMenuExpanded=false}) {
+                    availableBranches.forEach { branch ->
+                        DropdownMenuItem(text={Text(branch.name)},onClick={
+                            val chosen=SchoolBranchRegistry.select(context,branch.id)
+                            selectedBranchId=chosen.id
+                            currentDb=SchoolDb(context,chosen.id,chosen.databaseName).also { it.ensureSchoolFeatures() }
+                            branchMenuExpanded=false
+                            error=""
+                            page="Home"
+                        })
+                    }
+                }
+            }
+            Text("Branch records are kept separate on this device.",fontSize=11.sp,color=Color.Gray)
+            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected=role=="Admin",onClick={role="Admin"},label={Text("Admin")},modifier=Modifier.weight(1f))
                 FilterChip(selected=role=="Teacher",onClick={role="Teacher"},label={Text("Teacher")},modifier=Modifier.weight(1f))
@@ -1471,7 +1497,7 @@ fun SchoolApp(db: SchoolDb) {
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
             NavigationBar {
-                ((if(mustChangeTeacherPassword) listOf("Account") else if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Attendance Timing","Reports","Student Report","Class Summary","Attendance Analytics","Student Profiles","School Calendar","Correction Approvals","Academic Sessions","Attendance Audit","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","Conflicts","CCTV Setup","Notifications","Parent Notifications","Teacher Performance") else buildList {
+                ((if(mustChangeTeacherPassword) listOf("Account") else if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Attendance Timing","Reports","Student Report","Class Summary","Attendance Analytics","Student Profiles","School Calendar","Correction Approvals","Academic Sessions","Attendance Audit","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","Conflicts","CCTV Setup","Notifications","Parent Notifications","Teacher Performance","Branches") else buildList {
                     add("Home")
                     if(db.permission(teacherId,"students")) add("Students")
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
@@ -1532,6 +1558,13 @@ fun SchoolApp(db: SchoolDb) {
                     "Notifications" -> if(role=="Admin") SchoolNotificationPage() else AccessDenied()
                     "Parent Notifications" -> if(role=="Admin") ParentNotificationCenterPage(db) else AccessDenied()
                     "Teacher Performance" -> if(role=="Admin") TeacherPerformancePage(db) else AccessDenied()
+                    "Branches" -> if(role=="Admin") BranchManagementPage(context,selectedBranchId) { chosen ->
+                        val selected=SchoolBranchRegistry.select(context,chosen.id)
+                        selectedBranchId=selected.id
+                        currentDb=SchoolDb(context,selected.id,selected.databaseName).also { it.ensureSchoolFeatures() }
+                        refresh++
+                        page="Home"
+                    } else AccessDenied()
                     "Account" -> if(role=="Teacher") TeacherAccountPage(db,teacherId,username,{username=it;if(mustChangeTeacherPassword){mustChangeTeacherPassword=false;page="Home"}}) else AccessDenied()
                 }
             }
