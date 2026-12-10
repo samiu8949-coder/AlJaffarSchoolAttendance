@@ -1261,7 +1261,16 @@ class SchoolDb(ctx: Context, val branchId:String="main", val databaseName:String
 
 @Composable
 fun SchoolApp(initialDb: SchoolDb) {
-    var currentDb by remember { mutableStateOf(initialDb) }
+    val context = LocalContext.current
+    val startupBranchId = remember { SchoolBranchRegistry.activeId(context) }
+    val startupBranch = SchoolBranchRegistry.all(context).firstOrNull { it.id==startupBranchId }
+        ?: SchoolBranch("main","Main Campus","aljaffar_school.db")
+    var currentDb by remember {
+        mutableStateOf(
+            if(startupBranch.id=="main") initialDb
+            else SchoolDb(context,startupBranch.id,startupBranch.databaseName).also { it.ensureSchoolFeatures() }
+        )
+    }
     val db = currentDb
     var loggedIn by remember { mutableStateOf(false) }
     var role by remember { mutableStateOf("Admin") }
@@ -1273,8 +1282,7 @@ fun SchoolApp(initialDb: SchoolDb) {
     var error by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     var mustChangeTeacherPassword by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    var selectedBranchId by remember { mutableStateOf(SchoolBranchRegistry.activeId(context)) }
+    var selectedBranchId by remember { mutableStateOf(startupBranchId) }
     var branchMenuExpanded by remember { mutableStateOf(false) }
     val availableBranches = SchoolBranchRegistry.all(context)
     val selectedBranch = availableBranches.firstOrNull { it.id==selectedBranchId } ?: availableBranches.first()
