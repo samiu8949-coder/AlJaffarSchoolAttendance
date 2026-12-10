@@ -41,6 +41,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             return Result.success()
         }
         val db = SchoolDb(applicationContext)
+        try {
         val linkedTeacher = if (role == "teacher") db.teacherByFirebaseUid(user.uid) else null
         if (role == "teacher" &&
             (linkedTeacher == null || !db.permission(linkedTeacher.id, "attendance") ||
@@ -212,6 +213,9 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             }
         }
         return Result.success()
+        } finally {
+            db.close()
+        }
     }
 
     private fun studentFingerprint(student: Student): String {

@@ -28,10 +28,12 @@ class AttendanceCutoffWorker(
             val now = Calendar.getInstance()
             val currentMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
             if (currentMinutes >= stopMinute) {
-                val markedAbsent = SchoolDb(applicationContext).markUnmarkedAbsentAfterCutoff(
-                    stopMinute / 60,
-                    stopMinute % 60
-                )
+                val db = SchoolDb(applicationContext)
+                val markedAbsent = try {
+                    db.markUnmarkedAbsentAfterCutoff(stopMinute / 60, stopMinute % 60)
+                } finally {
+                    db.close()
+                }
                 if (markedAbsent > 0) {
                     SchoolNotifications.show(
                         applicationContext,
