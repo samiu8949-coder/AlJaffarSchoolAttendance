@@ -229,11 +229,17 @@ fun AttendanceConflictReviewPage(db: SchoolDb, role: String, teacherId: Long) {
                                                     if (!localApplied) {
                                                         message = "Version 1 was not applied: student is missing, outside your class, or has a newer local edit."
                                                     } else {
-                                                        CloudSchoolRepository().resolveCloudAttendanceConflict(
-                                                            FirebaseAuth.getInstance().currentUser!!.getIdToken(true).await().claims["schoolId"] as? String ?: "",
-                                                            conflict.id, true
-                                                        )
-                                                        message = "Version 1 accepted. Local audit saved and attendance queued for cloud sync."
+                                                        val cloudResolved = runCatching {
+                                                            val schoolId = FirebaseAuth.getInstance().currentUser
+                                                                ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
+                                                            CloudSchoolRepository().resolveCloudAttendanceConflict(schoolId, conflict.id, true)
+                                                            true
+                                                        }.getOrDefault(false)
+                                                        message = if (cloudResolved) {
+                                                            "Version 1 accepted. Local audit saved and attendance queued for cloud sync."
+                                                        } else {
+                                                            "Version 1 applied locally and queued, but the shared item is still pending. Refresh and retry cloud resolution."
+                                                        }
                                                     }
                                                 } catch (error: Exception) {
                                                     message = "Could not complete cloud conflict decision: ${error.localizedMessage ?: "connection or permission error"}"
@@ -254,11 +260,17 @@ fun AttendanceConflictReviewPage(db: SchoolDb, role: String, teacherId: Long) {
                                                     if (!localApplied) {
                                                         message = "Version 2 was not applied: student is missing, outside your class, or has a newer local edit."
                                                     } else {
-                                                        CloudSchoolRepository().resolveCloudAttendanceConflict(
-                                                            FirebaseAuth.getInstance().currentUser!!.getIdToken(true).await().claims["schoolId"] as? String ?: "",
-                                                            conflict.id, false
-                                                        )
-                                                        message = "Version 2 accepted. Local audit saved and attendance queued for cloud sync."
+                                                        val cloudResolved = runCatching {
+                                                            val schoolId = FirebaseAuth.getInstance().currentUser
+                                                                ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
+                                                            CloudSchoolRepository().resolveCloudAttendanceConflict(schoolId, conflict.id, false)
+                                                            true
+                                                        }.getOrDefault(false)
+                                                        message = if (cloudResolved) {
+                                                            "Version 2 accepted. Local audit saved and attendance queued for cloud sync."
+                                                        } else {
+                                                            "Version 2 applied locally and queued, but the shared item is still pending. Refresh and retry cloud resolution."
+                                                        }
                                                     }
                                                 } catch (error: Exception) {
                                                     message = "Could not complete cloud conflict decision: ${error.localizedMessage ?: "connection or permission error"}"
