@@ -1991,22 +1991,39 @@ fun BackupRestorePage(db: SchoolDb) {
                     val plain=SchoolBackup.decrypt(encrypted,backupPassword)
                     val isArchive=plain.size>=2 && plain[0]==0x50.toByte() && plain[1]==0x4b.toByte()
                     val temp=java.io.File(context.cacheDir,"restore_check.db")
-                    if(isArchive) {
-                        val stageDir=java.io.File(context.cacheDir,"restore_validation").apply { mkdirs() }
-                        val stageDb=java.io.File(stageDir,"school.db")
-                        SchoolBackup.restoreArchive(plain,stageDb,java.io.File(stageDir,"photos"))
-                        stageDb.copyTo(temp,overwrite=true)
-                    } else temp.writeBytes(plain)
-                    val check=SQLiteDatabase.openDatabase(temp.absolutePath,null,SQLiteDatabase.OPEN_READONLY)
-                    val required=setOf("students","teachers","attendance","teacher_permissions","attendance_audit")
-                    val found=mutableSetOf<String>()
-                    check.rawQuery("SELECT name FROM sqlite_master WHERE type='table'",null).use { c -> while(c.moveToNext()) found.add(c.getString(0)) }
-                    val integrityOk=check.rawQuery("PRAGMA quick_check",null).use { cursor ->
-                        cursor.moveToFirst() && cursor.getString(0).equals("ok",ignoreCase=true)
-                    }
-                    check.close()
-                    require(found.containsAll(required)) { "Backup file mein required school tables nahi hain." }
-                    require(integrityOk) { "Backup database integrity check failed; original data was not changed." }
+                    try {
+                        if(isArchive) {
+                            val stageDir=java.io.File(context.cacheDir,"restore_validation").apply { mkdirs() }
+                            try {
+                                val stageDb=java.io.File(stageDir,"school.db")
+                                SchoolBackup.restoreArchive(plain,stageDb,java.io.File(stageDir,"photos"))
+                                stageDb.copyTo(temp,overwrite=true)
+                            } finally {
+                                stageDir.deleteRecursively()
+                            }
+                        } else temp.writeBytes(plain)
+                        val check=try {
+                            SQLiteDatabase.openDatabase(temp.absolutePath,null,SQLiteDatabase.OPEN_READONLY)
+                        } catch(error:Exception) {
+                            temp.delete()
+                            throw error
+                        }
+                        val required=setOf("students","teachers","attendance","teacher_permissions","attendance_audit")
+                        val found=mutableSetOf<String>()
+                        var integrityOk=false
+                        var validationPassed=false
+                        try {
+                            check.rawQuery("SELECT name FROM sqlite_master WHERE type='table'",null).use { c -> while(c.moveToNext()) found.add(c.getString(0)) }
+                            integrityOk=check.rawQuery("PRAGMA quick_check",null).use { cursor ->
+                                cursor.moveToFirst() && cursor.getString(0).equals("ok",ignoreCase=true)
+                            }
+                            require(found.containsAll(required)) { "Backup file mein required school tables nahi hain." }
+                            require(integrityOk) { "Backup database integrity check failed; original data was not changed." }
+                            validationPassed=true
+                        } finally {
+                            check.close()
+                            if(isArchive || !validationPassed) temp.delete()
+                        }
                     val live=context.getDatabasePath("aljaffar_school.db")
                     val previous=java.io.File(context.cacheDir,"before_restore.db")
                     val livePhotos=java.io.File(context.filesDir,"school_photos")
@@ -2053,11 +2070,15 @@ fun BackupRestorePage(db: SchoolDb) {
                         rollbackCompleted=true
                         throw e
                     } finally {
-                        temp.delete()
                         if(rollbackCompleted) {
                             previous.delete()
                             previousPhotos.deleteRecursively()
                         }
+                    }
+                    } finally {
+                        temp.delete()
+                        java.io.File(context.cacheDir,"restore_validation").deleteRecursively()
+                        java.io.File(context.cacheDir,"restore_apply").deleteRecursively()
                     }
                 }.getOrElse { "Restore failed: ${it.localizedMessage}" } }
                 message=result;busy=false;backupPassword=""
