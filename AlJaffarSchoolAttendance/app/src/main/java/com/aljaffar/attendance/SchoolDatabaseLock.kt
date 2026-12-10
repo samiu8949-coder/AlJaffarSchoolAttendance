@@ -13,7 +13,7 @@ import java.util.concurrent.Semaphore
 object SchoolDatabaseLock {
     private val processSemaphore = Semaphore(1, true)
 
-    fun acquire(context: Context): AutoCloseable {
+    fun acquire(context: Context): java.io.Closeable {
         processSemaphore.acquire()
         var file: RandomAccessFile? = null
         try {
@@ -22,7 +22,7 @@ object SchoolDatabaseLock {
             val channel = openedFile.channel
             val lock = channel.lock()
             val heldFile = openedFile
-            return AutoCloseable {
+            return java.io.Closeable {
                 try {
                     lock.release()
                 } finally {

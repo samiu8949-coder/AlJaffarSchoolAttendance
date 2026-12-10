@@ -122,9 +122,13 @@ object SchoolBackup {
                         !relative.split("/").any { it==".." || it.isBlank() }
                     val staged=if(safe) File(stagedPhotos,relative) else null
                     val destination=if(safe) File(destinationPhotos,relative) else null
-                    val valid=staged!=null && destination!=null &&
-                        runCatching { staged.canonicalPath.startsWith(stagedPhotos.canonicalPath+File.separator) && staged.isFile }.getOrDefault(false) &&
-                        runCatching { destination.canonicalPath.startsWith(destinationPhotos.canonicalPath+File.separator) }.getOrDefault(false)
+                    val valid=if(staged!=null && destination!=null) {
+                        runCatching {
+                            staged.canonicalPath.startsWith(stagedPhotos.canonicalPath+File.separator) &&
+                                staged.isFile &&
+                                destination.canonicalPath.startsWith(destinationPhotos.canonicalPath+File.separator)
+                        }.getOrDefault(false)
+                    } else false
                     val newUri=if(valid) Uri.fromFile(destination!!).toString() else ""
                     val values=ContentValues().apply { put("photo_uri",newUri) }
                     sql.update(table,values,"id=?",arrayOf(id.toString()))
