@@ -201,12 +201,25 @@ class CloudSchoolRepository(
         require(classes.size <= 30 && classes.all { it.length <= 80 }) {
             "The assigned class list exceeds Firestore query limits."
         }
-        val snapshot = schoolDocument(schoolId).collection("attendance")
+        val collection = schoolDocument(schoolId).collection("attendance")
+        var query = collection
             .whereGreaterThanOrEqualTo("day", fromDay)
             .whereLessThanOrEqualTo("day", toDay)
             .whereIn("className", classes)
-            .get().await()
-        return snapshot.documents.mapNotNull { it.data }
+            .orderBy("day")
+            .limit(300)
+        val output = mutableListOf<Map<String, Any>>()
+        while (true) {
+            val snapshot = query.get().await()
+            val documents = snapshot.documents
+            output.addAll(documents.mapNotNull { it.data })
+            if (output.size > 20000) {
+                throw IllegalStateException("This report contains more than 20,000 cloud rows. Narrow the date range.")
+            }
+            if (documents.size < 300) break
+            query = query.startAfter(documents.last())
+        }
+        return output
     }
 
     fun observeAttendanceForTeacher(
