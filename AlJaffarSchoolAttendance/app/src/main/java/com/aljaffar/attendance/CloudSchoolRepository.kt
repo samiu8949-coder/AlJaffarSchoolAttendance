@@ -465,7 +465,7 @@ class CloudSchoolRepository(
                 "resolvedBy" to "",
                 "schemaVersion" to 1
             )
-            val wasCreated = firestore.runTransaction { transaction ->
+            firestore.runTransaction { transaction ->
                 val snapshot = transaction.get(reference)
                 if (snapshot.exists()) false else {
                     transaction.set(reference, data)
