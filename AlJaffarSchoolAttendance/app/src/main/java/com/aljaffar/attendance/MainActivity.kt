@@ -252,6 +252,16 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         readableDatabase.rawQuery("SELECT COUNT(*) FROM sync_outbox WHERE state='FAILED'",null).use { it.moveToFirst(); return it.getInt(0) }
     }
 
+    /** Re-queue permanently failed attendance uploads after an Admin reviews the error count. */
+    fun retryFailedSyncRecords():Int {
+        val values=ContentValues().apply {
+            put("state","PENDING")
+            put("attempts",0)
+            put("last_error","")
+        }
+        return writableDatabase.update("sync_outbox",values,"state='FAILED'",null)
+    }
+
     fun pendingAttendanceConflicts(allowedGrade:String?=null):List<AttendanceConflict> {
         val output=mutableListOf<AttendanceConflict>()
         val sql=if(allowedGrade.isNullOrBlank())

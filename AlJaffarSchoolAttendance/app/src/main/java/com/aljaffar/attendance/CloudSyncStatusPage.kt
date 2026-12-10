@@ -93,6 +93,31 @@ fun CloudSyncStatusPage(db: SchoolDb) {
             enabled = claimsReady,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Run Cloud Sync Now") }
+
+        OutlinedButton(
+            onClick = {
+                val retried = db.retryFailedSyncRecords()
+                if (retried > 0) {
+                    val constraints = Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                    val request = OneTimeWorkRequestBuilder<CloudAttendanceSyncWorker>()
+                        .setConstraints(constraints)
+                        .build()
+                    WorkManager.getInstance(context).enqueueUniqueWork(
+                        "aljaffar_cloud_attendance_sync_retry_failed",
+                        ExistingWorkPolicy.REPLACE,
+                        request
+                    )
+                    actionMessage = "$retried failed attendance upload(s) re-queued. Refresh after the worker has run."
+                    refresh++
+                } else {
+                    actionMessage = "There are no failed attendance uploads to retry."
+                }
+            },
+            enabled = claimsReady && failed > 0,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Retry Failed Uploads ($failed)") }
         OutlinedButton(
             onClick = { actionMessage = ""; refresh++ },
             modifier = Modifier.fillMaxWidth()
