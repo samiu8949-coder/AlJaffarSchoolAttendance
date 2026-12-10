@@ -143,3 +143,12 @@ This section supersedes older status bullets above where they conflict.
 6. Produce and verify the final release APK only after the above work and final testing.
 
 No final acceptance testing or physical-device camera test is claimed by this update. Keep real student data and production biometric processing off until the release blockers are resolved.
+
+
+## Attendance cutoff notifications — 2026-12-10
+
+- The periodic cutoff worker now shows a device-local Android notification when it automatically marks one or more unmarked students Absent.
+- Opening the attendance screen after cutoff also shows the same notification if that foreground check marks students.
+- Notifications use the existing school reminders channel and Android 13+ notification permission. The app requests that permission once; if it is denied, attendance continues normally and the notification is skipped.
+- This is a staff-device operational alert only. It does not send SMS, WhatsApp messages, or parent notifications.
+- WorkManager remains inexact; Android may delay the cutoff worker. Source change only; notification permission and delivery still require final device verification.
