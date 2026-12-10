@@ -723,10 +723,29 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         }
         return out
     }
+    private fun cleanupPhotoIfUnreferenced(rawUri:String) {
+        if(!rawUri.startsWith("file:",ignoreCase=true)) return
+        val path=runCatching { Uri.parse(rawUri).path }.getOrNull() ?: return
+        val file=runCatching { java.io.File(path).canonicalFile }.getOrNull() ?: return
+        val root=runCatching { java.io.File(context.filesDir,"school_photos").canonicalFile }.getOrNull() ?: return
+        if(!file.path.startsWith(root.path+java.io.File.separator)) return
+        val references=readableDatabase.rawQuery(
+            "SELECT (SELECT COUNT(*) FROM students WHERE photo_uri=?)+(SELECT COUNT(*) FROM teachers WHERE photo_uri=?)",
+            arrayOf(rawUri,rawUri)
+        ).use { if(it.moveToFirst()) it.getInt(0) else 1 }
+        if(references==0) file.delete()
+    }
+
     fun updatePhotoUri(table:String,id:Long,uri:String):Boolean {
         if(table!="students" && table!="teachers") return false
+        val old=readableDatabase.rawQuery("SELECT photo_uri FROM $table WHERE id=?",arrayOf(id.toString())).use {
+            if(it.moveToFirst()) it.getString(0) ?: "" else ""
+        }
         val values=ContentValues().apply { put("photo_uri",uri) }
-        return writableDatabase.update(table,values,"id=?",arrayOf(id.toString())) > 0
+        val updated=writableDatabase.update(table,values,"id=?",arrayOf(id.toString())) > 0
+        if(updated && old.isNotBlank() && old!=uri) cleanupPhotoIfUnreferenced(old)
+        if(!updated) cleanupPhotoIfUnreferenced(uri)
+        return updated
     }
 
     fun existingStudentImportKeys():Pair<Set<String>,Set<String>> {
@@ -749,15 +768,23 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         return null
     }
     fun addStudent(reg:String,name:String,father:String,bform:String,grade:String,phone:String,photoUri:String):Boolean {
-        if(studentNumberExists(reg,bform)!=null) return false
+        if(studentNumberExists(reg,bform)!=null) { cleanupPhotoIfUnreferenced(photoUri); return false }
         val v=ContentValues().apply { put("reg",reg.trim().uppercase(Locale.US));put("name",name.trim());put("father",father.trim());put("bform",bform.trim());put("grade",grade);put("phone",phone.trim());put("photo_uri",photoUri) }
-        return writableDatabase.insert("students",null,v) != -1L
+        val inserted=writableDatabase.insert("students",null,v) != -1L
+        if(!inserted) cleanupPhotoIfUnreferenced(photoUri)
+        return inserted
     }
     fun updateStudent(id:Long,reg:String,name:String,father:String,bform:String,grade:String,phone:String,photoUri:String):String? {
-        if(name.isBlank()) return "Student name is required."
-        studentNumberExists(reg,bform,id)?.let { return it }
+        if(name.isBlank()) { cleanupPhotoIfUnreferenced(photoUri); return "Student name is required." }
+        studentNumberExists(reg,bform,id)?.let { cleanupPhotoIfUnreferenced(photoUri); return it }
+        val old=readableDatabase.rawQuery("SELECT photo_uri FROM students WHERE id=?",arrayOf(id.toString())).use {
+            if(it.moveToFirst()) it.getString(0) ?: "" else ""
+        }
         val v=ContentValues().apply { put("reg",reg.trim().uppercase(Locale.US));put("name",name.trim());put("father",father.trim());put("bform",bform.trim());put("grade",grade);put("phone",phone.trim());put("photo_uri",photoUri) }
-        return if(writableDatabase.update("students",v,"id=? AND active=1",arrayOf(id.toString()))>0) null else "Student could not be updated."
+        val updated=writableDatabase.update("students",v,"id=? AND active=1",arrayOf(id.toString()))>0
+        if(updated && old.isNotBlank() && old!=photoUri) cleanupPhotoIfUnreferenced(old)
+        if(!updated) cleanupPhotoIfUnreferenced(photoUri)
+        return if(updated) null else "Student could not be updated."
     }
     fun archiveStudent(id:Long):Boolean {
         val v=ContentValues().apply { put("active",0) }
@@ -838,25 +865,35 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         lastTemporaryTeacherPassword = generateTemporaryTeacherPassword()
         val v=ContentValues().apply { put("name",name.trim());put("father",father.trim());put("cnic",cnic.trim());put("qualification",qualification.trim());put("grade",grade.trim());put("photo_uri",photoUri);put("username",cnic.trim());put("password",TeacherPassword.hash(lastTemporaryTeacherPassword));put("password_change_required",1) }
         val id=writableDatabase.insertWithOnConflict("teachers",null,v,SQLiteDatabase.CONFLICT_IGNORE)
-        if(id == -1L) { lastTemporaryTeacherPassword = ""; return false }
+        if(id == -1L) { lastTemporaryTeacherPassword = ""; cleanupPhotoIfUnreferenced(photoUri); return false }
         writableDatabase.execSQL("INSERT OR IGNORE INTO teacher_permissions(teacher_id) VALUES(?)", arrayOf(id))
         return true
     }
     fun updateTeacher(id:Long,name:String,father:String,cnic:String,qualification:String,grade:String,photoUri:String):Boolean {
-        if(name.isBlank() || cnic.isBlank()) return false
+        if(name.isBlank() || cnic.isBlank()) { cleanupPhotoIfUnreferenced(photoUri); return false }
+        val old=readableDatabase.rawQuery("SELECT photo_uri FROM teachers WHERE id=?",arrayOf(id.toString())).use {
+            if(it.moveToFirst()) it.getString(0) ?: "" else ""
+        }
         val values=ContentValues().apply {
             put("name",name.trim());put("father",father.trim());put("cnic",cnic.trim())
             put("qualification",qualification.trim());put("grade",grade.trim());put("photo_uri",photoUri)
         }
-        return writableDatabase.update("teachers",values,"id=?",arrayOf(id.toString())) > 0
+        val updated=writableDatabase.update("teachers",values,"id=?",arrayOf(id.toString())) > 0
+        if(updated && old.isNotBlank() && old!=photoUri) cleanupPhotoIfUnreferenced(old)
+        if(!updated) cleanupPhotoIfUnreferenced(photoUri)
+        return updated
     }
     fun deleteTeacher(id:Long) {
+        val old=readableDatabase.rawQuery("SELECT photo_uri FROM teachers WHERE id=?",arrayOf(id.toString())).use {
+            if(it.moveToFirst()) it.getString(0) ?: "" else ""
+        }
         writableDatabase.beginTransaction()
         try {
             writableDatabase.delete("teacher_permissions","teacher_id=?",arrayOf(id.toString()))
             writableDatabase.delete("teachers","id=?",arrayOf(id.toString()))
             writableDatabase.setTransactionSuccessful()
         } finally { writableDatabase.endTransaction() }
+        if(old.isNotBlank()) cleanupPhotoIfUnreferenced(old)
     }
     fun resetTeacherPassword(id:Long):Boolean {
         lastTemporaryTeacherPassword = generateTemporaryTeacherPassword()
