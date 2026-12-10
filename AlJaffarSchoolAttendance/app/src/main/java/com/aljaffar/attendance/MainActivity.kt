@@ -1454,9 +1454,10 @@ fun SchoolApp(db: SchoolDb) {
     val reportGrade=if(role=="Teacher") assignedGrade else if(grade=="All") "" else grade
     val records=remember(fromDay,toDay,reportGrade,validDates,refreshKey,role,cloudRefresh) { if(validDates && (role!="Teacher" || assignedGrade.isNotBlank())) db.attendanceHistory(fromDay,toDay,reportGrade) else emptyList() }
     val present=records.count { it.status=="Present" }
+    val late=records.count { it.status=="Late" }
     val absent=records.count { it.status=="Absent" }
     val classSummaries=records.groupBy { it.grade }.toSortedMap().map { (className,items) ->
-        Triple(className,items.count { it.status=="Present" },items.count { it.status=="Absent" })
+        className to Triple(items.count { it.status=="Present" },items.count { it.status=="Late" },items.count { it.status=="Absent" })
     }
     fun setRange(kind:String) {
         val calendar=Calendar.getInstance()
@@ -1488,17 +1489,18 @@ fun SchoolApp(db: SchoolDb) {
         OutlinedTextField(grade,{grade=it},readOnly=true,label={Text("Class filter")},modifier=Modifier.menuAnchor().fillMaxWidth())
         ExposedDropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) { grades.forEach { DropdownMenuItem(text={Text(it)},onClick={grade=it;expanded=false}) } }
     }
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         StatCard("Present",present.toString(),Green,Modifier.weight(1f))
+        StatCard("Late",late.toString(),Color(0xFFB26A00),Modifier.weight(1f))
         StatCard("Absent",absent.toString(),Orange,Modifier.weight(1f))
         StatCard("Total",records.size.toString(),Blue,Modifier.weight(1f))
     }
     Text("Class-wise summary",fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=12.dp))
     if(classSummaries.isEmpty()) Text("No attendance records for this date range.",color=Color.Gray,fontSize=12.sp)
-    classSummaries.forEach { (className,p,a) ->
+    classSummaries.forEach { (className,counts) ->
         Card { Row(Modifier.fillMaxWidth().padding(10.dp),horizontalArrangement=Arrangement.SpaceBetween) {
             Text("Class $className",fontWeight=FontWeight.SemiBold)
-            Text("Present: $p  •  Absent: $a",fontSize=12.sp)
+            Text("P: ${counts.first} • L: ${counts.second} • A: ${counts.third}",fontSize=12.sp)
         } }
     }
     Text("Attendance history (${records.size} records)",fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=12.dp))
