@@ -151,6 +151,9 @@ object SchoolBackup {
 
         var total = 0L
         var entries = 0
+        // Keep the pre-restore copies if rollback itself fails. Deleting these
+        // files in finally would turn a recoverable failure into data loss.
+        var preserveRecoveryCopies = false
         var hasManifest = false
         var hasDb = false
         val seenEntries = mutableSetOf<String>()
@@ -228,18 +231,56 @@ object SchoolBackup {
                     require(photoDirectory.exists()) { "Restored photos could not be installed." }
                 }
             } catch (error: Exception) {
-                if (hadOriginalDb && oldDb.exists()) oldDb.copyTo(databaseFile, overwrite = true)
-                else databaseFile.delete()
-                photoDirectory.deleteRecursively()
-                if (hadOriginalPhotos && oldPhotos.exists()) oldPhotos.copyRecursively(photoDirectory, overwrite = true)
+                var rollbackError: Throwable? = null
+                fun attemptRollback(action: () -> Unit) {
+                    try {
+                        action()
+                    } catch (failure: Throwable) {
+                        if (rollbackError == null) rollbackError = failure
+                        else rollbackError?.addSuppressed(failure)
+                    }
+                }
+
+                attemptRollback {
+                    if (hadOriginalDb && oldDb.isFile) {
+                        oldDb.copyTo(databaseFile, overwrite = true)
+                        require(databaseFile.isFile && databaseFile.length() == oldDb.length()) {
+                            "Original database rollback could not be verified."
+                        }
+                    } else {
+                        require(databaseFile.delete() || !databaseFile.exists()) {
+                            "Failed to remove the incomplete restored database."
+                        }
+                    }
+                }
+                attemptRollback {
+                    require(photoDirectory.deleteRecursively() || !photoDirectory.exists()) {
+                        "Failed to clear the incomplete restored photo directory."
+                    }
+                    if (hadOriginalPhotos) {
+                        require(oldPhotos.isDirectory) { "Original photo recovery copy is missing." }
+                        oldPhotos.copyRecursively(photoDirectory, overwrite = true)
+                        require(photoDirectory.isDirectory) { "Original photo rollback could not be verified." }
+                    }
+                }
+
+                if (rollbackError != null) {
+                    preserveRecoveryCopies = true
+                    throw IllegalStateException(
+                        "Restore failed and automatic rollback was incomplete. Recovery copies were retained in app-private storage.",
+                        error
+                    ).also { it.addSuppressed(rollbackError!!) }
+                }
                 throw error
             }
             return true
         } finally {
             stagedDb.delete()
             stagedPhotos.deleteRecursively()
-            oldDb.delete()
-            oldPhotos.deleteRecursively()
+            if (!preserveRecoveryCopies) {
+                oldDb.delete()
+                oldPhotos.deleteRecursively()
+            }
         }
     }
 
