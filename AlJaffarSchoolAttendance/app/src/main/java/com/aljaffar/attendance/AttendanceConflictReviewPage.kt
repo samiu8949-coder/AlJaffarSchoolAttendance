@@ -112,38 +112,34 @@ fun AttendanceConflictReviewPage(db: SchoolDb, role: String, teacherId: Long) {
                                     OutlinedButton(
                                         onClick = {
                                             scope.launch {
-                                                val ok = canReview && db.resolveAttendanceConflict(
+                                                val shared = cloudConflicts.firstOrNull {
+                                                    it.registrationNumber.equals(conflict.registrationNumber, true) &&
+                                                        it.day == conflict.day &&
+                                                        setOf(
+                                                            it.versionOneStatus to it.versionOneMarkedAt,
+                                                            it.versionTwoStatus to it.versionTwoMarkedAt
+                                                        ) == setOf(
+                                                            conflict.localStatus to conflict.localMarkedAt,
+                                                            conflict.cloudStatus to conflict.cloudMarkedAt
+                                                        )
+                                                }
+                                                val chooseOne = shared?.let {
+                                                    it.versionOneStatus == conflict.localStatus &&
+                                                        it.versionOneMarkedAt == conflict.localMarkedAt
+                                                } ?: true
+                                                val sharedResolved = if (shared != null) runCatching {
+                                                    val schoolId = FirebaseAuth.getInstance().currentUser
+                                                        ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
+                                                    CloudSchoolRepository().resolveCloudAttendanceConflict(schoolId, shared.id, chooseOne)
+                                                }.getOrDefault(false) else true
+                                                val ok = canReview && sharedResolved && db.resolveAttendanceConflict(
                                                     conflict.id, true, role, if (role == "Teacher") teacherId else null
                                                 )
-                                                if (ok) {
-                                                    val shared = cloudConflicts.firstOrNull {
-                                                        it.registrationNumber.equals(conflict.registrationNumber, true) &&
-                                                            it.day == conflict.day &&
-                                                            setOf(
-                                                                it.versionOneStatus to it.versionOneMarkedAt,
-                                                                it.versionTwoStatus to it.versionTwoMarkedAt
-                                                            ) == setOf(
-                                                                conflict.localStatus to conflict.localMarkedAt,
-                                                                conflict.cloudStatus to conflict.cloudMarkedAt
-                                                            )
-                                                    }
-                                                    val sharedResolved = if (shared != null) runCatching {
-                                                        val chooseOne = shared.versionOneStatus == conflict.localStatus &&
-                                                            shared.versionOneMarkedAt == conflict.localMarkedAt
-                                                        val schoolId = FirebaseAuth.getInstance().currentUser
-                                                            ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
-                                                        CloudSchoolRepository().resolveCloudAttendanceConflict(schoolId, shared.id, chooseOne)
-                                                        true
-                                                    }.getOrDefault(false) else false
-                                                    message = if (shared == null) {
-                                                        "Kept ${conflict.localStatus}; local version queued. No open shared queue item was found."
-                                                    } else if (sharedResolved) {
-                                                        "Kept ${conflict.localStatus}; local version queued and shared conflict resolved."
-                                                    } else {
-                                                        "Local version saved and queued, but shared conflict is still pending. Refresh and retry cloud resolution."
-                                                    }
-                                                } else {
-                                                    message = "Could not resolve this conflict. It may have changed or a newer local edit is pending."
+                                                message = when {
+                                                    !sharedResolved -> "The shared conflict was already resolved or could not be locked. Refresh before choosing."
+                                                    ok && shared == null -> "Kept ${conflict.localStatus}; local version queued. No open shared queue item was found."
+                                                    ok -> "Kept ${conflict.localStatus}; local version queued and shared conflict resolved."
+                                                    else -> "The shared decision is saved, but this device could not apply it because a newer local edit may be pending."
                                                 }
                                                 refresh++
                                             }
@@ -154,38 +150,34 @@ fun AttendanceConflictReviewPage(db: SchoolDb, role: String, teacherId: Long) {
                                     Button(
                                         onClick = {
                                             scope.launch {
-                                                val ok = canReview && db.resolveAttendanceConflict(
+                                                val shared = cloudConflicts.firstOrNull {
+                                                    it.registrationNumber.equals(conflict.registrationNumber, true) &&
+                                                        it.day == conflict.day &&
+                                                        setOf(
+                                                            it.versionOneStatus to it.versionOneMarkedAt,
+                                                            it.versionTwoStatus to it.versionTwoMarkedAt
+                                                        ) == setOf(
+                                                            conflict.localStatus to conflict.localMarkedAt,
+                                                            conflict.cloudStatus to conflict.cloudMarkedAt
+                                                        )
+                                                }
+                                                val chooseOne = shared?.let {
+                                                    it.versionOneStatus == conflict.cloudStatus &&
+                                                        it.versionOneMarkedAt == conflict.cloudMarkedAt
+                                                } ?: false
+                                                val sharedResolved = if (shared != null) runCatching {
+                                                    val schoolId = FirebaseAuth.getInstance().currentUser
+                                                        ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
+                                                    CloudSchoolRepository().resolveCloudAttendanceConflict(schoolId, shared.id, chooseOne)
+                                                }.getOrDefault(false) else true
+                                                val ok = canReview && sharedResolved && db.resolveAttendanceConflict(
                                                     conflict.id, false, role, if (role == "Teacher") teacherId else null
                                                 )
-                                                if (ok) {
-                                                    val shared = cloudConflicts.firstOrNull {
-                                                        it.registrationNumber.equals(conflict.registrationNumber, true) &&
-                                                            it.day == conflict.day &&
-                                                            setOf(
-                                                                it.versionOneStatus to it.versionOneMarkedAt,
-                                                                it.versionTwoStatus to it.versionTwoMarkedAt
-                                                            ) == setOf(
-                                                                conflict.localStatus to conflict.localMarkedAt,
-                                                                conflict.cloudStatus to conflict.cloudMarkedAt
-                                                            )
-                                                    }
-                                                    val sharedResolved = if (shared != null) runCatching {
-                                                        val chooseOne = shared.versionOneStatus == conflict.cloudStatus &&
-                                                            shared.versionOneMarkedAt == conflict.cloudMarkedAt
-                                                        val schoolId = FirebaseAuth.getInstance().currentUser
-                                                            ?.getIdToken(true)?.await()?.claims?.get("schoolId") as? String ?: ""
-                                                        CloudSchoolRepository().resolveCloudAttendanceConflict(schoolId, shared.id, chooseOne)
-                                                        true
-                                                    }.getOrDefault(false) else false
-                                                    message = if (shared == null) {
-                                                        "Accepted cloud ${conflict.cloudStatus}; local audit saved. No open shared queue item was found."
-                                                    } else if (sharedResolved) {
-                                                        "Accepted cloud ${conflict.cloudStatus}; local audit saved and shared conflict resolved."
-                                                    } else {
-                                                        "Local decision saved, but shared conflict is still pending. Refresh and retry cloud resolution."
-                                                    }
-                                                } else {
-                                                    message = "Could not resolve this conflict. It may have changed or a newer local edit is pending."
+                                                message = when {
+                                                    !sharedResolved -> "The shared conflict was already resolved or could not be locked. Refresh before choosing."
+                                                    ok && shared == null -> "Accepted cloud ${conflict.cloudStatus}; local audit saved. No open shared queue item was found."
+                                                    ok -> "Accepted cloud ${conflict.cloudStatus}; local audit saved and shared conflict resolved."
+                                                    else -> "The shared decision is saved, but this device could not apply it because a newer local edit may be pending."
                                                 }
                                                 refresh++
                                             }
