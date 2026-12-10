@@ -1981,6 +1981,7 @@ fun BackupRestorePage(db: SchoolDb) {
                     db.close()
                     var databaseSnapshotReady=false
                     var photoSnapshotReady=false
+                    var rollbackCompleted=false
                     try {
                         if(live.exists()) live.copyTo(previous,overwrite=true)
                         databaseSnapshotReady=true
@@ -2000,8 +2001,7 @@ fun BackupRestorePage(db: SchoolDb) {
                         // Keystore keys are device-bound; restored biometric templates must be re-enrolled.
                         db.deleteAllFaceTemplates()
                         runCatching { SecureFaceTemplateCrypto.deleteKey() }
-                        previous.delete()
-                        previousPhotos.deleteRecursively()
+                        rollbackCompleted=true
                         "Restore successful. App data updated. Face templates were excluded and must be re-enrolled on this device."
                     } catch(e:Exception) {
                         if(databaseSnapshotReady) {
@@ -2012,10 +2012,14 @@ fun BackupRestorePage(db: SchoolDb) {
                             if(previousPhotos.exists()) previousPhotos.copyRecursively(livePhotos,overwrite=true)
                         }
                         db.writableDatabase
+                        rollbackCompleted=true
                         throw e
                     } finally {
                         temp.delete()
-                        previousPhotos.deleteRecursively()
+                        if(rollbackCompleted) {
+                            previous.delete()
+                            previousPhotos.deleteRecursively()
+                        }
                     }
                 }.getOrElse { "Restore failed: ${it.localizedMessage}" } }
                 message=result;busy=false;backupPassword=""
