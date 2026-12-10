@@ -340,7 +340,7 @@ fun FaceCameraScreen(
         Spacer(Modifier.height(4.dp))
     }
 
-    DisposableEffect(hasPermission, consentConfirmed, previewView, lifecycleOwner) {
+    DisposableEffect(faceEnabled, hasPermission, previewView, lifecycleOwner) {
         var executor: ExecutorService? = null
         var detector: FaceDetector? = null
         var provider: ProcessCameraProvider? = null
