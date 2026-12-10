@@ -1,6 +1,8 @@
 package com.aljaffar.attendance
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -75,7 +77,7 @@ fun CameraConfigurationPage() {
         prefs.edit().putString("cameras",array.toString()).apply()
     }
 
-    Column(Modifier.fillMaxWidth().padding(8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(8.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("Universal Network Camera Setup",fontSize=22.sp,fontWeight=FontWeight.Bold)
         Text("Add multiple IP cameras from different companies. Brand/model is optional; connection uses the camera's network address and enabled service.")
         OutlinedTextField(name,{name=it},label={Text("Camera name (e.g. Main Gate)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
