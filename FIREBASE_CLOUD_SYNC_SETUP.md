@@ -14,7 +14,7 @@ This project intentionally fails closed. A successful Android build does not pro
   - `cloudSyncEnabled`: boolean `true`
   - `classIds`: list of exact class-name strings for teachers
 - Teacher `classIds` values must exactly match the local student's `grade` value.
-- Attendance document ID is exactly `{registrationNumber}_{YYYY-MM-DD}`. Registration numbers must be unique school-wide and contain only letters, digits, underscores or hyphens (maximum 100 characters). Cloud attendance statuses are `Present`, `Late` and `Absent`; Late counts as attended in reports, while the automatic cutoff still marks only unmarked students Absent.
+- Attendance document ID is exactly `{registrationNumber}_{YYYY-MM-DD}`. Registration numbers must be unique school-wide and contain only letters, digits, underscores or hyphens (maximum 100 characters); local and cloud keys normalize them to uppercase. Cloud attendance statuses are `Present`, `Late` and `Absent`; Late counts as attended in reports, while the automatic cutoff still marks only unmarked students Absent.
 - Attendance fields are restricted by root `firestore.rules`; the client sets `updatedBy` to the authenticated UID.
 
 ## 1. Configure Firebase Android app
