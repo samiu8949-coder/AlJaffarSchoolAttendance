@@ -389,6 +389,26 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         return output
     }
 
+
+    fun unpublishedSupersededAttendanceConflicts(allowedGrade: String? = null): List<AttendanceConflict> {
+        val output = mutableListOf<AttendanceConflict>()
+        val sql = if (allowedGrade.isNullOrBlank())
+            "SELECT c.id,c.student_id,COALESCE(s.reg,''),COALESCE(s.name,''),COALESCE(s.grade,''),c.day,c.local_status,c.local_marked_at,c.cloud_status,c.cloud_marked_at,c.cloud_updated_by,c.detected_at FROM attendance_conflicts c INNER JOIN students s ON s.id=c.student_id WHERE c.state='SUPERSEDED' AND c.cloud_published=0 ORDER BY c.day DESC,s.grade,s.name"
+        else
+            "SELECT c.id,c.student_id,COALESCE(s.reg,''),COALESCE(s.name,''),COALESCE(s.grade,''),c.day,c.local_status,c.local_marked_at,c.cloud_status,c.cloud_marked_at,c.cloud_updated_by,c.detected_at FROM attendance_conflicts c INNER JOIN students s ON s.id=c.student_id WHERE c.state='SUPERSEDED' AND c.cloud_published=0 AND lower(trim(s.grade))=lower(trim(?)) ORDER BY c.day DESC,s.grade,s.name"
+        readableDatabase.rawQuery(sql, if (allowedGrade.isNullOrBlank()) null else arrayOf(allowedGrade)).use { cursor ->
+            while (cursor.moveToNext()) output.add(
+                AttendanceConflict(
+                    cursor.getLong(0), cursor.getLong(1), cursor.getString(2) ?: "",
+                    cursor.getString(3) ?: "", cursor.getString(4) ?: "", cursor.getString(5) ?: "",
+                    cursor.getString(6) ?: "", cursor.getString(7) ?: "", cursor.getString(8) ?: "",
+                    cursor.getString(9) ?: "", cursor.getString(10) ?: "", cursor.getString(11) ?: ""
+                )
+            )
+        }
+        return output
+    }
+
     fun markAttendanceConflictsCloudPublished(conflictIds: List<Long>): Int {
         if (conflictIds.isEmpty()) return 0
         val database = writableDatabase
@@ -399,7 +419,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             conflictIds.distinct().forEach { id ->
                 changed += database.update(
                     "attendance_conflicts", values,
-                    "id=? AND state='PENDING'",
+                    "id=? AND state IN ('PENDING','SUPERSEDED')",
                     arrayOf(id.toString())
                 )
             }
@@ -413,7 +433,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
     private fun supersedePendingAttendanceConflict(database:SQLiteDatabase,studentId:Long,day:String,now:String,actor:String) {
         val values=ContentValues().apply {
             put("state","SUPERSEDED");put("resolution","NEW_LOCAL_EDIT")
-            put("resolved_at",now);put("resolved_by",actor)
+            put("resolved_at",now);put("resolved_by",actor);put("cloud_published",0)
         }
         database.update(
             "attendance_conflicts",values,
