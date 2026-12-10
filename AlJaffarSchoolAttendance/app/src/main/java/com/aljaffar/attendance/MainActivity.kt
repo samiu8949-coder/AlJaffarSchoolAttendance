@@ -754,24 +754,44 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         if(currentMinutes < cutoffHour*60+cutoffMinute) return 0
         val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
         val stamp=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
-        val cursor=readableDatabase.rawQuery("SELECT id FROM students WHERE active=1 AND id NOT IN (SELECT student_id FROM attendance WHERE day=?)",arrayOf(day))
-        val ids=mutableListOf<Long>()
-        cursor.use { while(it.moveToNext()) ids.add(it.getLong(0)) }
         val database=writableDatabase
+        var insertedCount=0
         database.beginTransaction()
         try {
+            // Query only after taking the write transaction so the foreground screen and
+            // WorkManager cannot both report the same students as newly auto-marked.
+            val ids=mutableListOf<Long>()
+            database.rawQuery(
+                "SELECT id FROM students WHERE active=1 AND id NOT IN (SELECT student_id FROM attendance WHERE day=?)",
+                arrayOf(day)
+            ).use { cursor -> while(cursor.moveToNext()) ids.add(cursor.getLong(0)) }
             ids.forEach { id ->
-                val values=ContentValues().apply { put("student_id",id);put("day",day);put("status","Absent");put("marked_at",stamp) }
-                database.insertWithOnConflict("attendance",null,values,SQLiteDatabase.CONFLICT_IGNORE)
-                val outbox=ContentValues().apply { put("entity_type","attendance");put("entity_key","attendance_${id}_$day");put("student_id",id);put("day",day);put("status","Absent");put("marked_at",stamp);put("state","PENDING");put("created_at",stamp) }
-                database.insertWithOnConflict("sync_outbox",null,outbox,SQLiteDatabase.CONFLICT_IGNORE)
-                val name=database.rawQuery("SELECT name FROM students WHERE id=?",arrayOf(id.toString())).use { if(it.moveToFirst()) it.getString(0) ?: "" else "" }
-                val audit=ContentValues().apply { put("student_id",id);put("student_name",name);put("day",day);put("old_status","Not marked");put("new_status","Absent");put("changed_at",stamp);put("actor_role","System (auto cutoff)") }
-                database.insert("attendance_audit",null,audit)
+                val values=ContentValues().apply {
+                    put("student_id",id);put("day",day);put("status","Absent");put("marked_at",stamp)
+                }
+                val inserted=database.insertWithOnConflict("attendance",null,values,SQLiteDatabase.CONFLICT_IGNORE)
+                if(inserted != -1L) {
+                    insertedCount++
+                    val outbox=ContentValues().apply {
+                        put("entity_type","attendance");put("entity_key","attendance_${id}_$day")
+                        put("student_id",id);put("day",day);put("status","Absent")
+                        put("marked_at",stamp);put("state","PENDING");put("created_at",stamp)
+                    }
+                    database.insertWithOnConflict("sync_outbox",null,outbox,SQLiteDatabase.CONFLICT_IGNORE)
+                    val name=database.rawQuery("SELECT name FROM students WHERE id=?",arrayOf(id.toString())).use {
+                        if(it.moveToFirst()) it.getString(0) ?: "" else ""
+                    }
+                    val audit=ContentValues().apply {
+                        put("student_id",id);put("student_name",name);put("day",day)
+                        put("old_status","Not marked");put("new_status","Absent")
+                        put("changed_at",stamp);put("actor_role","System (auto cutoff)")
+                    }
+                    database.insert("attendance_audit",null,audit)
+                }
             }
             database.setTransactionSuccessful()
         } finally { database.endTransaction() }
-        return ids.size
+        return insertedCount
     }
 }
 
