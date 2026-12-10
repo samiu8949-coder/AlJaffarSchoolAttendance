@@ -46,6 +46,28 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             }
         }
 
+
+        // Publish locally detected attendance conflicts to the shared school queue.
+        // Teachers can publish only their own assigned class and only with attendance permission.
+        try {
+            val conflictsToPublish = if (role == "admin") {
+                db.pendingAttendanceConflicts()
+            } else {
+                val linkedTeacher = db.teacherByFirebaseUid(user.uid)
+                val assigned = assignedClasses.map { it.trim() }.toSet()
+                if (linkedTeacher != null &&
+                    db.permission(linkedTeacher.id, "attendance") &&
+                    linkedTeacher.grade.trim() in assigned) {
+                    db.pendingAttendanceConflicts(linkedTeacher.grade)
+                } else emptyList()
+            }
+            if (conflictsToPublish.isNotEmpty()) {
+                repository.publishAttendanceConflicts(schoolId, conflictsToPublish)
+            }
+        } catch (_: Exception) {
+            return Result.retry()
+        }
+
         // Admin maintains an idempotent cloud mirror of active student records.
         // Fingerprints avoid rewriting unchanged student documents every 15 minutes.
         // Archived students are removed from the cloud mirror; only Admin can do this.
