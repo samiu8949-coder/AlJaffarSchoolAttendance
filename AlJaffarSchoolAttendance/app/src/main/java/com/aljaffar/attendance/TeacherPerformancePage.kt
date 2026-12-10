@@ -35,6 +35,7 @@ fun TeacherPerformancePage(db: SchoolDb) {
     val totalChanges = summaries.sumOf { it.changes }
     val totalPresent = summaries.sumOf { it.present }
     val totalAbsent = summaries.sumOf { it.absent }
+    val totalLate = summaries.sumOf { it.late }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Teacher Attendance Performance", fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -58,6 +59,7 @@ fun TeacherPerformancePage(db: SchoolDb) {
                     Text("School-wide logged activity", fontWeight = FontWeight.Bold)
                     Text("Changes: $totalChanges")
                     Text("Present changes: $totalPresent")
+                    Text("Late changes: $totalLate")
                     Text("Absent changes: $totalAbsent")
                 }
             }
@@ -69,7 +71,7 @@ fun TeacherPerformancePage(db: SchoolDb) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(item.teacherName, fontWeight = FontWeight.Bold)
                             Text("Attendance changes recorded: ${item.changes}")
-                            Text("Present: ${item.present}   •   Absent: ${item.absent}")
+                            Text("Present: ${item.present}   •   Late: ${item.late}   •   Absent: ${item.absent}")
                         }
                     }
                 }
