@@ -125,7 +125,7 @@ This section supersedes older status bullets above where they conflict.
 ### CCTV / IP cameras
 - Camera setup now includes direct RTSP playback using Media3 when a camera exposes a compatible local RTSP stream. Optional username/password are entered for preview only and are not saved in camera preferences.
 - ONVIF WS-Discovery can probe the current Wi-Fi/LAN and add discovered device-service endpoints.
-- ONVIF authentication, media-profile lookup and automatic RTSP URI retrieval are not yet implemented. Proprietary V380 Pro cloud/P2P login is not supported; a V380 model is usable only if it exposes a compatible local RTSP stream.
+- ONVIF WS-Security authentication, media-profile lookup and RTSP URI retrieval are implemented for discovered HTTPS ONVIF device endpoints. Cleartext HTTP camera control remains blocked by app network policy. Proprietary V380 Pro cloud/P2P login is not supported; a V380 model is usable only if it exposes a compatible local RTSP stream.
 - TCP port reachability is not proof of successful video playback. No physical camera has been tested.
 
 ### Still-open release blockers
