@@ -278,3 +278,40 @@ The project now has a passing automated debug + unsigned release build and emula
 5. Sign the release APK only with the school's private keystore, then install and verify it on target devices.
 
 The app remains a release candidate, not production-accepted. Manual attendance remains the fallback; do not use real student/biometric data until the above gates pass.
+
+
+---
+
+## Consolidated coding completion pass — 2026-12-10
+
+This update supersedes earlier source-status statements above where they conflict. It records code changes only; final project testing is to be performed after the implementation pass is complete.
+
+### Additional source fixes completed
+- Fresh database creation now includes the teacher `photo_uri` column, matching the existing migration and teacher photo read/write paths. This prevents teacher-photo operations from failing on a clean install.
+- XLSX import now maps the six required fields by their header names rather than assuming a fixed column order. It accepts common header aliases, rejects missing/duplicate required headers, caps worksheet columns, validates ZIP expansion and row counts, and rejects broken shared-string references.
+- XLSX row review now validates field lengths and registration-number characters, normalizes existing keys consistently, and only reserves registration/B-Form values after a row is accepted. An invalid row therefore cannot incorrectly block a later valid row.
+- Added unit coverage for invalid-row duplicate reservation, case/whitespace normalization and unsafe field lengths.
+- Admin Cloud Sync now has a **Retry Failed Uploads** action. It resets permanently failed outbox rows to pending with a clean retry counter and queues the worker, instead of leaving failed attendance records stuck forever.
+- Backup creation now checks the SQLite WAL checkpoint result and closes the helper while taking the database snapshot, then reopens it.
+- Backup restore now keeps a separate copy of the existing photo directory and restores it along with the previous database if the final restore operation fails.
+- Removed the HTTP-MJPEG protocol selector because the app does not currently implement MJPEG playback. The UI offers only the implemented RTSP and ONVIF workflows; actual device compatibility remains model/firmware dependent.
+
+### Current implemented/deferred boundaries
+- Native XLSX student import/export and row-review are implemented in source. Final import/export data verification remains part of the post-implementation test pass.
+- Cloud attendance, class-scoped teacher reads, historical reports, minimized teacher profile mirror and shared attendance-conflict review are implemented in source, but require the school's Firebase rules deployment, trusted accounts and multi-device acceptance before production.
+- Failed cloud outbox records can now be retried by Admin.
+- Backup/restore now includes stronger WAL snapshot and photo rollback handling; it still requires a real second-device and interrupted-restore test.
+- CCTV supports compatible direct RTSP and HTTPS ONVIF profile/stream retrieval. HTTP-MJPEG and proprietary V380 P2P/cloud login are not claimed.
+- Face identity recognition remains disabled. The app provides consent management, face detection/photo quality screening and manual group-photo identification; no licensed, validated identity model or child-age false-match/liveness evaluation is present.
+- Parent SMS remains a staff-reviewed device composer. Automated SMS gateway delivery needs a school-selected provider, sender approval and secure server-side credentials.
+
+### Tasks that cannot be completed from repository access alone
+1. Deploy rules/indexes/Storage rules to Firebase project `aljaffarschoolattendance` using an authorized Firebase administrator session.
+2. Create/provision real Admin and Teacher Firebase Auth accounts and trusted custom claims using the school's identity policy.
+3. Run two-device cloud sync and offline conflict acceptance with real devices and synthetic school records.
+4. Verify exact V380 camera model, firmware, network and RTSP/ONVIF support on the school's Wi-Fi.
+5. Select/license a face embedding model and complete child-age false-match/liveness validation before enabling identity matching.
+6. Configure a school-approved SMS provider and server-side delivery backend.
+7. Sign the production APK with the school's private release keystore.
+
+These are external access, hardware, licensing or credential gates, not missing repository coding. No secrets, student records, face data or signing keys should be added to GitHub or chat.

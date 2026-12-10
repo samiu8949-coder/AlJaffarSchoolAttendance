@@ -1,39 +1,26 @@
-# V380 Pro Camera Integration — Current Status
-
-## Device compatibility boundary
-
-The school uses the V380 Pro app, but the exact camera model, hardware revision and firmware are not known. V380 Pro is an app/platform name, not a unique hardware model. The Android app must not assume that this particular camera exposes RTSP or ONVIF.
+# CCTV Integration — Current Scope and School Verification
 
 ## Implemented in the Android source
-
-- Admin-only camera configuration for supported local protocols.
-- Direct RTSP playback through Media3 when a compatible local RTSP stream is available.
+- Admin-only camera setup with multiple saved camera profiles.
+- Direct Media3 RTSP playback for a compatible local stream URI.
 - ONVIF WS-Discovery on the current Wi-Fi/LAN.
-- ONVIF WS-Security authentication, media-profile lookup and RTSP URI retrieval for discovered HTTPS ONVIF device endpoints.
-- Preview username/password fields are transient and are not persisted in camera preferences.
-- Cleartext HTTP camera control remains blocked by the app's network policy.
-- Proprietary V380 Pro cloud/P2P login is not implemented.
+- ONVIF WS-Security authentication, media-profile lookup and RTSP URI retrieval for discovered HTTPS ONVIF endpoints.
+- Camera preview credentials are entered for the session and are not persisted in camera preferences.
+- Only RTSP and ONVIF are offered as supported workflows. HTTP-MJPEG playback is not implemented.
 
-## Verify the actual school camera
+## Compatibility boundaries
+- V380 Pro branding alone does not guarantee an RTSP or ONVIF endpoint. Exact hardware model, firmware, app/network mode and local stream settings determine compatibility.
+- Proprietary V380 P2P/cloud login is not implemented.
+- HTTP-only ONVIF control endpoints are blocked by the app's network security policy; HTTPS ONVIF endpoints are required for the implemented authenticated control flow.
+- RTSP codecs, paths, authentication modes and ports vary by device. A successful TCP port probe is not proof of video playback.
+- No physical school camera/NVR has been verified by this repository update.
 
-1. In V380 Pro, open Settings → Advanced settings and check whether an ONVIF option is present. Its presence depends on the camera firmware.
-2. Check device information for exact model, hardware solution and firmware version. Do not share the UID, QR code or password publicly.
-3. Find the camera's LAN IP in the router and reserve it with DHCP.
-4. Connect the Android device and camera to the same trusted LAN. Guest Wi-Fi/client isolation or VLAN rules may block discovery.
-5. If ONVIF is enabled, test discovery and media-profile retrieval on this exact device.
-6. If RTSP is exposed, verify the actual stream URI, credentials, codec, resolution and stability with a trusted LAN client before entering it in the app.
-7. Keep camera access LAN-only; do not expose RTSP ports to the public internet.
+## Required school-side acceptance
+1. Record exact model, hardware revision and firmware.
+2. Confirm ONVIF/RTSP support in the camera's official documentation or settings.
+3. Put the test phone and camera on the same permitted school LAN/VLAN.
+4. Test ONVIF discovery, authenticated profile lookup, returned RTSP URI and continuous playback.
+5. Verify reconnect behavior, stream stability, codecs and authorized Admin access.
+6. Keep the manufacturer's camera app as fallback if the camera exposes no compatible local stream.
 
-## Compatibility outcomes
-
-- ONVIF + RTSP available and verified: use ONVIF discovery and the returned stream URI.
-- RTSP only: use Admin manual RTSP configuration after a successful stream test.
-- Neither protocol available: direct live viewing in this app is unsupported for this unit; keep using the V380 Pro app or select a camera with documented ONVIF/RTSP support.
-
-## Privacy and attendance boundary
-
-Camera connectivity does not authorize biometric identification. Face identity matching remains disabled pending a licensed and validated model, guardian consent, liveness/false-match evaluation and teacher confirmation. Manual attendance remains available.
-
-## Status
-
-The RTSP and HTTPS ONVIF source implementation exists, but **no physical school camera/NVR has been tested**. Exact model/firmware compatibility, credentials, stream stability and Wi-Fi behavior remain external acceptance tests.
+CCTV connectivity does not authorize student identity recognition. Face matching remains disabled until a licensed model, guardian consent, child-age false-match/liveness validation, retention controls and human confirmation are completed.
