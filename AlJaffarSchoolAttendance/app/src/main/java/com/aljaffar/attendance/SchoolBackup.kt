@@ -55,12 +55,13 @@ object SchoolBackup {
         } finally { staged.delete() }
     }
 
-    fun createArchive(database: ByteArray, photoDirectory: File): ByteArray {
+    fun createArchive(database: ByteArray, photoDirectory: File, branchId:String="main"): ByteArray {
         require(database.isNotEmpty() && database.size <= 100 * 1024 * 1024) {
             "School database exceeds the 100 MB backup limit."
         }
         val portableDatabase=databaseWithoutFaceTemplates(database)
-        val marker=ARCHIVE_MARKER.toByteArray(Charsets.UTF_8)
+        require(branchId.matches(Regex("[a-z0-9_-]{2,24}"))) { "Invalid backup branch identity." }
+        val marker="$ARCHIVE_MARKER:$branchId".toByteArray(Charsets.UTF_8)
         var totalBytes=marker.size.toLong()+portableDatabase.size.toLong()
         require(totalBytes <= 100L*1024*1024) { "Backup exceeds 100 MB." }
         var entryCount=2
@@ -137,7 +138,7 @@ object SchoolBackup {
         } finally { sql.close() }
     }
 
-    fun restoreArchive(payload: ByteArray, databaseFile: File, photoDirectory: File, photoDirectoryName:String="school_photos"): Boolean {
+    fun restoreArchive(payload: ByteArray, databaseFile: File, photoDirectory: File, photoDirectoryName:String="school_photos", expectedBranchId:String="main"): Boolean {
         val parent = databaseFile.parentFile ?: error("Backup destination folder is invalid.")
         require(parent.exists() || parent.mkdirs()) { "Backup destination folder could not be created." }
         val stagedDb = File(parent, "restore_stage.db")
@@ -204,7 +205,8 @@ object SchoolBackup {
                             }
                         }
                         if (name == "manifest.txt") {
-                            hasManifest = manifestBytes.toByteArray().toString(Charsets.UTF_8) == ARCHIVE_MARKER
+                            val manifest=manifestBytes.toByteArray().toString(Charsets.UTF_8)
+                            hasManifest = manifest=="$ARCHIVE_MARKER:$expectedBranchId" || (expectedBranchId=="main" && manifest==ARCHIVE_MARKER)
                         }
                         if (name == "school.db") hasDb = true
                     }
