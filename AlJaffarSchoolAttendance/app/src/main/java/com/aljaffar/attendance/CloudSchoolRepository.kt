@@ -82,6 +82,43 @@ class CloudSchoolRepository(
     }
 
     /** Remove a pre-normalization document ID during the uppercase-key migration. */
+    /**
+     * Migrate legacy lowercase attendance document IDs before the app normalizes
+     * registration numbers. Upload the canonical document first, then delete old.
+     */
+    suspend fun migrateLegacyAttendanceDocuments(
+        schoolId: String,
+        originalRegistrationNumber: String,
+        student: Student
+    ): Int {
+        validateSchoolId(schoolId)
+        requireSignedInUid()
+        require(originalRegistrationNumber.matches(Regex("[A-Za-z0-9_-]{1,100}"))) {
+            "Invalid legacy registration number."
+        }
+        val collection = schoolDocument(schoolId).collection("attendance")
+        var query = collection.whereEqualTo("registrationNumber", originalRegistrationNumber).limit(300)
+        var migrated = 0
+        while (true) {
+            val snapshot = query.get().await()
+            val documents = snapshot.documents
+            for (document in documents) {
+                val data = document.data ?: continue
+                val day = data["day"] as? String ?: throw IllegalStateException("Legacy attendance has no date.")
+                val status = data["status"] as? String ?: throw IllegalStateException("Legacy attendance has no status.")
+                val markedAt = data["markedAt"] as? String ?: throw IllegalStateException("Legacy attendance has no timestamp.")
+                uploadAttendance(schoolId, student, day, status, markedAt)
+                document.reference.delete().await()
+                migrated++
+            }
+            if (documents.size < 300) break
+            query = collection.whereEqualTo("registrationNumber", originalRegistrationNumber)
+                .startAfter(documents.last()).limit(300)
+            if (migrated > 20000) throw IllegalStateException("Too many legacy attendance rows to migrate in one run.")
+        }
+        return migrated
+    }
+
     suspend fun deleteLegacyStudentDocument(schoolId: String, originalRegistrationNumber: String) {
         validateSchoolId(schoolId)
         require(originalRegistrationNumber.matches(Regex("[A-Za-z0-9_-]{1,100}"))) {
