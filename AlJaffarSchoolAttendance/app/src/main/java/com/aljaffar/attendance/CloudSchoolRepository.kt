@@ -572,11 +572,12 @@ class CloudSchoolRepository(
     }
 
     /** Resolve a shared conflict once; Firestore rules enforce Admin/assigned-teacher scope. */
+    /** Resolve a shared conflict atomically so only one device can choose the winning version. */
     suspend fun resolveCloudAttendanceConflict(
         schoolId: String,
         conflictId: String,
         chooseVersionOne: Boolean
-    ) {
+    ): Boolean {
         validateSchoolId(schoolId)
         require(conflictId.matches(Regex("conflict_[a-f0-9]{64}"))) { "Invalid conflict identifier." }
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in to resolve cloud conflicts.")
@@ -586,24 +587,30 @@ class CloudSchoolRepository(
             role in setOf("admin", "teacher")) {
             "This Firebase account is not authorized to resolve school conflicts."
         }
+        val classes = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()
+            ?.map { it.trim() }?.toSet() ?: emptySet()
         val reference = schoolDocument(schoolId).collection("attendanceConflicts").document(conflictId)
-        val current = reference.get().await()
-        require(current.exists() && current.getString("state") == "PENDING") {
-            "This cloud conflict has already been resolved or is no longer available."
-        }
-        val grade = current.getString("className") ?: ""
-        if (role == "teacher") {
-            val classes = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.map { it.trim() } ?: emptyList()
-            require(grade in classes) { "A teacher may resolve conflicts only for assigned classes." }
-        }
-        reference.update(
-            mapOf(
-                "state" to "RESOLVED",
-                "resolution" to if (chooseVersionOne) "VERSION_1" else "VERSION_2",
-                "resolvedBy" to user.uid,
-                "resolvedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-            )
-        ).await()
+        return firestore.runTransaction { transaction ->
+            val current = transaction.get(reference)
+            if (!current.exists() || current.getString("state") != "PENDING") {
+                false
+            } else {
+                val grade = current.getString("className") ?: ""
+                require(role != "teacher" || grade in classes) {
+                    "A teacher may resolve conflicts only for assigned classes."
+                }
+                transaction.update(
+                    reference,
+                    mapOf(
+                        "state" to "RESOLVED",
+                        "resolution" to if (chooseVersionOne) "VERSION_1" else "VERSION_2",
+                        "resolvedBy" to user.uid,
+                        "resolvedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                    )
+                )
+                true
+            }
+        }.await()
     }
 
     fun removeListener(registration: ListenerRegistration?) {
