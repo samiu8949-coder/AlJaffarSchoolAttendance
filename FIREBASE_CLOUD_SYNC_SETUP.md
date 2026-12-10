@@ -6,7 +6,7 @@ This project intentionally fails closed. A successful Android build does not pro
 
 - Android application ID: `com.aljaffar.attendance`
 - Firebase project ID: `aljaffarschoolattendance`
-- Firestore paths: `schools/{schoolId}/attendance/{registrationNumber_YYYY-MM-DD}`
+- Firestore paths: `schools/{schoolId}/attendance/{registrationNumber_YYYY-MM-DD}` and `schools/{schoolId}/teacherProfiles/{firebaseUid}`
 - Required Firebase Authentication: Email/Password (or another explicitly configured provider).
 - Required trusted ID-token custom claims:
   - `schoolId`: string, 3–64 characters, matching `[A-Za-z0-9_-]+`
@@ -69,7 +69,7 @@ This is an example of the claim shape, not a ready-to-run public endpoint. Keep 
 
 Firestore rules are not query filters. A teacher cannot query an entire school collection and expect rules to silently remove other classes. The current repository's broad `observeStudents()` and day-only `observeAttendance()` listeners may be denied for teachers under the class-scoped rules. Before enabling these listeners for teachers, add query constraints that prove the requested documents are within the teacher's assigned classes, or keep those listeners admin-only. Do not weaken rules to make a broad query succeed.
 
-Student cloud mirroring is implemented for Admin only, but is **off by default** and runs only when the trusted token also contains `studentCloudSyncEnabled: true`. The cloud student document contains only local ID, registration number, student name, class, updater UID and schema version; B-Form, father name, parent phone, photos and biometric templates are not uploaded. Do not add the opt-in claim until the school has approved the purpose, guardian/privacy notices where required, retention/deletion policy and least-privilege access. Without that separate claim, the worker continues attendance sync only.
+Student cloud mirroring is implemented for Admin only, but is **off by default** and runs only when the trusted token also contains `studentCloudSyncEnabled: true`. The cloud student document contains only local ID, registration number, student name, class, updater UID and schema version; B-Form, father name, parent phone, photos and biometric templates are not uploaded. Do not add the opt-in claim until the school has approved the purpose, guardian/privacy notices where required, retention/deletion policy and least-privilege access. Without that separate claim, the worker skips student-directory mirroring but still handles attendance and the minimized linked-teacher profile mirror when running as Admin.
 
 ## 4A. Teacher-safe query APIs and session handling
 
@@ -94,7 +94,7 @@ Imported attendance is audited locally and is not echoed back into the upload qu
 Teacher Reports, Student Attendance Report and Class Summary also fetch assigned-class
 historical attendance for their selected date range (up to 366 days per request),
 paginate the Firestore read, and merge the results into local SQLite. Pending/failed local outbox records keep priority.
-Teacher profile sync and full versioned conflict review remain incomplete. These
+Admin cloud sync now mirrors linked teacher profiles to `teacherProfiles/{firebaseUid}`. The profile contains only display name, qualification and assigned class plus UID/updater/server timestamp/schema metadata; CNIC, father name, username, passwords, photos and permission flags are excluded. A teacher can read only their own profile document, and teachers cannot write or list teacher profiles. This is one-way Admin-to-cloud profile sync, not teacher self-editing. When unlinking/deleting a teacher Firebase account, revoke its trusted teacher claims server-side; a stale profile document is not account revocation. Attendance conflict review is still local to the detecting device, not a central cross-device queue. These
 flows are source-implemented but not build- or device-verified.
 
 ## 5. End-to-end test checklist
@@ -107,6 +107,9 @@ Use synthetic test students only. Do not use children's real personal or biometr
 - [ ] Admin can upload a synthetic attendance record.
 - [ ] Teacher can upload only for a class in `classIds`.
 - [ ] Teacher write for an unassigned class is denied.
+- [ ] Admin can upload a minimized linked teacher profile.
+- [ ] A teacher can read only the profile document matching their own Firebase UID.
+- [ ] Teacher profile writes, profile listing, cross-school reads and unlinked-account access are denied.
 - [ ] Cross-school reads and writes are denied.
 - [ ] Unauthenticated and claim-less users cannot read or write.
 - [ ] Same student/date upload is idempotent (same document ID).
