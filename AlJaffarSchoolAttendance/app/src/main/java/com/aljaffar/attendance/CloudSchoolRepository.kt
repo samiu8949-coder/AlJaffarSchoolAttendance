@@ -391,6 +391,173 @@ class CloudSchoolRepository(
             .document(teacherUid).get().await().data
     }
 
+
+    /**
+     * Publish locally detected attendance conflicts to the shared school queue.
+     * Conflict IDs are deterministic and version pairs are canonicalized, so two
+     * devices observing the same disagreement create one shared review item.
+     */
+    suspend fun publishAttendanceConflicts(
+        schoolId: String,
+        conflicts: List<AttendanceConflict>
+    ): Int {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before conflict sync.")
+        val claims = user.getIdToken(true).await().claims
+        val role = claims["role"] as? String ?: ""
+        val classIds = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()
+            ?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+        require(claims["cloudSyncEnabled"] == true && claims["schoolId"] == schoolId &&
+            role in setOf("admin", "teacher")) {
+            "This Firebase account is not authorized for school conflict sync."
+        }
+        var created = 0
+        for (conflict in conflicts.take(100)) {
+            val registration = conflict.registrationNumber.trim().uppercase(Locale.US)
+            require(registration.matches(Regex("[A-Za-z0-9_-]{1,100}")) &&
+                conflict.studentName.isNotBlank() && conflict.studentName.length <= 200 &&
+                conflict.grade.isNotBlank() && conflict.grade.length <= 80) {
+                "A conflict contains invalid student details."
+            }
+            validateDay(conflict.day)
+            validateMarkedAt(conflict.localMarkedAt)
+            validateMarkedAt(conflict.cloudMarkedAt)
+            validateMarkedAt(conflict.detectedAt)
+            require(conflict.localStatus in setOf("Present", "Absent", "Late") &&
+                conflict.cloudStatus in setOf("Present", "Absent", "Late") &&
+                conflict.localStatus != conflict.cloudStatus) {
+                "A conflict must contain two different valid attendance statuses."
+            }
+            if (role == "teacher") {
+                require(conflict.grade in classIds) {
+                    "A teacher may publish conflicts only for assigned classes."
+                }
+            }
+            val versions = listOf(
+                conflict.localStatus to conflict.localMarkedAt,
+                conflict.cloudStatus to conflict.cloudMarkedAt
+            ).sortedWith(compareBy<Pair<String, String>>({ it.first }, { it.second }))
+            val canonical = listOf(
+                registration, conflict.day,
+                versions[0].first, versions[0].second,
+                versions[1].first, versions[1].second
+            ).joinToString("|")
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(canonical.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            val documentId = "conflict_$digest"
+            val reference = schoolDocument(schoolId).collection("attendanceConflicts").document(documentId)
+            val data = hashMapOf<String, Any>(
+                "registrationNumber" to registration,
+                "studentName" to conflict.studentName.trim(),
+                "className" to conflict.grade.trim(),
+                "day" to conflict.day,
+                "versionOneStatus" to versions[0].first,
+                "versionOneMarkedAt" to versions[0].second,
+                "versionTwoStatus" to versions[1].first,
+                "versionTwoMarkedAt" to versions[1].second,
+                "cloudUpdatedBy" to conflict.cloudUpdatedBy.take(128),
+                "detectedAt" to conflict.detectedAt,
+                "detectedBy" to user.uid,
+                "state" to "PENDING",
+                "resolution" to "",
+                "resolvedAt" to "",
+                "resolvedBy" to "",
+                "schemaVersion" to 1
+            )
+            val wasCreated = firestore.runTransaction { transaction ->
+                val snapshot = transaction.get(reference)
+                if (snapshot.exists()) false else {
+                    transaction.set(reference, data)
+                    true
+                }
+            }.await()
+            if (wasCreated) created++
+        }
+        return created
+    }
+
+    /** Fetch the shared pending queue, scoped by trusted role and teacher class claims. */
+    suspend fun fetchOpenAttendanceConflicts(schoolId: String): List<CloudAttendanceConflict> {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in to view cloud conflicts.")
+        val claims = user.getIdToken(true).await().claims
+        val role = claims["role"] as? String ?: ""
+        require(claims["cloudSyncEnabled"] == true && claims["schoolId"] == schoolId &&
+            role in setOf("admin", "teacher")) {
+            "This Firebase account is not authorized to view school conflicts."
+        }
+        val classes = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()
+            ?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct() ?: emptyList()
+        if (role == "teacher" && classes.isEmpty()) return emptyList()
+        val collection = schoolDocument(schoolId).collection("attendanceConflicts")
+        val query = if (role == "admin") {
+            collection.whereEqualTo("state", "PENDING")
+                .orderBy("detectedAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+        } else {
+            collection.whereEqualTo("state", "PENDING")
+                .whereIn("className", classes.take(30))
+                .orderBy("detectedAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+        }
+        return query.limit(200).get().await().documents.mapNotNull { document ->
+            val data = document.data ?: return@mapNotNull null
+            val conflict = CloudAttendanceConflict(
+                id = document.id,
+                registrationNumber = data["registrationNumber"] as? String ?: "",
+                studentName = data["studentName"] as? String ?: "",
+                grade = data["className"] as? String ?: "",
+                day = data["day"] as? String ?: "",
+                versionOneStatus = data["versionOneStatus"] as? String ?: "",
+                versionOneMarkedAt = data["versionOneMarkedAt"] as? String ?: "",
+                versionTwoStatus = data["versionTwoStatus"] as? String ?: "",
+                versionTwoMarkedAt = data["versionTwoMarkedAt"] as? String ?: "",
+                cloudUpdatedBy = data["cloudUpdatedBy"] as? String ?: "",
+                detectedAt = data["detectedAt"] as? String ?: "",
+                detectedBy = data["detectedBy"] as? String ?: ""
+            )
+            if (conflict.registrationNumber.matches(Regex("[A-Za-z0-9_-]{1,100}")) &&
+                conflict.grade.isNotBlank() && conflict.day.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) &&
+                conflict.versionOneStatus in setOf("Present", "Absent", "Late") &&
+                conflict.versionTwoStatus in setOf("Present", "Absent", "Late") &&
+                conflict.versionOneStatus != conflict.versionTwoStatus) conflict else null
+        }
+    }
+
+    /** Resolve a shared conflict once; Firestore rules enforce Admin/assigned-teacher scope. */
+    suspend fun resolveCloudAttendanceConflict(
+        schoolId: String,
+        conflictId: String,
+        chooseVersionOne: Boolean
+    ) {
+        validateSchoolId(schoolId)
+        require(conflictId.matches(Regex("conflict_[a-f0-9]{64}"))) { "Invalid conflict identifier." }
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in to resolve cloud conflicts.")
+        val claims = user.getIdToken(true).await().claims
+        val role = claims["role"] as? String ?: ""
+        require(claims["cloudSyncEnabled"] == true && claims["schoolId"] == schoolId &&
+            role in setOf("admin", "teacher")) {
+            "This Firebase account is not authorized to resolve school conflicts."
+        }
+        val reference = schoolDocument(schoolId).collection("attendanceConflicts").document(conflictId)
+        val current = reference.get().await()
+        require(current.exists() && current.getString("state") == "PENDING") {
+            "This cloud conflict has already been resolved or is no longer available."
+        }
+        val grade = current.getString("className") ?: ""
+        if (role == "teacher") {
+            val classes = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.map { it.trim() } ?: emptyList()
+            require(grade in classes) { "A teacher may resolve conflicts only for assigned classes." }
+        }
+        reference.update(
+            mapOf(
+                "state" to "RESOLVED",
+                "resolution" to if (chooseVersionOne) "VERSION_1" else "VERSION_2",
+                "resolvedBy" to user.uid,
+                "resolvedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
     fun removeListener(registration: ListenerRegistration?) {
         registration?.remove()
     }
