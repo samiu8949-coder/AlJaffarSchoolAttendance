@@ -32,6 +32,7 @@ class AttendanceCutoffWorker(
                 SchoolBranchRegistry.all(applicationContext).forEach { branch ->
                     val db=SchoolDb(applicationContext,branch.id,branch.databaseName)
                     try {
+                        db.ensureSchoolFeatures()
                         totalMarkedAbsent+=db.markUnmarkedAbsentAfterCutoff(stopMinute/60,stopMinute%60)
                     } finally { db.close() }
                 }
