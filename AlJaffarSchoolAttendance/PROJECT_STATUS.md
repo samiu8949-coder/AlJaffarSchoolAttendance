@@ -152,3 +152,5 @@ No final acceptance testing or physical-device camera test is claimed by this up
 - Notifications use the existing school reminders channel and Android 13+ notification permission. The app requests that permission once; if it is denied, attendance continues normally and the notification is skipped.
 - This is a staff-device operational alert only. It does not send SMS, WhatsApp messages, or parent notifications.
 - WorkManager remains inexact; Android may delay the cutoff worker. Source change only; notification permission and delivery still require final device verification.
+
+- The cutoff database operation now selects and inserts missing attendance rows inside one SQLite write transaction, so the foreground attendance screen and WorkManager cannot both count the same rows as newly marked. Outbox and audit entries are created only for rows actually inserted.
