@@ -69,6 +69,7 @@ object OnvifDiscovery {
                     val packet = DatagramPacket(buffer, buffer.size)
                     socket.receive(packet)
                     val xml = String(packet.data, packet.offset, packet.length, Charsets.UTF_8)
+                    val sourceHost = packet.address.hostAddress.substringBefore('%')
                     val match = Regex("(?is)<(?:[A-Za-z0-9_]+:)?XAddrs[^>]*>(.*?)</(?:[A-Za-z0-9_]+:)?XAddrs>")
                         .find(xml)?.groupValues?.getOrNull(1)?.trim().orEmpty()
                     match.split(Regex("\\s+")).filter { it.startsWith("http://") || it.startsWith("https://") }
@@ -77,7 +78,9 @@ object OnvifDiscovery {
                                 val uri = URI(endpoint)
                                 val host = uri.host ?: return@runCatching
                                 val port = if (uri.port > 0) uri.port else if (uri.scheme.equals("https", true)) 443 else 80
-                                if (host.length <= 253 && port in 1..65535) {
+                                // Trust only an XAddr that points back to the device that sent this UDP reply.
+                                // This prevents a malicious LAN responder from redirecting camera credentials off-network.
+                                if (host.equals(sourceHost, ignoreCase = true) && host.length <= 253 && port in 1..65535) {
                                     val normalized = "${uri.scheme}://${uri.rawAuthority}${uri.rawPath ?: ""}"
                                     found.putIfAbsent(normalized, DiscoveredOnvifCamera(
                                         endpoint = normalized,
