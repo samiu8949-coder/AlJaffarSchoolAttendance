@@ -71,7 +71,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - name: Install rules test dependencies
         run: npm install --prefix tools/firebase-rules-tests --no-audit --no-fund
       - name: Run Firestore security rules tests
