@@ -2231,7 +2231,7 @@ fun BackupRestorePage(db: SchoolDb) {
                             if(isArchive || !validationPassed) temp.delete()
                         }
                     val live=context.getDatabasePath(db.databaseName)
-                    val recoveryDir=java.io.File(context.filesDir,"restore_recovery")
+                    val recoveryDir=java.io.File(context.filesDir,"restore_recovery_${db.branchId}")
                     require(recoveryDir.exists() || recoveryDir.mkdirs()) { "Could not create restore recovery folder." }
                     val previous=java.io.File(recoveryDir,"before_restore.db")
                     val livePhotos=java.io.File(context.filesDir,db.photoDirectoryName)
