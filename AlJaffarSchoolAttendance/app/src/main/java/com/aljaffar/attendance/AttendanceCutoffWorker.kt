@@ -15,14 +15,22 @@ class AttendanceCutoffWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         return try {
-            val now = Calendar.getInstance()
-            val prefs = applicationContext.getSharedPreferences("school_notification_settings", Context.MODE_PRIVATE)
             val stopMinute = attendanceStopMinute(applicationContext)
-            val hour = stopMinute / 60
-            val minute = stopMinute % 60
+            val now = Calendar.getInstance()
             val currentMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
             if (currentMinutes >= stopMinute) {
-                SchoolDb(applicationContext).markUnmarkedAbsentAfterCutoff(hour, minute)
+                val markedAbsent = SchoolDb(applicationContext).markUnmarkedAbsentAfterCutoff(
+                    stopMinute / 60,
+                    stopMinute % 60
+                )
+                if (markedAbsent > 0) {
+                    SchoolNotifications.show(
+                        applicationContext,
+                        "Attendance cutoff completed",
+                        "$markedAbsent unmarked student(s) were automatically marked Absent.",
+                        9101
+                    )
+                }
             }
             Result.success()
         } catch (_: Exception) {
