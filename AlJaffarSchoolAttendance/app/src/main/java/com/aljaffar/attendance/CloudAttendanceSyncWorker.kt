@@ -41,6 +41,16 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         // Archived students are removed from the cloud mirror; only Admin can do this.
         if (role == "admin") {
             try {
+                // Migrate any old-case attendance document IDs before normalizing the roster key.
+                for (student in students.values) {
+                    val previousRegistration = db.cloudStudentRegistrationNumber(student.id)
+                    if (!previousRegistration.isNullOrBlank() &&
+                        previousRegistration != student.reg &&
+                        previousRegistration.matches(Regex("[A-Za-z0-9_-]{1,100}")) &&
+                        student.reg.matches(Regex("[A-Za-z0-9_-]{1,100}"))) {
+                        repository.migrateLegacyAttendanceDocuments(schoolId,previousRegistration,student)
+                    }
+                }
                 if (studentSyncEnabled) {
                     for (student in students.values) {
                         // Registration number is the stable cross-device identity for cloud documents.
