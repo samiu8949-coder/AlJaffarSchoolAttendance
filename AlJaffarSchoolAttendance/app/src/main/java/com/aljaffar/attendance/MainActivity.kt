@@ -184,7 +184,7 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         if (oldVersion < 14) db.execSQL("ALTER TABLE cloud_student_sync ADD COLUMN registration_number TEXT NOT NULL DEFAULT ''")
         if (oldVersion < 15) db.execSQL("UPDATE students SET reg=upper(trim(reg)) WHERE reg IS NOT NULL AND trim(reg)<>''")
         if (oldVersion < 16) {
-            db.execSQL("CREATE TABLE IF NOT EXISTS attendance_conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, day TEXT NOT NULL, local_status TEXT NOT NULL, local_marked_at TEXT NOT NULL, cloud_status TEXT NOT NULL, cloud_marked_at TEXT NOT NULL, cloud_updated_by TEXT NOT NULL DEFAULT '', detected_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', resolution TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '', resolved_by TEXT NOT NULL DEFAULT '', UNIQUE(student_id,day,state))")
+            db.execSQL("CREATE TABLE IF NOT EXISTS attendance_conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, day TEXT NOT NULL, local_status TEXT NOT NULL, local_marked_at TEXT NOT NULL, cloud_status TEXT NOT NULL, cloud_marked_at TEXT NOT NULL, cloud_updated_by TEXT NOT NULL DEFAULT '', detected_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', resolution TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '', resolved_by TEXT NOT NULL DEFAULT '')")
             db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_conflict_pending ON attendance_conflicts(student_id,day) WHERE state='PENDING'")
         }
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
