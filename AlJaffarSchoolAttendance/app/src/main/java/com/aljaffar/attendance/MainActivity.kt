@@ -65,10 +65,11 @@ private val Purple = Color(0xFF7954E8)
 
 private fun recoverInterruptedSchoolRestore(context: android.content.Context) {
     val cache=context.cacheDir
-    val marker=java.io.File(cache,"restore_in_progress.flag")
-    val markerTemp=java.io.File(cache,"restore_in_progress.tmp")
-    val previous=java.io.File(cache,"before_restore.db")
-    val previousPhotos=java.io.File(cache,"before_restore_photos")
+    val recoveryDir=java.io.File(context.filesDir,"restore_recovery")
+    val marker=java.io.File(recoveryDir,"restore_in_progress.flag")
+    val markerTemp=java.io.File(recoveryDir,"restore_in_progress.tmp")
+    val previous=java.io.File(recoveryDir,"before_restore.db")
+    val previousPhotos=java.io.File(recoveryDir,"before_restore_photos")
     if(marker.exists()) {
         val flags=marker.readLines().mapNotNull { line ->
             val split=line.split("=",limit=2)
@@ -105,6 +106,7 @@ private fun recoverInterruptedSchoolRestore(context: android.content.Context) {
     java.io.File(cache,"restore_check.db").delete()
     java.io.File(cache,"restore_validation").deleteRecursively()
     java.io.File(cache,"restore_apply").deleteRecursively()
+    if(recoveryDir.exists() && recoveryDir.list()?.isEmpty()==true) recoveryDir.delete()
 }
 
 class MainActivity : ComponentActivity() {
@@ -2168,11 +2170,13 @@ fun BackupRestorePage(db: SchoolDb) {
                             if(isArchive || !validationPassed) temp.delete()
                         }
                     val live=context.getDatabasePath("aljaffar_school.db")
-                    val previous=java.io.File(context.cacheDir,"before_restore.db")
+                    val recoveryDir=java.io.File(context.filesDir,"restore_recovery")
+                    require(recoveryDir.exists() || recoveryDir.mkdirs()) { "Could not create restore recovery folder." }
+                    val previous=java.io.File(recoveryDir,"before_restore.db")
                     val livePhotos=java.io.File(context.filesDir,"school_photos")
-                    val previousPhotos=java.io.File(context.cacheDir,"before_restore_photos")
-                    val restoreMarker=java.io.File(context.cacheDir,"restore_in_progress.flag")
-                    val restoreMarkerTemp=java.io.File(context.cacheDir,"restore_in_progress.tmp")
+                    val previousPhotos=java.io.File(recoveryDir,"before_restore_photos")
+                    val restoreMarker=java.io.File(recoveryDir,"restore_in_progress.flag")
+                    val restoreMarkerTemp=java.io.File(recoveryDir,"restore_in_progress.tmp")
                     require(!previous.exists() && !previousPhotos.exists() && !restoreMarker.exists() && !restoreMarkerTemp.exists()) {
                         "A previous restore recovery snapshot is still present. Preserve it and resolve recovery before starting another restore."
                     }
@@ -2228,6 +2232,7 @@ fun BackupRestorePage(db: SchoolDb) {
                         if(rollbackCompleted) {
                             previous.delete()
                             previousPhotos.deleteRecursively()
+                            recoveryDir.delete()
                         }
                     }
                     } finally {
