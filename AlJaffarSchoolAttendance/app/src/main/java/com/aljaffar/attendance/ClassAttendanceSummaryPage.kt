@@ -82,7 +82,8 @@ fun ClassAttendanceSummaryPage(db: SchoolDb, role:String, teacherId:Long, refres
     val present=summaries.sumOf { it.present }
     val absent=summaries.sumOf { it.absent }
     val late=summaries.sumOf { it.late }
-    val rate=if(marked==0) 0.0 else (present+late)*100.0/marked
+    val totalMarkedRecords=present+late+absent
+    val rate=if(totalMarkedRecords==0) 0.0 else (present+late)*100.0/totalMarkedRecords
     fun quickRange(type:String) {
         val cal=Calendar.getInstance()
         when(type) {
