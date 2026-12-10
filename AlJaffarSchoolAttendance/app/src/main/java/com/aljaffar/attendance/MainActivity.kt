@@ -1542,10 +1542,8 @@ fun SchoolApp(initialDb: SchoolDb) {
         val allFeatureItems = if (mustChangeTeacherPassword) {
             listOf("Account")
         } else if (role == "Admin") {
-            listOf("Attendance Timing","Student Report","Class Summary","Attendance Analytics","Student Profiles",
-                "School Calendar","Correction Approvals","Academic Sessions","Attendance Audit","Backup",
-                "Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","Conflicts",
-                "CCTV Setup","Notifications","Parent Notifications","Teacher Performance","Branches")
+            listOf("Settings","Student Report","Class Summary","Attendance Analytics","Student Profiles",
+                "Correction Approvals","Attendance Audit","Cloud Sync","Conflicts","Teacher Performance")
         } else buildList {
             if (db.permission(teacherId,"teacher_manage")) add("Teachers")
             if (db.permission(teacherId,"attendance")) {
@@ -1603,6 +1601,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Students" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentsPage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,teacherId,{refresh++}) else AccessDenied()
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
+                    "Settings" -> if(role=="Admin") SettingsHubPage(onNavigate={ destination -> navigateTo(destination); refresh++ }) else AccessDenied()
                     "Attendance Timing" -> if(role=="Admin") AttendanceTimingPage() else AccessDenied()
                     "Face Scan" -> if(role=="Admin" || db.permission(teacherId,"attendance")) FaceCameraScreen(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db,role,teacherId,refresh) else AccessDenied()
@@ -1638,6 +1637,69 @@ fun SchoolApp(initialDb: SchoolDb) {
                         page="Home"
                     } else AccessDenied()
                     "Account" -> if(role=="Teacher") TeacherAccountPage(db,teacherId,username,{username=it;if(mustChangeTeacherPassword){mustChangeTeacherPassword=false;pageHistory.clear();page="Home"}}) else AccessDenied()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsHubPage(onNavigate:(String)->Unit) {
+    val groups = listOf(
+        "School & Academic" to listOf(
+            "School Calendar" to "School holidays, working days and calendar",
+            "Academic Sessions" to "Academic year and session configuration",
+            "Branches" to "Manage campuses and branch records"
+        ),
+        "Attendance & Camera" to listOf(
+            "Attendance Timing" to "Opening time and automatic absent cutoff",
+            "CCTV Setup" to "Camera connection and configuration"
+        ),
+        "Notifications" to listOf(
+            "Notifications" to "School notification preferences",
+            "Parent Notifications" to "Parent communication settings"
+        ),
+        "Backup & Security" to listOf(
+            "Backup" to "Create or restore an encrypted school backup",
+            "Face Consent" to "Guardian consent records for face attendance",
+            "Face Enroll" to "Enroll an approved student face",
+            "Biometric Privacy" to "Biometric data privacy and retention",
+            "Face Model" to "Face recognition model status"
+        )
+    )
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text("Settings",fontSize=24.sp,fontWeight=FontWeight.Bold,color=Blue)
+        Text("Tamam school configuration yahan grouped hai. Kisi option ko open karne ke liye select karein.",fontSize=13.sp,color=Color.Gray)
+        groups.forEach { (heading,items) ->
+            Text(heading,fontSize=16.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=6.dp))
+            Card(Modifier.fillMaxWidth()) {
+                Column {
+                    items.forEachIndexed { index, item ->
+                        ListItem(
+                            headlineContent={Text(item.first,fontWeight=FontWeight.SemiBold)},
+                            supportingContent={Text(item.second,fontSize=12.sp)},
+                            leadingContent={
+                                Icon(when(item.first) {
+                                    "School Calendar"->Icons.Default.CalendarMonth
+                                    "Academic Sessions"->Icons.Default.School
+                                    "Branches"->Icons.Default.Business
+                                    "Attendance Timing"->Icons.Default.Schedule
+                                    "CCTV Setup"->Icons.Default.Videocam
+                                    "Notifications","Parent Notifications"->Icons.Default.Notifications
+                                    "Backup"->Icons.Default.Backup
+                                    "Face Consent"->Icons.Default.VerifiedUser
+                                    "Face Enroll"->Icons.Default.Face
+                                    "Biometric Privacy"->Icons.Default.Security
+                                    else->Icons.Default.Settings
+                                },contentDescription=null,tint=Blue)
+                            },
+                            trailingContent={Icon(Icons.Default.ChevronRight,contentDescription=null)},
+                            modifier=Modifier.fillMaxWidth()
+                        )
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFE8ECF4)))
+                        androidx.compose.foundation.clickable
+                        if(index<items.lastIndex) { }
+                    }
                 }
             }
         }
