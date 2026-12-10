@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
                         db.updatePhotoUri(table, id, copied)
                     }
                 }
+                db.cleanupOrphanedPhotoFiles()
             }
         }
         setContent { MaterialTheme { SchoolApp(db) } }
@@ -734,6 +735,22 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
             arrayOf(rawUri,rawUri)
         ).use { if(it.moveToFirst()) it.getInt(0) else 1 }
         if(references==0) file.delete()
+    }
+
+    fun cleanupOrphanedPhotoFiles() {
+        val directory=java.io.File(context.filesDir,"school_photos")
+        if(!directory.exists()) return
+        val referenced=mutableSetOf<String>()
+        listOf("students","teachers").forEach { table ->
+            readableDatabase.rawQuery("SELECT photo_uri FROM $table WHERE photo_uri IS NOT NULL AND photo_uri<>''",null).use {
+                while(it.moveToNext()) referenced.add(it.getString(0) ?: "")
+            }
+        }
+        directory.walkTopDown().filter { it.isFile }.forEach { file ->
+            val uri=runCatching { Uri.fromFile(file).toString() }.getOrNull()
+            if(uri==null || uri !in referenced) file.delete()
+        }
+        directory.walkBottomUp().filter { it.isDirectory && it!=directory && it.list()?.isEmpty()==true }.forEach { it.delete() }
     }
 
     fun updatePhotoUri(table:String,id:Long,uri:String):Boolean {
