@@ -19,14 +19,6 @@ import com.google.firebase.auth.FirebaseAuth
 @Composable
 fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = -1L) {
     val context = LocalContext.current
-    if(db.branchId!="main") {
-        Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("Branch cloud sync is not configured",fontSize=21.sp,fontWeight=FontWeight.Bold)
-            Text("This branch is safely isolated in its own local database. Cloud upload/download is disabled here so its records cannot be mixed with the Main Campus Firebase collection.")
-            Text("To enable cloud sync for this branch, its branchId claim, Firestore branch paths, and deployed security rules must be provisioned and tested first.",color=MaterialTheme.colorScheme.error)
-        }
-        return
-    }
     val allowedGrade = remember(role, teacherId) { if (role == "Teacher") db.teacherAssignedGrade(teacherId) else null }
     var refresh by remember { mutableIntStateOf(0) }
     var authEmail by remember { mutableStateOf("Checking Firebase account…") }
@@ -38,9 +30,14 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
     val failed = remember(refresh, allowedGrade) { db.failedSyncCount(allowedGrade) }
     val linkedTeacherProfiles = remember(refresh) { if (role == "Admin") db.teachers().count { it.firebaseUid.isNotBlank() } else 0 }
 
-    LaunchedEffect(refresh, role, teacherId) {
+    LaunchedEffect(refresh, role, teacherId, db.branchId) {
         claimsReady = false
         studentSyncEnabled = false
+        if(db.branchId!="main") {
+            claimStatus="This branch is isolated locally. Firebase cloud sync is disabled until branch-specific claims and Firestore security rules are deployed."
+            authEmail=FirebaseAuth.getInstance().currentUser?.email ?: "No Firebase account signed in"
+            return@LaunchedEffect
+        }
         val user = FirebaseAuth.getInstance().currentUser
         authEmail = user?.email ?: "No Firebase account signed in"
         if (user == null) {
@@ -75,6 +72,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
 
     Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Offline & Cloud Sync", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        if(db.branchId!="main") Text("Secondary branch cloud sync is disabled to prevent cross-branch data exposure.",color=MaterialTheme.colorScheme.error,fontWeight=FontWeight.SemiBold)
         Card {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Local attendance: ACTIVE", color = Color(0xFF16834A), fontWeight = FontWeight.Bold)
