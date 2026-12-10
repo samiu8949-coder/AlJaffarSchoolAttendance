@@ -83,8 +83,9 @@ fun StudentAttendanceReportPage(db: SchoolDb, role:String, teacherId:Long, refre
     }
     val totalPresent = visible.sumOf { it.present }
     val totalAbsent = visible.sumOf { it.absent }
+    val totalLate = visible.sumOf { it.late }
     val totalMarked = visible.sumOf { it.markedDays }
-    val overallRate = if (totalMarked == 0) 0.0 else totalPresent * 100.0 / totalMarked
+    val overallRate = if (totalMarked == 0) 0.0 else (totalPresent+totalLate) * 100.0 / totalMarked
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text("Student Attendance Report", fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -137,8 +138,8 @@ fun StudentAttendanceReportPage(db: SchoolDb, role:String, teacherId:Long, refre
                     Text("Students in current view: ${visible.size}")
                     Text("Below 75% attendance: ${rows.count { it.markedDays > 0 && it.percentage < 75.0 }}")
                     Text("Marked attendance entries: $totalMarked")
-                    Text("Present: $totalPresent   •   Absent: $totalAbsent")
-                    Text("Present rate of marked entries: ${"%.1f".format(Locale.US, overallRate)}%")
+                    Text("Present: $totalPresent   •   Late: $totalLate   •   Absent: $totalAbsent")
+                    Text("Attendance rate (Present + Late): ${"%.1f".format(Locale.US, overallRate)}%")
                 }
             }
             Text(if (onlyLowAttendance) "Students below 75% attendance" else "Individual student details", fontWeight = FontWeight.Bold)
@@ -149,9 +150,9 @@ fun StudentAttendanceReportPage(db: SchoolDb, role:String, teacherId:Long, refre
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(item.studentName, fontWeight = FontWeight.Bold)
                             Text("Father: ${item.fatherName}  •  Class: ${item.grade}")
-                            Text("Present: ${item.present}  •  Absent: ${item.absent}  •  Marked: ${item.markedDays}")
+                            Text("Present: ${item.present}  •  Late: ${item.late}  •  Absent: ${item.absent}  •  Marked: ${item.markedDays}")
                             Text(
-                                if (item.markedDays == 0) "Attendance rate: No records" else "Present rate: ${"%.1f".format(Locale.US, item.percentage)}%",
+                                if (item.markedDays == 0) "Attendance rate: No records" else "Attendance rate (Present + Late): ${"%.1f".format(Locale.US, item.percentage)}%",
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -164,7 +165,7 @@ fun StudentAttendanceReportPage(db: SchoolDb, role:String, teacherId:Long, refre
         calendarStudent?.let { StudentMonthlyCalendar(db, it) { calendarStudent = null } }
         HorizontalDivider()
         Text(
-            "Calculation note: percentage = Present ÷ (Present + Absent) × 100. Only dates with a saved attendance entry are included. Unmarked days, holidays and school closure days are not counted, so this is not a percentage of all calendar or school days.",
+            "Calculation note: percentage = (Present + Late) ÷ (Present + Late + Absent) × 100. Only dates with a saved attendance entry are included. Unmarked days, holidays and school closure days are not counted, so this is not a percentage of all calendar or school days.",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
