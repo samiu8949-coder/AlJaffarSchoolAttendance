@@ -1217,11 +1217,30 @@ fun SchoolApp(db: SchoolDb) {
                         isLoading = true
                         FirebaseAuth.getInstance().signInWithEmailAndPassword(email,password)
                             .addOnCompleteListener { task ->
-                                isLoading = false
-                                if (task.isSuccessful && FirebaseAuth.getInstance().currentUser?.email.equals("samiu8949@gmail.com", ignoreCase=true)) {
-                                    loggedIn = true
-                                    error = ""
+                                val signedInUser = FirebaseAuth.getInstance().currentUser
+                                if (task.isSuccessful && signedInUser?.email.equals("samiu8949@gmail.com", ignoreCase=true)) {
+                                    signedInUser?.getIdToken(true)?.addOnCompleteListener { tokenTask ->
+                                        isLoading = false
+                                        val claims = if(tokenTask.isSuccessful) tokenTask.result?.claims.orEmpty() else emptyMap()
+                                        val schoolId = claims["schoolId"] as? String ?: ""
+                                        val trustedAdmin = tokenTask.isSuccessful &&
+                                            claims["role"] == "admin" &&
+                                            claims["cloudSyncEnabled"] == true &&
+                                            schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}"))
+                                        if(trustedAdmin) {
+                                            loggedIn = true
+                                            error = ""
+                                        } else {
+                                            FirebaseAuth.getInstance().signOut()
+                                            error = "Admin Firebase account is not provisioned with trusted school Admin claims. Ask the project administrator to configure schoolId, role=admin and cloudSyncEnabled."
+                                        }
+                                    } ?: run {
+                                        isLoading = false
+                                        FirebaseAuth.getInstance().signOut()
+                                        error = "Admin Firebase account could not be verified."
+                                    }
                                 } else {
+                                    isLoading = false
                                     FirebaseAuth.getInstance().signOut()
                                     error = task.exception?.localizedMessage ?: "Admin login failed. Check your email and password."
                                 }
