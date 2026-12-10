@@ -231,3 +231,31 @@ This section supersedes earlier status bullets in this file wherever they confli
 
 ### Release decision
 The latest debug build is successful, but the app is **not yet production-verified**. Keep real student data and biometric processing off until Firebase deployment, emulator authorization tests and device acceptance checks are complete. Manual attendance remains available as the fallback.
+
+---
+
+## Verification update — 2026-12-10 (latest completed CI)
+
+GitHub Actions run **48478082446** completed successfully for the source state containing the cleaned root Firestore rules, XLSX import unit tests, and expanded CI pipeline.
+
+### Verified in CI
+- `testDebugUnitTest` — passed.
+- `assembleDebug` — passed; debug APK artifact uploaded.
+- `assembleRelease` — passed; unsigned release APK artifact uploaded.
+- Firestore Emulator suite — **16 checks passed**, covering unauthenticated denial, cross-school isolation, Admin attendance, assigned/unassigned Teacher class access, student access, minimized teacher profile access, shared conflict queue creation/read/list/resolution, and immutable audit logs.
+- Storage Emulator suite — **7 checks passed**, covering Admin photo upload/read, Teacher denial, cross-school denial, unauthenticated denial, face-data denial, MIME-type validation and the 5 MB file-size limit.
+- Root `firestore.rules` had duplicated malformed trailing text removed. The canonical rules now compile in the emulator. The nested deny-all placeholder is explicitly documented as non-authoritative.
+- Student XLSX review tests are included in the Android unit-test task.
+
+Run details: https://github.com/samiu8949-coder/AlJaffarSchoolAttendance/actions/runs/48478082446
+
+### Still outside CI / not production-verified
+1. Deploy root Firestore rules, indexes and Storage rules to the school's real Firebase project; provision real trusted Admin/Teacher claims and verify real sign-in.
+2. Perform synthetic-data, two-device cloud sync and conflict-resolution acceptance tests against the deployed Firebase project.
+3. Test fresh install and database migrations, attendance flows, notification/cutoff behavior, XLSX/CSV import-export, and encrypted backup/restore on actual school Android devices.
+4. Verify the school's exact V380 camera model/firmware and actual RTSP/HTTPS ONVIF playback on its Wi-Fi.
+5. Face identity recognition remains disabled until a licensed model and child-age accuracy/false-match/liveness evaluation are completed.
+6. Automated SMS delivery remains out of scope until a school-approved provider and secure server-side credentials exist.
+7. The release APK produced by CI is **unsigned**. A signed production APK requires the school's private signing keystore and password; these must remain private and must not be committed.
+
+The project now has a passing automated debug + unsigned release build and emulator security suite, but it is still a **release candidate, not production-accepted**. No monthly fee/subscription billing feature is included.
