@@ -66,6 +66,15 @@ private val Purple = Color(0xFF7954E8)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            val notificationPrefs = getSharedPreferences("school_notification_settings", MODE_PRIVATE)
+            if (!notificationPrefs.getBoolean("notification_permission_requested", false)) {
+                notificationPrefs.edit().putBoolean("notification_permission_requested", true).apply()
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 701)
+            }
+        }
         val db = SchoolDb(this)
         val cutoffWork = PeriodicWorkRequestBuilder<AttendanceCutoffWorker>(15, TimeUnit.MINUTES).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
@@ -1306,6 +1315,9 @@ fun SchoolApp(db: SchoolDb) {
         val cutoffHour=cutoffPrefs.getInt("attendance_cutoff_hour",9)
         val cutoffMinute=cutoffPrefs.getInt("attendance_cutoff_minute",0)
         autoMarked = withContext(Dispatchers.IO) { db.markUnmarkedAbsentAfterCutoff(cutoffHour,cutoffMinute) }
+        if (autoMarked > 0) {
+            SchoolNotifications.show(context, "Attendance cutoff completed", "$autoMarked unmarked student(s) were automatically marked Absent.", 9101)
+        }
     }
     val allStudents = remember(refreshKey,role,teacherId) { if(role=="Teacher") db.studentsForTeacher(teacherId) else db.students() }
     val visibleStudents = remember(allStudents,q) { allStudents.filter { it.name.contains(q,true) || it.grade.contains(q,true) || it.reg.contains(q,true) } }
