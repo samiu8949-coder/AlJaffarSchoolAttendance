@@ -59,6 +59,7 @@ fun CameraConfigurationPage() {
     var discovering by remember { mutableStateOf(false) }
     var discoveryStatus by remember { mutableStateOf("") }
     var discoveredCameras by remember { mutableStateOf<List<DiscoveredOnvifCamera>>(emptyList()) }
+    var onvifWorkingEndpoint by remember { mutableStateOf("") }
 
     DisposableEffect(streamPlayer) {
         val activePlayer = streamPlayer
@@ -116,6 +117,40 @@ fun CameraConfigurationPage() {
                 Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text("ONVIF device found",fontWeight=FontWeight.Bold)
                     Text(device.endpoint)
+                    TextButton(
+                        enabled=onvifWorkingEndpoint.isBlank(),
+                        onClick={
+                            if(streamUsername.isBlank() || streamPassword.isBlank()) {
+                                streamStatus="Enter both ONVIF username and password above."
+                            } else {
+                                onvifWorkingEndpoint=device.endpoint
+                                scope.launch {
+                                    try {
+                                        val streamUri=OnvifClient.getRtspStreamUri(device,streamUsername,streamPassword)
+                                        val streamPath=(streamUri.rawPath ?: "") + (streamUri.rawQuery?.let { "?$it" } ?: "")
+                                        val rtspCamera=SavedCamera(
+                                            java.util.UUID.randomUUID().toString(),
+                                            "RTSP ${device.host}",
+                                            "ONVIF",
+                                            "",
+                                            "RTSP",
+                                            streamUri.host,
+                                            if(streamUri.port>0) streamUri.port else 554,
+                                            streamPath
+                                        )
+                                        if(cameras.none { it.protocol=="RTSP" && it.host==rtspCamera.host && it.path==rtspCamera.path }) {
+                                            persist(cameras+rtspCamera)
+                                        }
+                                        streamStatus="ONVIF returned an RTSP URI. The RTSP camera was saved; tap Preview RTSP to view it."
+                                    } catch(issue:Exception) {
+                                        streamStatus=issue.localizedMessage ?: "Could not retrieve an RTSP URI from this ONVIF camera."
+                                    } finally {
+                                        onvifWorkingEndpoint=""
+                                    }
+                                }
+                            }
+                        }
+                    ) { Text(if(onvifWorkingEndpoint==device.endpoint) "Reading stream…" else "Get RTSP Stream URI") }
                     TextButton(onClick={
                         val entry=SavedCamera(
                             java.util.UUID.randomUUID().toString(),
@@ -128,8 +163,7 @@ fun CameraConfigurationPage() {
                             device.servicePath
                         )
                         if(cameras.none { it.host==entry.host && it.protocol=="ONVIF" }) persist(cameras+entry)
-                        discoveredCameras=discoveredCameras.filterNot { it.endpoint==device.endpoint }
-                        status="Discovered ONVIF device saved. Obtain its RTSP stream URI from the camera/NVR before preview."
+                        status="Discovered ONVIF device saved."
                     }) { Text("Add Camera") }
                 }
             }
@@ -164,18 +198,24 @@ fun CameraConfigurationPage() {
                         OutlinedButton(
                             enabled=testingId.isBlank() && camera.protocol=="RTSP",
                             onClick={
-                                val cleanPath=camera.path.trim().trim('/')
+                                val rawPath=camera.path.substringBefore('?').trim().trim('/')
+                                val rawQuery=camera.path.substringAfter('?', "")
+                                val validPath=rawPath.isEmpty() || rawPath.split('/').all { it.matches(Regex("[A-Za-z0-9._~-]{1,120}")) }
+                                val validQuery=rawQuery.isEmpty() || rawQuery.matches(Regex("[A-Za-z0-9._~!                                val cleanPath=camera.path.trim().trim('/')
                                 val validPath=cleanPath.isEmpty() || cleanPath.split('/').all { it.matches(Regex("[A-Za-z0-9._~-]{1,120}")) }
                                 if(!validPath || (streamUsername.isBlank() != streamPassword.isBlank())) {
+'()*+,;=:@%/?-]{1,512}"))
+                                if(!validPath || !validQuery || (streamUsername.isBlank() != streamPassword.isBlank())) {
                                     streamStatus="Invalid RTSP path or incomplete credentials. Enter both username and password, or leave both blank."
                                 } else {
                                     try {
-                                        val encodedPath=cleanPath.split('/').filter { it.isNotEmpty() }.joinToString("/") { Uri.encode(it) }
+                                        val encodedPath=rawPath.split('/').filter { it.isNotEmpty() }.joinToString("/") { Uri.encode(it) }
                                         val userInfo=if(streamUsername.isBlank()) "" else "${Uri.encode(streamUsername)}:${Uri.encode(streamPassword)}@"
                                         val uri=Uri.Builder()
                                             .scheme("rtsp")
                                             .encodedAuthority("$userInfo${camera.host}:${camera.port}")
                                             .encodedPath(if(encodedPath.isBlank()) "/" else "/$encodedPath")
+                                            .apply { if(rawQuery.isNotBlank()) encodedQuery(rawQuery) }
                                             .build()
                                         val player=ExoPlayer.Builder(context).build()
                                         player.addListener(object: Player.Listener {
@@ -246,7 +286,7 @@ fun CameraConfigurationPage() {
         Text("This is a general IP-camera configuration layer, not a guarantee every camera can stream. RTSP, ONVIF and MJPEG are common standards; cameras using private cloud/P2P apps or proprietary protocols may not allow direct local connection.")
         Text("Test Network checks only whether the IP/port accepts a TCP connection. It does not confirm video, login, ONVIF discovery or stream decoding.")
         Text("Camera and phone/tablet should share a reachable LAN. Router client isolation, VLAN/firewall rules, disabled services or changed ports can block access.")
-        Text("ONVIF WS-Discovery can search the current LAN for devices and add their device-service endpoint. This does not yet perform ONVIF authentication, fetch media profiles or request the RTSP stream URI.")
+        Text("ONVIF WS-Discovery can search the current LAN. For devices that expose an HTTPS ONVIF endpoint, the app can use WS-Security credentials to retrieve a media profile and RTSP URI. Cleartext HTTP camera control is blocked by the app's network security policy.")
         Text("This app can play a camera's direct RTSP stream when the camera exposes a compatible local RTSP endpoint. It forces RTP over TCP for networks where UDP media is blocked. Proprietary V380 cloud/P2P login is not implemented; V380 works only if that exact model/firmware exposes a direct compatible RTSP stream.")
         Text("RTSP credentials entered above are held only in this screen's memory and are not written to SharedPreferences. They are cleared when this screen is destroyed. Use a dedicated camera account with view-only permission.")
         Text("Camera credentials are used only for the active preview and are not persisted by the app. Do not expose camera ports to the public internet; prefer a trusted VPN. Use cameras only in authorized school areas and inform staff/guardians as required.")
