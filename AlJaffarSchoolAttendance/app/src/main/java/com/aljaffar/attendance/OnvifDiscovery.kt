@@ -69,7 +69,7 @@ object OnvifDiscovery {
                     val packet = DatagramPacket(buffer, buffer.size)
                     socket.receive(packet)
                     val xml = String(packet.data, packet.offset, packet.length, Charsets.UTF_8)
-                    val sourceHost = packet.address.hostAddress.substringBefore('%')
+                    val sourceHost = packet.address.hostAddress?.substringBefore('%') ?: continue
                     val match = Regex("(?is)<(?:[A-Za-z0-9_]+:)?XAddrs[^>]*>(.*?)</(?:[A-Za-z0-9_]+:)?XAddrs>")
                         .find(xml)?.groupValues?.getOrNull(1)?.trim().orEmpty()
                     match.split(Regex("\\s+")).filter { it.startsWith("http://") || it.startsWith("https://") }
