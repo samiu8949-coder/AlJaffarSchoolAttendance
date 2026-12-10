@@ -1100,11 +1100,12 @@ fun SchoolApp(db: SchoolDb) {
     } else {
         Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
             NavigationBar {
-                ((if(mustChangeTeacherPassword) listOf("Account") else if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Attendance Timing","Reports","Student Report","Class Summary","Attendance Audit","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","CCTV Setup","Notifications","Teacher Performance") else buildList {
+                ((if(mustChangeTeacherPassword) listOf("Account") else if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Attendance Timing","Reports","Student Report","Class Summary","Attendance Audit","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","Conflicts","CCTV Setup","Notifications","Teacher Performance") else buildList {
                     add("Home")
                     if(db.permission(teacherId,"students")) add("Students")
                     if(db.permission(teacherId,"teacher_manage")) add("Teachers")
                     if(db.permission(teacherId,"attendance")) add("Attendance")
+                    if(db.permission(teacherId,"attendance")) add("Conflicts")
                     if(db.permission(teacherId,"reports")) add("Reports")
                     add("Account")
                 }) + if(mustChangeTeacherPassword) emptyList() else listOf("Logout")).forEach { item ->
@@ -1147,6 +1148,7 @@ fun SchoolApp(db: SchoolDb) {
                     "Biometric Privacy" -> if(role=="Admin") BiometricPrivacyPage(db) else AccessDenied()
                     "Face Model" -> if(role=="Admin") FaceModelFoundationPage() else AccessDenied()
                     "Cloud Sync" -> if(role=="Admin") CloudSyncStatusPage(db) else AccessDenied()
+                    "Conflicts" -> if(role=="Admin" || (role=="Teacher" && db.permission(teacherId,"attendance"))) AttendanceConflictReviewPage(db,role,teacherId) else AccessDenied()
                     "CCTV Setup" -> if(role=="Admin") CameraConfigurationPage() else AccessDenied()
                     "Notifications" -> if(role=="Admin") SchoolNotificationPage() else AccessDenied()
                     "Teacher Performance" -> if(role=="Admin") TeacherPerformancePage(db) else AccessDenied()
