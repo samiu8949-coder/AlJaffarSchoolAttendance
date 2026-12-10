@@ -270,6 +270,104 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         return output
     }
 
+
+    /**
+     * Apply a decision made from the shared cloud queue to this device.
+     * Refuses to overwrite a newer local edit that is not one of the two reviewed versions.
+     */
+    fun applyCentralAttendanceConflict(
+        conflict: CloudAttendanceConflict,
+        chooseVersionOne: Boolean,
+        actorRole: String,
+        teacherId: Long? = null
+    ): Boolean {
+        if (actorRole != "Admin" && actorRole != "Teacher") return false
+        if (actorRole == "Teacher" && (teacherId == null || !permission(teacherId, "attendance"))) return false
+        val chosenStatus = if (chooseVersionOne) conflict.versionOneStatus else conflict.versionTwoStatus
+        val chosenMarkedAt = if (chooseVersionOne) conflict.versionOneMarkedAt else conflict.versionTwoMarkedAt
+        val alternatives = setOf(
+            conflict.versionOneStatus to conflict.versionOneMarkedAt,
+            conflict.versionTwoStatus to conflict.versionTwoMarkedAt
+        )
+        if (!conflict.registrationNumber.matches(Regex("[A-Za-z0-9_-]{1,100}")) ||
+            conflict.grade.isBlank() || conflict.grade.length > 80 ||
+            !Regex("\\d{4}-\\d{2}-\\d{2}").matches(conflict.day) ||
+            chosenStatus !in setOf("Present", "Absent", "Late") ||
+            !Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}").matches(chosenMarkedAt)) return false
+        val database = writableDatabase
+        database.beginTransaction()
+        try {
+            val student = database.rawQuery(
+                "SELECT id,name,grade FROM students WHERE active=1 AND lower(trim(reg))=lower(trim(?)) AND lower(trim(grade))=lower(trim(?)) LIMIT 2",
+                arrayOf(conflict.registrationNumber, conflict.grade)
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) null
+                else {
+                    val row = Triple(cursor.getLong(0), cursor.getString(1) ?: "", cursor.getString(2) ?: "")
+                    if (cursor.moveToNext()) null else row
+                }
+            } ?: return false
+            val studentId = student.first
+            if (actorRole == "Teacher" &&
+                !student.third.trim().equals(teacherAssignedGrade(teacherId!!).trim(), true)) return false
+
+            val current = database.rawQuery(
+                "SELECT status,marked_at FROM attendance WHERE student_id=? AND day=?",
+                arrayOf(studentId.toString(), conflict.day)
+            ).use { if (it.moveToFirst()) (it.getString(0) ?: "") to (it.getString(1) ?: "") else null }
+            if (current != null && current !in alternatives) return false
+
+            val pending = database.rawQuery(
+                "SELECT status,marked_at FROM sync_outbox WHERE student_id=? AND day=? AND state IN ('PENDING','FAILED') LIMIT 1",
+                arrayOf(studentId.toString(), conflict.day)
+            ).use { if (it.moveToFirst()) (it.getString(0) ?: "") to (it.getString(1) ?: "") else null }
+            if (pending != null && pending != (chosenStatus to chosenMarkedAt)) return false
+
+            val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+            val attendance = ContentValues().apply {
+                put("student_id", studentId); put("day", conflict.day)
+                put("status", chosenStatus); put("marked_at", chosenMarkedAt)
+            }
+            if (database.insertWithOnConflict("attendance", null, attendance, SQLiteDatabase.CONFLICT_REPLACE) == -1L) {
+                return false
+            }
+            val outbox = ContentValues().apply {
+                put("entity_type", "attendance"); put("entity_key", "attendance_${studentId}_${conflict.day}")
+                put("student_id", studentId); put("day", conflict.day)
+                put("status", chosenStatus); put("marked_at", chosenMarkedAt)
+                put("state", "PENDING"); put("attempts", 0); put("last_error", "")
+                put("created_at", now)
+            }
+            if (database.insertWithOnConflict("sync_outbox", null, outbox, SQLiteDatabase.CONFLICT_REPLACE) == -1L) {
+                return false
+            }
+            val localConflicts = ContentValues().apply {
+                put("state", "RESOLVED")
+                put("resolution", if (chooseVersionOne) "CENTRAL_VERSION_1" else "CENTRAL_VERSION_2")
+                put("resolved_at", now)
+                put("resolved_by", "$actorRole (central cloud queue)")
+            }
+            database.update(
+                "attendance_conflicts", localConflicts,
+                "student_id=? AND day=? AND state='PENDING'",
+                arrayOf(studentId.toString(), conflict.day)
+            )
+            val oldStatus = current?.first ?: "Not marked"
+            val audit = ContentValues().apply {
+                put("student_id", studentId); put("student_name", student.second)
+                put("day", conflict.day); put("old_status", oldStatus)
+                put("new_status", chosenStatus); put("changed_at", now)
+                put("actor_role", "$actorRole (central cloud conflict decision)")
+                if (teacherId != null) put("teacher_id", teacherId)
+            }
+            if (database.insert("attendance_audit", null, audit) == -1L) return false
+            database.setTransactionSuccessful()
+            return true
+        } finally {
+            database.endTransaction()
+        }
+    }
+
     private fun supersedePendingAttendanceConflict(database:SQLiteDatabase,studentId:Long,day:String,now:String,actor:String) {
         val values=ContentValues().apply {
             put("state","SUPERSEDED");put("resolution","NEW_LOCAL_EDIT")
