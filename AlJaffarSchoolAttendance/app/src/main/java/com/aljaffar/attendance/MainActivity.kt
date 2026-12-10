@@ -2205,6 +2205,7 @@ fun BackupRestorePage(db: SchoolDb) {
                     } ?: error("Backup file read nahi ho saki.")
                     val plain=SchoolBackup.decrypt(encrypted,backupPassword)
                     val isArchive=plain.size>=2 && plain[0]==0x50.toByte() && plain[1]==0x4b.toByte()
+                    require(isArchive || db.branchId=="main") { "Unlabelled legacy database backups can only be restored to Main Campus. Use this branch's encrypted archive for secondary branches." }
                     val temp=java.io.File(context.cacheDir,"restore_check.db")
                     try {
                         if(isArchive) {
