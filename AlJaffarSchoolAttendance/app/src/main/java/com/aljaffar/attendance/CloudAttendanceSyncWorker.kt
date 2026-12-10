@@ -186,7 +186,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                 continue
             }
             if (role == "teacher" && student.grade !in assignedClasses) {
-                updateQueue(database, item.id, "FAILED", item.attempts + 1, "Student class is not assigned to this teacher.")
+                // Leave other-class rows untouched for an Admin account on this device.
                 continue
             }
             try {

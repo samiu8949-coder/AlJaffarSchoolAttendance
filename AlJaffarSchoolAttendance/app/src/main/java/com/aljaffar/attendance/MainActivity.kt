@@ -245,21 +245,31 @@ class SchoolDb(ctx: Context) : SQLiteOpenHelper(ctx, "aljaffar_school.db", null,
         readableDatabase.rawQuery("SELECT COUNT(*) FROM face_templates",null).use { it.moveToFirst(); return it.getInt(0) }
     }
 
-    fun pendingSyncCount():Int {
-        readableDatabase.rawQuery("SELECT COUNT(*) FROM sync_outbox WHERE state='PENDING'",null).use { it.moveToFirst(); return it.getInt(0) }
+    fun pendingSyncCount(allowedGrade:String?=null):Int {
+        val sql=if(allowedGrade.isNullOrBlank())
+            "SELECT COUNT(*) FROM sync_outbox WHERE state='PENDING'"
+        else
+            "SELECT COUNT(*) FROM sync_outbox o INNER JOIN students s ON s.id=o.student_id WHERE o.state='PENDING' AND lower(trim(s.grade))=lower(trim(?))"
+        readableDatabase.rawQuery(sql,if(allowedGrade.isNullOrBlank()) null else arrayOf(allowedGrade)).use { it.moveToFirst(); return it.getInt(0) }
     }
-    fun failedSyncCount():Int {
-        readableDatabase.rawQuery("SELECT COUNT(*) FROM sync_outbox WHERE state='FAILED'",null).use { it.moveToFirst(); return it.getInt(0) }
+    fun failedSyncCount(allowedGrade:String?=null):Int {
+        val sql=if(allowedGrade.isNullOrBlank())
+            "SELECT COUNT(*) FROM sync_outbox WHERE state='FAILED'"
+        else
+            "SELECT COUNT(*) FROM sync_outbox o INNER JOIN students s ON s.id=o.student_id WHERE o.state='FAILED' AND lower(trim(s.grade))=lower(trim(?))"
+        readableDatabase.rawQuery(sql,if(allowedGrade.isNullOrBlank()) null else arrayOf(allowedGrade)).use { it.moveToFirst(); return it.getInt(0) }
     }
 
-    /** Re-queue permanently failed attendance uploads after an Admin reviews the error count. */
-    fun retryFailedSyncRecords():Int {
+    /** Re-queue failed attendance uploads; Teachers are restricted to their assigned class. */
+    fun retryFailedSyncRecords(allowedGrade:String?=null):Int {
         val values=ContentValues().apply {
             put("state","PENDING")
             put("attempts",0)
             put("last_error","")
         }
-        return writableDatabase.update("sync_outbox",values,"state='FAILED'",null)
+        val where=if(allowedGrade.isNullOrBlank()) "state='FAILED'"
+            else "state='FAILED' AND student_id IN (SELECT id FROM students WHERE lower(trim(grade))=lower(trim(?)))"
+        return writableDatabase.update("sync_outbox",values,where,if(allowedGrade.isNullOrBlank()) null else arrayOf(allowedGrade))
     }
 
     fun pendingAttendanceConflicts(allowedGrade:String?=null):List<AttendanceConflict> {
@@ -1343,7 +1353,7 @@ fun SchoolApp(db: SchoolDb) {
                     "Face Enroll" -> if(role=="Admin") FaceEnrollmentPage(db) else AccessDenied()
                     "Biometric Privacy" -> if(role=="Admin") BiometricPrivacyPage(db) else AccessDenied()
                     "Face Model" -> if(role=="Admin") FaceModelFoundationPage() else AccessDenied()
-                    "Cloud Sync" -> if(role=="Admin") CloudSyncStatusPage(db) else AccessDenied()
+                    "Cloud Sync" -> if(role=="Admin" || (role=="Teacher" && db.permission(teacherId,"attendance"))) CloudSyncStatusPage(db,role,teacherId) else AccessDenied()
                     "Conflicts" -> if(role=="Admin" || (role=="Teacher" && db.permission(teacherId,"attendance"))) AttendanceConflictReviewPage(db,role,teacherId) else AccessDenied()
                     "CCTV Setup" -> if(role=="Admin") CameraConfigurationPage() else AccessDenied()
                     "Notifications" -> if(role=="Admin") SchoolNotificationPage() else AccessDenied()
