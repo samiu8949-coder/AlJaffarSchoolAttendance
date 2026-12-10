@@ -46,6 +46,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                     val previousRegistration = db.cloudStudentRegistrationNumber(student.id)
                     if (!previousRegistration.isNullOrBlank() &&
                         previousRegistration != student.reg &&
+                        previousRegistration.equals(student.reg, ignoreCase = true) &&
                         previousRegistration.matches(Regex("[A-Za-z0-9_-]{1,100}")) &&
                         student.reg.matches(Regex("[A-Za-z0-9_-]{1,100}"))) {
                         repository.migrateLegacyAttendanceDocuments(schoolId,previousRegistration,student)
