@@ -81,6 +81,18 @@ class CloudSchoolRepository(
             .set(data, SetOptions.merge()).await()
     }
 
+    /** Remove a pre-normalization document ID during the uppercase-key migration. */
+    suspend fun deleteLegacyStudentDocument(schoolId: String, originalRegistrationNumber: String) {
+        validateSchoolId(schoolId)
+        require(originalRegistrationNumber.matches(Regex("[A-Za-z0-9_-]{1,100}"))) {
+            "Invalid legacy student registration number."
+        }
+        requireSignedInUid()
+        schoolDocument(schoolId).collection("students")
+            .document("student-$originalRegistrationNumber")
+            .delete().await()
+    }
+
     suspend fun deleteStudent(schoolId: String, registrationNumber: String) {
         validateSchoolId(schoolId)
         require(registrationNumber.matches(Regex("[A-Za-z0-9_-]{1,100}"))) { "Invalid student registration number." }
