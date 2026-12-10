@@ -93,7 +93,7 @@ This section supersedes older feature-status bullets above where they conflict. 
 
 ## Cloud-sync development update (2026-12-10)
 
-- The local database is now schema version 14. It tracks successful student-cloud sync fingerprints and stable registration keys, and stores an optional unique Firebase UID link for each local teacher.
+- The local database is now schema version 15. It tracks successful student-cloud sync fingerprints and stable registration keys, normalizes registration numbers to uppercase for cross-device IDs, and stores an optional unique Firebase UID link for each local teacher.
 - Admin WorkManager sync can mirror changed active student records and remove cloud records for locally archived students, but only when the refreshed trusted Firebase token contains the separate claim `studentCloudSyncEnabled: true`.
 - Student cloud documents are minimized to local ID, registration number, student name and class, plus updater/schema metadata. B-Form, father name, parent phone, student/teacher photos and face templates are not uploaded by this mirror.
 - Student and attendance cloud document IDs use the school registration number (not the device-local SQLite student ID), allowing matching records on separate devices to target the same cloud document. Registration numbers must be non-empty, unique school-wide and limited to letters, digits, underscore or hyphen. Last successful write currently wins; conflict review remains pending.
@@ -111,6 +111,7 @@ This section supersedes older status bullets above where they conflict.
 
 ### Cloud synchronization
 - Admin attendance uploads use the stable student registration number plus date as the Firestore document key, rather than a device-local SQLite row ID.
+- Registration numbers are normalized to uppercase in local writes/migration and cloud document keys so case differences cannot create separate cross-device attendance records.
 - Admin student directory mirroring remains explicitly opt-in through the separate trusted `studentCloudSyncEnabled` claim and is off by default.
 - Firebase-authenticated teachers now have class-scoped Firestore listeners wired into the logged-in session. The assigned-class roster and current-day attendance are merged into local SQLite.
 - Pending/failed local attendance outbox changes are not overwritten by incoming cloud attendance. Imported cloud attendance is written to the local audit history without being re-queued as a new upload.
