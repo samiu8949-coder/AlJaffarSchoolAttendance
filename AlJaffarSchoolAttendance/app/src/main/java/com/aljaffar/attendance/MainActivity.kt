@@ -63,6 +63,43 @@ private val Green = Color(0xFF20A96B)
 private val Orange = Color(0xFFFF9F1C)
 private val Purple = Color(0xFF7954E8)
 
+private fun recoverInterruptedSchoolRestore(context: android.content.Context) {
+    val cache=context.cacheDir
+    val marker=java.io.File(cache,"restore_in_progress.flag")
+    val previous=java.io.File(cache,"before_restore.db")
+    val previousPhotos=java.io.File(cache,"before_restore_photos")
+    if(marker.exists()) {
+        val flags=marker.readLines().mapNotNull { line ->
+            val split=line.split("=",limit=2)
+            if(split.size==2) split[0] to split[1] else null
+        }.toMap()
+        val live=context.getDatabasePath("aljaffar_school.db")
+        val livePhotos=java.io.File(context.filesDir,"school_photos")
+        val hadDatabase=flags["databaseExists"]=="true"
+        val hadPhotos=flags["photosExist"]=="true"
+        if(hadDatabase) {
+            require(previous.isFile && previous.length()>0L) {
+                "Interrupted restore detected, but the previous database recovery copy is missing. Preserve app cache and contact support."
+            }
+            previous.copyTo(live,overwrite=true)
+        } else live.delete()
+        if(hadPhotos) {
+            require(previousPhotos.exists()) {
+                "Interrupted restore detected, but the previous photo recovery copy is missing. Preserve app cache and contact support."
+            }
+            livePhotos.deleteRecursively()
+            previousPhotos.copyRecursively(livePhotos,overwrite=true)
+        } else livePhotos.deleteRecursively()
+        require(!marker.exists() || marker.delete()) { "Could not clear the interrupted restore recovery marker." }
+    }
+    // Remove stale staging data only after any interrupted restore has been rolled back.
+    previous.delete()
+    previousPhotos.deleteRecursively()
+    java.io.File(cache,"restore_check.db").delete()
+    java.io.File(cache,"restore_validation").deleteRecursively()
+    java.io.File(cache,"restore_apply").deleteRecursively()
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +112,7 @@ class MainActivity : ComponentActivity() {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 701)
             }
         }
+        recoverInterruptedSchoolRestore(this)
         val db = SchoolDb(this)
         val cutoffWork = PeriodicWorkRequestBuilder<AttendanceCutoffWorker>(15, TimeUnit.MINUTES).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
@@ -2101,7 +2139,8 @@ fun BackupRestorePage(db: SchoolDb) {
                     val previous=java.io.File(context.cacheDir,"before_restore.db")
                     val livePhotos=java.io.File(context.filesDir,"school_photos")
                     val previousPhotos=java.io.File(context.cacheDir,"before_restore_photos")
-                    require(!previous.exists() && !previousPhotos.exists()) {
+                    val restoreMarker=java.io.File(context.cacheDir,"restore_in_progress.flag")
+                    require(!previous.exists() && !previousPhotos.exists() && !restoreMarker.exists()) {
                         "A previous restore recovery snapshot is still present. Preserve it and resolve recovery before starting another restore."
                     }
                     val checkpointed=db.writableDatabase.rawQuery("PRAGMA wal_checkpoint(FULL)",null).use {
@@ -2119,6 +2158,7 @@ fun BackupRestorePage(db: SchoolDb) {
                             if(livePhotos.exists()) livePhotos.copyRecursively(previousPhotos,overwrite=true)
                             photoSnapshotReady=true
                         }
+                        restoreMarker.writeText("databaseExists=${live.exists()}\\nphotosExist=${livePhotos.exists()}")
                         if(isArchive) {
                             val restoreDir=java.io.File(context.cacheDir,"restore_apply").apply { mkdirs() }
                             val stagedDb=java.io.File(restoreDir,"school.db")
@@ -2134,6 +2174,7 @@ fun BackupRestorePage(db: SchoolDb) {
                         // Keystore keys are device-bound; restored biometric templates must be re-enrolled.
                         db.deleteAllFaceTemplates()
                         runCatching { SecureFaceTemplateCrypto.deleteKey() }
+                        require(!restoreMarker.exists() || restoreMarker.delete()) { "Could not finalize restore recovery marker." }
                         rollbackCompleted=true
                         "Restore successful. App data updated. Face templates were excluded and must be re-enrolled on this device."
                     } catch(e:Exception) {
@@ -2145,6 +2186,7 @@ fun BackupRestorePage(db: SchoolDb) {
                             if(previousPhotos.exists()) previousPhotos.copyRecursively(livePhotos,overwrite=true)
                         }
                         db.writableDatabase
+                        require(!restoreMarker.exists() || restoreMarker.delete()) { "Restore rollback completed, but its recovery marker could not be cleared." }
                         rollbackCompleted=true
                         throw e
                     } finally {
