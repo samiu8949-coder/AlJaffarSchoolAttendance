@@ -5,7 +5,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 object AttendanceXlsx {
-    fun write(rows: List<StudentAttendanceSummary>, fromDay: String, toDay: String, output: OutputStream) {
+    fun write(rows: List<StudentAttendanceSummary>, fromDay: String, toDay: String, output: OutputStream, schoolName:String="AL JAFFAR PUBLIC SCHOOL") {
         ZipOutputStream(output).use { zip ->
             fun entry(name: String, body: String) {
                 zip.putNextEntry(ZipEntry(name))
@@ -16,7 +16,7 @@ object AttendanceXlsx {
             entry("_rels/.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>""")
             entry("xl/workbook.xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Attendance Report" sheetId="1" r:id="rId1"/></sheets></workbook>""")
             entry("xl/_rels/workbook.xml.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""")
-            val data = mutableListOf(listOf("From", fromDay), listOf("To", toDay), emptyList(), listOf("Student Name","Father Name","Class","Present","Late","Absent","Marked Days","Attendance %"))
+            val data = mutableListOf(listOf("School / Branch", schoolName), listOf("From", fromDay), listOf("To", toDay), emptyList(), listOf("Student Name","Father Name","Class","Present","Late","Absent","Marked Days","Attendance %"))
             rows.forEach { data.add(listOf(it.studentName,it.fatherName,it.grade,it.present.toString(),it.late.toString(),it.absent.toString(),it.markedDays.toString(),String.format(java.util.Locale.US,"%.1f",it.percentage))) }
             val sheet = buildString {
                 append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
