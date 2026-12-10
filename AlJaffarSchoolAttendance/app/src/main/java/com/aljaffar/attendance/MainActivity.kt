@@ -1427,24 +1427,13 @@ fun SchoolApp(db: SchoolDb) {
             cloudReportStatus="Cloud history download is limited to 366 days per request. Local records remain available."
             return@LaunchedEffect
         }
-        val user=FirebaseAuth.getInstance().currentUser ?: return@LaunchedEffect
+        if(FirebaseAuth.getInstance().currentUser==null) return@LaunchedEffect
         cloudReportStatus="Loading assigned-class cloud attendance…"
         try {
-            val claims=user.getIdToken(true).await().claims
-            val schoolId=claims["schoolId"] as? String ?: ""
-            val classIds=(claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.map { it.trim() } ?: emptyList()
-            if(claims["role"]!="teacher" || claims["cloudSyncEnabled"]!=true ||
-                !schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}")) || assignedGrade !in classIds) {
-                cloudReportStatus="Cloud report access is not authorized for this teacher/class."
-            } else {
-                val cloudRows=CloudSchoolRepository().fetchAttendanceForTeacher(
-                    schoolId,fromDay,toDay,listOf(assignedGrade)
-                )
-                val merged=withContext(Dispatchers.IO) {
-                    db.mergeCloudAttendance(cloudRows,teacherId,setOf(assignedGrade))
-                }
+            val result=syncTeacherAttendanceRange(db,teacherId,assignedGrade,fromDay,toDay)
+            if(result!=null) {
                 cloudRefresh++
-                cloudReportStatus="Cloud history checked: ${cloudRows.size} row(s) received; ${merged} local row(s) merged."
+                cloudReportStatus="Cloud history checked: ${result.first} row(s) received; ${result.second} local row(s) merged."
             }
         } catch(issue:Exception) {
             cloudReportStatus="Cloud history unavailable: ${issue.localizedMessage ?: "connection or permissions error"}"
