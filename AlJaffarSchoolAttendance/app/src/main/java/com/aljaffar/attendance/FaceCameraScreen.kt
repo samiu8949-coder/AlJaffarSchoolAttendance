@@ -273,10 +273,13 @@ fun FaceCameraScreen(
                 if (!canMark) return@Button
                 marking = true
                 try {
-                    photoAssignments.toSortedMap().forEach { (_, studentId) ->
-                        db.mark(studentId, "Present", role, if (role == "Teacher") teacherId else null)
+                    val selectedIds=photoAssignments.toSortedMap().values.toList()
+                    val count=db.markGroupPhotoAttendance(
+                        selectedIds,role,if(role=="Teacher") teacherId else null
+                    )
+                    check(count==selectedIds.size) {
+                        "Attendance was not saved. Check that selected students are active and within the teacher's assigned class."
                     }
-                    val count = photoAssignments.size
                     photoFaces = emptyList()
                     photoAssignments.clear()
                     photoStatus = "Confirmed: $count manually identified student(s) marked Present for today. Unassigned faces were skipped."
