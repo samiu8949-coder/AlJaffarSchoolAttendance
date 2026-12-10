@@ -1029,6 +1029,7 @@ fun SchoolApp(db: SchoolDb) {
     val visibleStudents=remember(refreshKey,role,teacherId) { if(role=="Teacher") db.studentsForTeacher(teacherId) else db.students() }
     val total=visibleStudents.size
     val present=visibleStudents.count { db.status(it.id)=="Present" }
+    val late=visibleStudents.count { db.status(it.id)=="Late" }
     val absent=visibleStudents.count { db.status(it.id)=="Absent" }
     Text("Welcome, $role",fontSize=22.sp,fontWeight=FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
@@ -1037,9 +1038,10 @@ fun SchoolApp(db: SchoolDb) {
         StatCard("Present",present.toString(),Green,Modifier.weight(1f))
     }
     Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         StatCard("Absent",absent.toString(),Orange,Modifier.weight(1f))
-        StatCard("Attendance",if(total==0) "0%" else "${(present*100/total)}%",Purple,Modifier.weight(1f))
+        StatCard("Late",late.toString(),Color(0xFFB26A00),Modifier.weight(1f))
+        StatCard("Attendance",if(total==0) "0%" else "${((present+late)*100/total)}%",Purple,Modifier.weight(1f))
     }
     Spacer(Modifier.height(18.dp))
     Button(onClick=onScan,modifier=Modifier.fillMaxWidth().height(58.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue)) { Icon(Icons.Default.Face,null);Spacer(Modifier.width(10.dp));Text("FACE SCAN / MARK ATTENDANCE") }
