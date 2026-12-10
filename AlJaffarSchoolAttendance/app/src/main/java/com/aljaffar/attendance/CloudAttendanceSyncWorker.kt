@@ -51,18 +51,19 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         // Teachers can publish only their own assigned class and only with attendance permission.
         try {
             val conflictsToPublish = if (role == "admin") {
-                db.pendingAttendanceConflicts()
+                db.unpublishedAttendanceConflicts()
             } else {
                 val linkedTeacher = db.teacherByFirebaseUid(user.uid)
                 val assigned = assignedClasses.map { it.trim() }.toSet()
                 if (linkedTeacher != null &&
                     db.permission(linkedTeacher.id, "attendance") &&
                     linkedTeacher.grade.trim() in assigned) {
-                    db.pendingAttendanceConflicts(linkedTeacher.grade)
+                    db.unpublishedAttendanceConflicts(linkedTeacher.grade)
                 } else emptyList()
             }
             if (conflictsToPublish.isNotEmpty()) {
                 repository.publishAttendanceConflicts(schoolId, conflictsToPublish)
+                db.markAttendanceConflictsCloudPublished(conflictsToPublish.map { it.id })
             }
         } catch (_: Exception) {
             return Result.retry()
