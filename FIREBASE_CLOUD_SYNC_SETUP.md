@@ -94,8 +94,7 @@ Imported attendance is audited locally and is not echoed back into the upload qu
 Teacher Reports, Student Attendance Report and Class Summary also fetch assigned-class
 historical attendance for their selected date range (up to 366 days per request),
 paginate the Firestore read, and merge the results into local SQLite. Pending/failed local outbox records keep priority.
-Admin cloud sync now mirrors linked teacher profiles to `teacherProfiles/{firebaseUid}`. The profile contains only display name, qualification and assigned class plus UID/updater/server timestamp/schema metadata; CNIC, father name, username, passwords, photos and permission flags are excluded. A teacher can read only their own profile document, and teachers cannot write or list teacher profiles. This is one-way Admin-to-cloud profile sync, not teacher self-editing. When unlinking/deleting a teacher Firebase account, revoke its trusted teacher claims server-side; a stale profile document is not account revocation. Attendance conflict review is still local to the detecting device, not a central cross-device queue. These
-flows are source-implemented but not build- or device-verified.
+Admin cloud sync now mirrors linked teacher profiles to `teacherProfiles/{firebaseUid}`. The profile contains only display name, qualification and assigned class plus UID/updater/server timestamp/schema metadata; CNIC, father name, username, passwords, photos and permission flags are excluded. A teacher can read only their own profile document, and teachers cannot write or list teacher profiles. This is one-way Admin-to-cloud profile sync, not teacher self-editing. When unlinking/deleting a teacher Firebase account, revoke its trusted teacher claims server-side; a stale profile document is not account revocation. Attendance disagreements are now published to the shared `attendanceConflicts` queue by the sync worker. Admins can review school-wide; teachers can review only their trusted assigned classes. A shared decision is applied locally, audited and queued for attendance upload. These flows are source-implemented; Firebase deployment and device verification are still required.
 
 ## 5. End-to-end test checklist
 
@@ -110,6 +109,11 @@ Use synthetic test students only. Do not use children's real personal or biometr
 - [ ] Admin can upload a minimized linked teacher profile.
 - [ ] A teacher can read only the profile document matching their own Firebase UID.
 - [ ] Teacher profile writes, profile listing, cross-school reads and unlinked-account access are denied.
+- [ ] A detected attendance conflict appears in `attendanceConflicts` after the next successful WorkManager sync.
+- [ ] Two devices observing the same conflict in opposite directions create one shared queue item.
+- [ ] Admin can review school-wide conflicts; Teacher can read/resolve only assigned-class conflicts.
+- [ ] A shared conflict decision updates local attendance, writes an audit entry, queues the selected version and marks the central item resolved.
+- [ ] A newer local edit that matches neither reviewed version blocks central conflict application.
 - [ ] Cross-school reads and writes are denied.
 - [ ] Unauthenticated and claim-less users cannot read or write.
 - [ ] Same student/date upload is idempotent (same document ID).
@@ -189,8 +193,7 @@ records and the current day's attendance are merged into local SQLite. Pending o
 failed local attendance changes are not overwritten by an incoming cloud record.
 For newly added or changed roster records to reach teacher devices, the Admin must
 enable the separate student mirror claim; otherwise the teacher device still needs
-a locally imported roster. Historical attendance/report downloads, teacher profile
-sync, and full bidirectional conflict resolution are not implemented yet.
+a locally imported roster. Historical attendance/report downloads and the minimized Admin-to-cloud teacher profile mirror are implemented. The shared attendance conflict queue is also implemented in source; deploy and test the rules/indexes before relying on cross-device review.
 
 
 ## 4B. Student cloud mirror: explicit opt-in
@@ -211,8 +214,7 @@ documents exclude B-Form, father name, parent phone, photos and face templates.
 Teacher accounts do not upload the student directory. The Admin mirror remains
 one-way from the Admin device to Firestore. Firebase-authenticated teachers can
 download their assigned class roster and current-day attendance through the
-class-scoped listeners described above; historical data and full conflict review
-are not yet synchronized.
+class-scoped listeners described above; historical attendance/report downloads and the shared attendance conflict queue are also implemented, subject to deployed rules/indexes and device verification.
 Cloud document IDs now use the student's registration number rather than a
 device-local SQLite row ID: `student-<registrationNumber>` and
 `<registrationNumber>_<YYYY-MM-DD>` for attendance. This lets two devices referring
@@ -223,3 +225,23 @@ without a valid registration key remain local and their cloud attendance item is
 marked failed. Registration numbers must also be unique across the school. The
 current conflict policy is last successful write wins; a versioned conflict-review
 workflow is still outstanding.
+
+
+## 4C. Shared attendance conflict queue deployment
+
+The Android source now writes pending conflicts to
+`schools/{schoolId}/attendanceConflicts/{conflictId}`. Before testing cross-device
+review, deploy the repository's updated rules and indexes from the repository root
+using the Firebase CLI:
+
+`firebase deploy --only firestore:rules,firestore:indexes`
+
+Use the correct Firebase project alias or select the intended project explicitly.
+The queue includes student registration number, display name, class, date and the
+two conflicting attendance versions; it excludes B-Form, parent contact details,
+photos and biometric information. Apply the school's access, retention and privacy
+policies to this cloud attendance metadata.
+
+A successful Android CI build does not deploy Firebase rules or indexes. Until
+deployment and the checklist above pass in an emulator/test project and on devices,
+keep the cloud queue in verification status.
