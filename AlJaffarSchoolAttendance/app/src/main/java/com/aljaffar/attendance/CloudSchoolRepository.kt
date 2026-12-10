@@ -6,6 +6,8 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -253,4 +255,42 @@ class CloudSchoolRepository(
     fun removeListener(registration: ListenerRegistration?) {
         registration?.remove()
     }
+}
+
+/**
+ * Reusable, fail-closed historical attendance download for a Firebase-authenticated
+ * local Teacher. Returns null for an offline/local-only teacher session.
+ */
+suspend fun syncTeacherAttendanceRange(
+    db: SchoolDb,
+    teacherId: Long,
+    assignedGrade: String,
+    fromDay: String,
+    toDay: String
+): Pair<Int, Int>? {
+    require(teacherId > 0L && assignedGrade.isNotBlank()) { "A valid teacher and assigned class are required." }
+    val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+    val from = format.parse(fromDay) ?: throw IllegalArgumentException("Invalid report start date.")
+    val to = format.parse(toDay) ?: throw IllegalArgumentException("Invalid report end date.")
+    require(from.time <= to.time) { "Report start date must not be after the end date." }
+    require(((to.time - from.time) / 86400000L) + 1L <= 366L) {
+        "Cloud history download is limited to 366 days per request."
+    }
+    val user = FirebaseAuth.getInstance().currentUser ?: return null
+    val claims = user.getIdToken(true).await().claims
+    val schoolId = claims["schoolId"] as? String ?: ""
+    val classIds = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.map { it.trim() } ?: emptyList()
+    require(
+        claims["role"] == "teacher" &&
+            claims["cloudSyncEnabled"] == true &&
+            schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}")) &&
+            assignedGrade in classIds
+    ) { "Cloud report access is not authorized for this teacher/class." }
+    val rows = CloudSchoolRepository().fetchAttendanceForTeacher(
+        schoolId, fromDay, toDay, listOf(assignedGrade)
+    )
+    val merged = withContext(Dispatchers.IO) {
+        db.mergeCloudAttendance(rows, teacherId, setOf(assignedGrade))
+    }
+    return rows.size to merged
 }
