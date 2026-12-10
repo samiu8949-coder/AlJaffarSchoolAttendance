@@ -1619,8 +1619,11 @@ fun BackupRestorePage(db: SchoolDb) {
                             stagedDb.copyTo(live,overwrite=true)
                         } else temp.copyTo(live,overwrite=true)
                         db.writableDatabase
+                        // Keystore keys are device-bound; restored biometric templates must be re-enrolled.
+                        db.deleteAllFaceTemplates()
+                        runCatching { SecureFaceTemplateCrypto.deleteKey() }
                         previous.delete()
-                        "Restore successful. App data updated."
+                        "Restore successful. App data updated. Face templates were excluded and must be re-enrolled on this device."
                     } catch(e:Exception) {
                         if(previous.exists()) previous.copyTo(live,overwrite=true)
                         db.writableDatabase
@@ -1640,6 +1643,6 @@ fun BackupRestorePage(db: SchoolDb) {
         OutlinedButton(onClick={importLauncher.launch(arrayOf("application/octet-stream","application/zip","*/*"))},enabled=!busy && backupPassword.length>=10,modifier=Modifier.fillMaxWidth()) { Text("Restore From Backup") }
         if(busy) CircularProgressIndicator()
         if(message.isNotBlank()) Text(message,color=if(message.contains("successful") || message.contains("saved")) Green else Color.Red)
-        Text("Backup mein school database aur app ke private storage mein copied student/teacher photos encrypted form mein shamil hoti hain. Purane database-only backups bhi restore kiye ja sakte hain; un mein photos shamil nahi hotin.",fontSize=12.sp,color=Color.Gray)
+        Text("Backup mein school database aur app ke private storage mein copied student/teacher photos encrypted form mein shamil hoti hain. Biometric face templates portable backup mein shamil nahi hote because Android Keystore keys device-bound hain; restore ke baad face enrollment dobara karni hogi. Purane database-only backups bhi restore kiye ja sakte hain; un mein photos shamil nahi hotin.",fontSize=12.sp,color=Color.Gray)
     }
 }
