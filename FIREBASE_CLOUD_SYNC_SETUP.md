@@ -246,3 +246,15 @@ policies to this cloud attendance metadata.
 A successful Android CI build does not deploy Firebase rules or indexes. Until
 deployment and the checklist above pass in an emulator/test project and on devices,
 keep the cloud queue in verification status.
+
+## Current source status — 2026-12-10 (supersedes older conflict/profile statements)
+
+The current branch includes the Admin-to-cloud teacher profile mirror and the shared `attendanceConflicts` queue. The queue is published by WorkManager, uses deterministic document IDs, is visible school-wide to Admins and only within assigned classes to Teachers, supports atomic first-writer-wins resolution, and is marked SUPERSEDED when a newer local edit replaces the conflict. Teacher historical attendance/report downloads are also implemented.
+
+The student XLSX import UI includes a review dialog, row-level validation, duplicate registration/B-Form detection and explicit confirmation before importing valid rows. A unit-test suite for this validation has been added.
+
+The root `firestore.rules`, `firestore.indexes.json` and `storage.rules` are the deployment sources referenced by root `firebase.json`. The nested `AlJaffarSchoolAttendance/firestore.rules` file is an older deny-all placeholder and is not the configured deployment target.
+
+The latest completed Android CI run before the new Firestore emulator job passed unit tests and debug APK packaging. A dedicated Firestore Emulator authorization suite is now included in GitHub Actions. Until that suite passes, the rules/indexes are deployed, trusted test accounts are provisioned and two-device tests pass, cloud sync remains not production-verified.
+
+Never place Firebase service-account credentials, `google-services.json`, signing keys or real student/biometric records in this repository.
