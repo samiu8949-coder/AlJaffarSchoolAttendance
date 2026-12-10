@@ -11,6 +11,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1286,6 +1287,20 @@ fun SchoolApp(initialDb: SchoolDb) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var page by remember { mutableStateOf("Home") }
+    val pageHistory = remember { mutableStateListOf<String>() }
+    var moreMenuExpanded by remember { mutableStateOf(false) }
+    val navigateTo: (String) -> Unit = { destination ->
+        if (destination != page) {
+            pageHistory.add(page)
+            page = destination
+        }
+        moreMenuExpanded = false
+    }
+    val navigateBack: () -> Unit = {
+        if (pageHistory.isNotEmpty()) page = pageHistory.removeAt(pageHistory.lastIndex)
+        else page = "Home"
+        moreMenuExpanded = false
+    }
     var refresh by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
@@ -1524,33 +1539,58 @@ fun SchoolApp(initialDb: SchoolDb) {
             Text("Admin email: " + "samiu8949@gmail.com",modifier=Modifier.padding(top=14.dp),color=Color.Gray,fontSize=12.sp)
         }
     } else {
-        Scaffold(topBar={ TopAppBarSchool(page) }, bottomBar={
+        val allFeatureItems = if (mustChangeTeacherPassword) {
+            listOf("Account")
+        } else if (role == "Admin") {
+            listOf("Attendance Timing","Student Report","Class Summary","Attendance Analytics","Student Profiles",
+                "School Calendar","Correction Approvals","Academic Sessions","Attendance Audit","Backup",
+                "Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","Conflicts",
+                "CCTV Setup","Notifications","Parent Notifications","Teacher Performance","Branches")
+        } else buildList {
+            if (db.permission(teacherId,"teacher_manage")) add("Teachers")
+            if (db.permission(teacherId,"attendance")) {
+                add("Correction Request"); add("Cloud Sync")
+                if (db.branchId=="main") add("Conflicts")
+            }
+            add("Account")
+        }
+        val bottomItems = if (mustChangeTeacherPassword) listOf("Account")
+            else if (role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports")
+            else buildList {
+                add("Home")
+                if (db.permission(teacherId,"students")) add("Students")
+                if (db.permission(teacherId,"teacher_manage")) add("Teachers")
+                if (db.permission(teacherId,"attendance")) add("Attendance")
+                if (db.permission(teacherId,"reports")) add("Reports")
+                if (size < 5) add("Account")
+            }.take(5)
+        BackHandler(enabled = !mustChangeTeacherPassword && page != "Home") { navigateBack() }
+        Scaffold(topBar={
+            TopAppBarSchool(
+                page=page,
+                showBack=!mustChangeTeacherPassword && page!="Home",
+                menuItems=allFeatureItems,
+                onBack=navigateBack,
+                onNavigate={ destination -> navigateTo(destination); refresh++ },
+                onLogout={
+                    FirebaseAuth.getInstance().signOut()
+                    loggedIn=false
+                    role="Admin"
+                    teacherId=-1L
+                    username=""
+                    password=""
+                    page="Home"
+                    pageHistory.clear()
+                    moreMenuExpanded=false
+                    error=""
+                }
+            )
+        }, bottomBar={
             NavigationBar {
-                ((if(mustChangeTeacherPassword) listOf("Account") else if(role=="Admin") listOf("Home","Students","Teachers","Attendance","Attendance Timing","Reports","Student Report","Class Summary","Attendance Analytics","Student Profiles","School Calendar","Correction Approvals","Academic Sessions","Attendance Audit","Backup","Face Consent","Face Enroll","Biometric Privacy","Face Model","Cloud Sync","Conflicts","CCTV Setup","Notifications","Parent Notifications","Teacher Performance","Branches") else buildList {
-                    add("Home")
-                    if(db.permission(teacherId,"students")) add("Students")
-                    if(db.permission(teacherId,"teacher_manage")) add("Teachers")
-                    if(db.permission(teacherId,"attendance")) add("Attendance")
-                    if(db.permission(teacherId,"attendance")) add("Correction Request")
-                    if(db.permission(teacherId,"attendance")) add("Cloud Sync")
-                    if(db.permission(teacherId,"attendance")) add("Conflicts")
-                    if(db.permission(teacherId,"reports")) add("Reports")
-                    add("Account")
-                }) + if(mustChangeTeacherPassword) emptyList() else listOf("Logout")).forEach { item ->
+                bottomItems.forEach { item ->
                     NavigationBarItem(selected=page==item,onClick={
-                        if(item=="Logout") {
-                            FirebaseAuth.getInstance().signOut()
-                            loggedIn=false
-                            role="Admin"
-                            teacherId=-1L
-                            username=""
-                            password=""
-                            page="Home"
-                            error=""
-                        } else {
-                            page=item
-                            refresh++
-                        }
+                        navigateTo(item)
+                        refresh++
                     },icon={
                         Icon(when(item){"Home"->Icons.Default.Home;"Students"->Icons.Default.People;"Teachers"->Icons.Default.School;"Attendance"->Icons.Default.CheckCircle;else->Icons.Default.Assessment},null)
                     },label={Text(item)})
@@ -1559,7 +1599,7 @@ fun SchoolApp(initialDb: SchoolDb) {
         }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize().background(Color(0xFFF6F8FD)).padding(14.dp)) {
                 when(page) {
-                    "Home" -> HomePage(db,role,teacherId,refresh,{page="Face Scan"})
+                    "Home" -> HomePage(db,role,teacherId,refresh,{navigateTo("Face Scan")})
                     "Students" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentsPage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,teacherId,{refresh++}) else AccessDenied()
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
@@ -1597,7 +1637,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                         refresh++
                         page="Home"
                     } else AccessDenied()
-                    "Account" -> if(role=="Teacher") TeacherAccountPage(db,teacherId,username,{username=it;if(mustChangeTeacherPassword){mustChangeTeacherPassword=false;page="Home"}}) else AccessDenied()
+                    "Account" -> if(role=="Teacher") TeacherAccountPage(db,teacherId,username,{username=it;if(mustChangeTeacherPassword){mustChangeTeacherPassword=false;pageHistory.clear();page="Home"}}) else AccessDenied()
                 }
             }
         }
@@ -1605,11 +1645,59 @@ fun SchoolApp(initialDb: SchoolDb) {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun TopAppBarSchool(page:String) {
-    TopAppBar(title={Column { Text("AL JAFFAR PUBLIC SCHOOL",fontWeight=FontWeight.Bold,fontSize=17.sp);Text(page,fontSize=12.sp) }},
-        navigationIcon={Icon(Icons.Default.Menu,null,Modifier.padding(start=12.dp),tint=Color.White)},
-        actions={Icon(Icons.Default.Notifications,null,Modifier.padding(end=16.dp),tint=Color.White)},
-        colors=TopAppBarDefaults.topAppBarColors(containerColor=Blue,titleContentColor=Color.White))
+@Composable fun TopAppBarSchool(
+    page:String,
+    showBack:Boolean,
+    menuItems:List<String>,
+    onBack:()->Unit,
+    onNavigate:(String)->Unit,
+    onLogout:()->Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    TopAppBar(
+        title={Column {
+            Text("AL JAFFAR PUBLIC SCHOOL",fontWeight=FontWeight.Bold,fontSize=17.sp)
+            Text(page,fontSize=12.sp)
+        }},
+        navigationIcon={
+            if(showBack) IconButton(onClick=onBack) {
+                Icon(Icons.Default.ArrowBack,contentDescription="Back",tint=Color.White)
+            } else {
+                Icon(Icons.Default.School,null,Modifier.padding(start=16.dp),tint=Color.White)
+            }
+        },
+        actions={
+            Box {
+                IconButton(onClick={expanded=true}) {
+                    Icon(Icons.Default.MoreVert,contentDescription="More features",tint=Color.White)
+                }
+                DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                    menuItems.forEach { item ->
+                        DropdownMenuItem(
+                            text={Text(item)},
+                            leadingIcon={Icon(when(item) {
+                                "Attendance Timing"->Icons.Default.Schedule
+                                "Backup"->Icons.Default.Backup
+                                "Notifications","Parent Notifications"->Icons.Default.Notifications
+                                "Branches"->Icons.Default.Business
+                                "Cloud Sync"->Icons.Default.CloudSync
+                                "Account"->Icons.Default.AccountCircle
+                                else->Icons.Default.Apps
+                            },contentDescription=null)},
+                            onClick={expanded=false;onNavigate(item)}
+                        )
+                    }
+                    if(!menuItems.contains("Account") || page!="Account") HorizontalDivider()
+                    DropdownMenuItem(
+                        text={Text("Logout")},
+                        leadingIcon={Icon(Icons.Default.Logout,contentDescription=null)},
+                        onClick={expanded=false;onLogout()}
+                    )
+                }
+            }
+        },
+        colors=TopAppBarDefaults.topAppBarColors(containerColor=Blue,titleContentColor=Color.White)
+    )
 }
 
 @Composable fun HomePage(db:SchoolDb,role:String,teacherId:Long,refreshKey:Int,onScan:()->Unit) {
