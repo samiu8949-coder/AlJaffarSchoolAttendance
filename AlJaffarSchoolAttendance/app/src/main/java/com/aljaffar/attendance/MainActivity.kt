@@ -2108,6 +2108,8 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     var show by remember { mutableStateOf(false) }
     var editingId by remember { mutableLongStateOf(-1L) }
     var deletingId by remember { mutableLongStateOf(-1L) }
+    var resetTargetId by remember { mutableLongStateOf(-1L) }
+    var resetTargetName by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var father by remember { mutableStateOf("") }
     var cnic by remember { mutableStateOf("") }
@@ -2146,10 +2148,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                             qual=t.qualification;grade=t.grade;photoUri=t.photoUri;firebaseUid=t.firebaseUid;show=true;feedback=""
                         }) { Icon(Icons.Default.Edit,null);Text("Edit") }
                         TextButton(onClick={deletingId=t.id}) { Icon(Icons.Default.Delete,null);Text("Delete") }
-                        TextButton(onClick={
-                            if(db.resetTeacherPassword(t.id)) feedback="Password reset for ${t.name}. One-time temporary password: ${db.lastTemporaryTeacherPassword}"
-                            onChange()
-                        }) { Icon(Icons.Default.LockReset,null);Text("Reset password") }
+                        TextButton(onClick={resetTargetId=t.id;resetTargetName=t.name}) { Icon(Icons.Default.LockReset,null);Text("Reset password") }
                     }
                     Text("Teacher permissions",fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(top=8.dp))
                     listOf("attendance" to "Attendance", "students" to "Students", "reports" to "Reports", "sms" to "SMS", "teacher_manage" to "Manage teachers").forEach { (key,label) ->
@@ -2225,6 +2224,17 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         text={Text("This permanently removes this teacher login and permissions from this device. Attendance history is retained.")},
         confirmButton={TextButton(onClick={db.deleteTeacher(deletingId);requestSchoolCloudSync(context);deletingId=-1L;feedback="Teacher deleted.";onChange()}) { Text("Delete") }},
         dismissButton={TextButton(onClick={deletingId=-1L}) { Text("Cancel") }}
+    )
+    if(resetTargetId!=-1L) AlertDialog(
+        onDismissRequest={resetTargetId=-1L;resetTargetName=""},
+        title={Text("Reset teacher password?")},
+        text={Text("A new one-time temporary password will be generated for $resetTargetName. The teacher must change it at next login. The current password will stop working immediately.")},
+        confirmButton={TextButton(onClick={
+            val targetId=resetTargetId
+            if(db.resetTeacherPassword(targetId)) feedback="Password reset for $resetTargetName. One-time temporary password: ${db.lastTemporaryTeacherPassword}" else feedback="Password reset failed."
+            resetTargetId=-1L;resetTargetName="";onChange()
+        }) { Text("Reset password") }},
+        dismissButton={TextButton(onClick={resetTargetId=-1L;resetTargetName=""}) { Text("Cancel") }}
     )
 }
 
