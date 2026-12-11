@@ -71,7 +71,11 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         // compares fields before writing, so unchanged profiles do not create writes.
         if (role == "admin") {
             try {
-                repository.syncTeacherProfiles(schoolId, db.teachers())
+                // An empty/new Admin device must never erase the existing cloud teacher directory.
+                val localTeacherProfiles = db.teachers()
+                if (localTeacherProfiles.isNotEmpty()) {
+                    repository.syncTeacherProfiles(schoolId, localTeacherProfiles)
+                }
             } catch (_: Exception) {
                 return Result.retry()
             }
