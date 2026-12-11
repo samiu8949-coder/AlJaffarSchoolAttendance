@@ -397,6 +397,7 @@ class CloudSchoolRepository(
             "Only the opted-in trusted Admin can distribute face templates."
         }
         return schoolDocument(schoolId).collection("biometricDevices")
+            .orderBy("updatedAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
             .limit(200).get().await().documents.mapNotNull { it.data }
     }
 
