@@ -40,6 +40,8 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 
 - Successful Admin student CSV/XLSX imports now create a local Session Activity entry with branch, imported count, valid-row count and invalid/skipped count. No student names, identifiers, contacts or imported file contents are written to the audit record.
 
+- Admin Settings > Session Activity now exports the latest 500 local session/security events to CSV, with timestamp, event, role, username and detail columns. CSV cells are quoted and formula-leading values are neutralized; successful exports are themselves recorded in Session Activity. The export contains sensitive account activity and should be stored securely.
+
 ### Multi-branch operation
 - Admin can register branches and select the active branch before login.
 - Each branch uses a separate SQLite database and a separate private photo directory; students, teachers, attendance, calendar, corrections, academic sessions, message drafts, and reports are isolated by branch.
