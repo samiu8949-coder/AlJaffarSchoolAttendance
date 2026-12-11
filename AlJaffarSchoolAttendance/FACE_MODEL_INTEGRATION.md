@@ -53,5 +53,8 @@ Official references:
 - Recognition preference is Admin-controlled per device and defaults on. The group-photo workflow creates identity suggestions only; a teacher must verify every name and explicitly confirm attendance. No automatic attendance writes occur.
 - Guardian consent and withdrawal are checked before enrollment and matching. Withdrawal deletes that student's local template.
 - Templates are encrypted with a device-bound Android Keystore key. They are not synced to other phones. Every phone currently needs its own guardian-consented Admin enrollment; secure per-device key envelopes and remote Admin policy distribution are not implemented.
+- Guardian consent metadata (not embeddings or photos) is now mirrored to Firestore by an Admin with trusted `biometricSyncEnabled=true`; teacher phones download only assigned-class consent records. A withdrawal is applied locally with timestamp ordering and deletes the local face template.
+- Teacher identity matching is blocked unless consent sync is authorized and succeeded within the last 30 minutes. This deliberately fails closed when the device is offline or consent synchronization is stale.
+- `biometricSyncEnabled` is a server-managed Firebase custom claim; local app settings cannot grant this permission.
 - Existing cosine thresholds remain provisional. Child false-match assessment, spoof/liveness resistance, device performance validation, and two-device biometric distribution remain open release gates.
 - Android build, tests, and physical-device verification remain postponed as requested.
