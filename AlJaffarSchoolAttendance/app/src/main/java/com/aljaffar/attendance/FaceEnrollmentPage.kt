@@ -41,17 +41,19 @@ fun FaceEnrollmentPage(db: SchoolDb) {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && selectedId > 0L) {
+            val enrollmentStudentId = selectedId
             busy = true
             status = "Creating encrypted face template on this phone…"
             scope.launch {
                 var bitmap: Bitmap? = null
                 try {
-                    bitmap = withContext(Dispatchers.IO) {
+                    val decoded = withContext(Dispatchers.IO) {
                         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
                     } ?: error("The selected image could not be decoded.")
-                    val embedding = model.createEmbedding(bitmap)
+                    bitmap = decoded
+                    val embedding = model.createEmbedding(decoded)
                         ?: error("YuNet/SFace could not verify exactly one clear face. Choose a sharper individual photo.")
-                    val saved = withContext(Dispatchers.IO) { db.storeFaceEmbedding(selectedId, embedding) }
+                    val saved = withContext(Dispatchers.IO) { db.storeFaceEmbedding(enrollmentStudentId, embedding) }
                     check(saved) { "Template could not be encrypted or saved. Confirm active student and guardian consent." }
                     refresh++
                     status = "Enrollment saved on this phone. Only an encrypted 128-value face template is stored; the original image was not copied into app storage."
