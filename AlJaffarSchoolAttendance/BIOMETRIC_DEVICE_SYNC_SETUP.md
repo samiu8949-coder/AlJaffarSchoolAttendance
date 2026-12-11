@@ -62,6 +62,7 @@ The rules restrict:
 - Teacher devices download only their assigned-class consent records. A newer withdrawal deletes the local encrypted template.
 - The Admin's face-recognition switch is mirrored to `biometricPolicy/current`. Teacher phones apply it during background sync.
 - The Admin removes cloud envelopes when a student has withdrawn consent or when the central face-recognition switch is disabled.
+- Teacher device keys are refreshed during background sync. The Admin removes envelopes for devices that have not checked in for seven days; returning authorized devices register again and receive fresh envelopes.
 - Teacher recognition and confirmation require both consent and Admin-policy synchronization within the previous 30 minutes. If offline or stale, recognition fails closed.
 - Background WorkManager scheduling is inexact; the 15-minute periodic interval is not an exact update guarantee.
 
