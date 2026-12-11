@@ -205,7 +205,7 @@ private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri,
         }
     }.getOrDefault("")
     val subtype=mime.substringAfter("/", "").lowercase()
-    val safeExtension=if(subtype.matches(Regex("[a-z0-9]{1,8}"))) subtype else extensionFromName
+    val safeExtension: String = (if(subtype.matches(Regex("[a-z0-9]{1,8}"))) subtype else extensionFromName).orEmpty()
     val extension=if(safeExtension.matches(Regex("[a-z0-9]{1,8}"))) ".$safeExtension" else ".img"
     val id=java.util.UUID.randomUUID().toString()
     val temporary=java.io.File(directory,".$id.tmp")
