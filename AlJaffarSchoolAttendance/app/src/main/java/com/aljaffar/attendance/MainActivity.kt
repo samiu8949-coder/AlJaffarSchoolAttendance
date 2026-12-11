@@ -2690,6 +2690,7 @@ fun BackupRestorePage(db: SchoolDb) {
                     } finally {
                         db.writableDatabase
                     }
+                    db.recordSessionActivity("BACKUP_CREATED","Admin","Admin","Encrypted backup export completed for branch ${db.branchId}")
                         }.getOrElse { "Backup failed: ${it.localizedMessage}" }
                     } finally { lease.close() }
                 }
@@ -2800,6 +2801,8 @@ fun BackupRestorePage(db: SchoolDb) {
                         runCatching { SecureFaceTemplateCrypto.deleteKey() }
                         require(!restoreMarker.exists() || restoreMarker.delete()) { "Could not finalize restore recovery marker." }
                         rollbackCompleted=true
+                        db.writableDatabase
+                        db.recordSessionActivity("BACKUP_RESTORED","Admin","Admin","Encrypted backup restore completed for branch ${db.branchId}")
                         "Restore successful. App data updated. Face templates were excluded and must be re-enrolled on this device."
                     } catch(e:Exception) {
                         if(databaseSnapshotReady) {
