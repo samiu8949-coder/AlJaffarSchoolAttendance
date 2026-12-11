@@ -82,7 +82,7 @@ private fun requestSchoolCloudSync(context: Context) {
         .build()
     WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
         "aljaffar_cloud_attendance_sync_now",
-        androidx.work.ExistingWorkPolicy.KEEP,
+        androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE,
         request
     )
 }
