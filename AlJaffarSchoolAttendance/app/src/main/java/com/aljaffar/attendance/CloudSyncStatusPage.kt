@@ -55,7 +55,10 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
         val policyAt = prefs.getLong("biometric_policy_last_success_epoch_ms", 0L)
         val policyDate = if (policyAt > 0L) java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
             .format(java.util.Date(policyAt)) else "Never"
-        listOf(enabled.toString(), result ?: "NOT_RUN", date, policyEnabled.toString(), policyDate)
+        val templateAt = prefs.getLong("face_template_last_success_epoch_ms", 0L)
+        val templateDate = if (templateAt > 0L) java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
+            .format(java.util.Date(templateAt)) else "Never"
+        listOf(enabled.toString(), result ?: "NOT_RUN", date, policyEnabled.toString(), policyDate, templateDate)
     }
 
 
@@ -159,6 +162,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                 Text("Last consent sync: ${consentSyncState[2]}")
                 Text("School Admin face-recognition policy: ${if(consentSyncState[3] == "true") "ENABLED" else "DISABLED / NOT RECEIVED"}")
                 Text("Last Admin policy sync: ${consentSyncState[4]}")
+                Text("Last face-template sync: ${consentSyncState[5]}")
                 Text("Teacher recognition requires fresh consent and Admin-policy sync within 30 minutes. Encrypted templates are sent separately to each authorized phone.")
                 Text("Firebase account: $authEmail")
                 Text(claimStatus, color = if (claimsReady) Color(0xFF16834A) else Color(0xFFB45309))
