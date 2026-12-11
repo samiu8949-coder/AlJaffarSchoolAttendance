@@ -179,6 +179,40 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             }
         }
 
+        // Download the current directory to every authorized phone. Admin gets the
+        // full roster only when the explicit student-directory opt-in claim is enabled;
+        // teachers receive only their trusted classIds from Firestore rules and query.
+        try {
+            val roster = if (role == "admin") {
+                if (studentSyncEnabled) repository.fetchStudentsForAdmin(schoolId) else emptyList()
+            } else {
+                repository.fetchStudentsForTeacher(schoolId, assignedClasses.toList())
+            }
+            if (roster.isNotEmpty()) {
+                val allowed = if (role == "admin") {
+                    roster.mapNotNull { it["className"] as? String }.toSet()
+                } else assignedClasses
+                db.mergeCloudStudents(roster, allowed)
+            }
+            if (roster.isNotEmpty() || (role == "admin" && studentSyncEnabled)) {
+                applicationContext.getSharedPreferences(
+                    "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
+                ).edit()
+                    .putLong("roster_last_success_epoch_ms", System.currentTimeMillis())
+                    .putInt("roster_last_download_count", roster.size)
+                    .putString("roster_last_result", "SUCCESS")
+                    .apply()
+            }
+        } catch (error: Exception) {
+            applicationContext.getSharedPreferences(
+                "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
+            ).edit()
+                .putString("roster_last_result", "FAILED")
+                .putString("roster_last_error", error.localizedMessage.orEmpty().take(300))
+                .apply()
+            return Result.retry()
+        }
+
         val database = db.writableDatabase
         val queue = mutableListOf<QueueItem>()
         val queueSql: String
