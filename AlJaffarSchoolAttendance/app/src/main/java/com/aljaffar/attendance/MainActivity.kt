@@ -282,7 +282,7 @@ data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val mar
 data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int,val late:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else (present+late)*100.0/markedDays }
 
-class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=if(branchId=="main") "aljaffar_school.db" else "aljaffar_branch_$branchId.db") : SQLiteOpenHelper(ctx.applicationContext, dbFileName, null, 19) {
+class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=if(branchId=="main") "aljaffar_school.db" else "aljaffar_branch_$branchId.db") : SQLiteOpenHelper(ctx.applicationContext, dbFileName, null, 20) {
     private val context: Context = ctx.applicationContext
     val photoDirectoryName:String = if(branchId=="main") "school_photos" else "school_photos_$branchId"
     override fun onConfigure(db: SQLiteDatabase) {
@@ -303,12 +303,14 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         db.execSQL("CREATE TABLE teacher_permissions(teacher_id INTEGER PRIMARY KEY, attendance INTEGER NOT NULL DEFAULT 1, students INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0, sms INTEGER NOT NULL DEFAULT 0, teacher_manage INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(teacher_id) REFERENCES teachers(id) ON DELETE CASCADE)")
         db.execSQL("CREATE TABLE attendance_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, student_name TEXT, day TEXT, old_status TEXT, new_status TEXT, changed_at TEXT, actor_role TEXT, teacher_id INTEGER)")
         db.execSQL("CREATE TABLE admin_action_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', actor_role TEXT NOT NULL DEFAULT 'Admin', changed_at TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE session_activity(id INTEGER PRIMARY KEY AUTOINCREMENT, event TEXT NOT NULL, actor_role TEXT NOT NULL, username TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', changed_at TEXT NOT NULL)")
         db.execSQL("CREATE TABLE face_consent(student_id INTEGER PRIMARY KEY, guardian_name TEXT NOT NULL, relationship TEXT NOT NULL, consent_status TEXT NOT NULL, recorded_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE face_templates(student_id INTEGER PRIMARY KEY, iv BLOB NOT NULL, encrypted_embedding BLOB NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL UNIQUE, student_id INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, marked_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
         db.execSQL("CREATE TABLE cloud_student_sync(student_id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, registration_number TEXT NOT NULL, synced_at TEXT NOT NULL)")
         db.execSQL("CREATE TABLE attendance_conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, day TEXT NOT NULL, local_status TEXT NOT NULL, local_marked_at TEXT NOT NULL, cloud_status TEXT NOT NULL, cloud_marked_at TEXT NOT NULL, cloud_updated_by TEXT NOT NULL DEFAULT '', detected_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', resolution TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '', resolved_by TEXT NOT NULL DEFAULT '', cloud_published INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_conflict_pending ON attendance_conflicts(student_id,day) WHERE state='PENDING'")
+        if (oldVersion < 20) db.execSQL("CREATE TABLE IF NOT EXISTS session_activity(id INTEGER PRIMARY KEY AUTOINCREMENT, event TEXT NOT NULL, actor_role TEXT NOT NULL, username TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', changed_at TEXT NOT NULL)")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
         createSchoolPerformanceIndexes(db)
     }
@@ -351,6 +353,21 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         createSchoolPerformanceIndexes(db)
     }
 
+    fun recordSessionActivity(event:String,actorRole:String,username:String="",detail:String=""):Boolean {
+        if(event.isBlank() || actorRole.isBlank()) return false
+        val values=ContentValues().apply {
+            put("event",event.take(80));put("actor_role",actorRole.take(30));put("username",username.take(120));put("detail",detail.take(300))
+            put("changed_at",SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date()))
+        }
+        return writableDatabase.insert("session_activity",null,values)!=-1L
+    }
+    fun recentSessionActivity(limit:Int=500):List<String> {
+        val out=mutableListOf<String>()
+        readableDatabase.rawQuery("SELECT changed_at,event,actor_role,username,detail FROM session_activity ORDER BY id DESC LIMIT ?",arrayOf(limit.coerceIn(1,500).toString())).use {
+            while(it.moveToNext()) out.add((0..4).map { index -> it.getString(index) ?: "" }.joinToString(" • "))
+        }
+        return out
+    }
     fun recordAdminAction(action:String,targetType:String,targetId:String,detail:String=""):Boolean {
         if(action.isBlank() || targetType.isBlank() || targetId.isBlank()) return false
         val values=ContentValues().apply {
@@ -1433,6 +1450,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                 val backgroundedAt=sessionPrefs.getLong("backgrounded_at",0L)
                 val timeoutMs=sessionPrefs.getLong("timeout_ms",5L*60L*1000L).coerceIn(60_000L,60L*60L*1000L)
                 if(backgroundedAt>0L && System.currentTimeMillis()-backgroundedAt>=timeoutMs) {
+                    db.recordSessionActivity("SESSION_EXPIRED",role,username,"Background timeout")
                     sessionPrefs.edit().putBoolean("session_active",false).remove("backgrounded_at").remove("force_logout").apply()
                     FirebaseAuth.getInstance().signOut()
                     loggedIn=false;role="Admin";teacherId=-1L;username="";password=""
@@ -1573,6 +1591,8 @@ fun SchoolApp(initialDb: SchoolDb) {
                                             schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}"))
                                         if(trustedAdmin) {
                                             loggedIn = true
+                                            sessionPrefs.edit().putBoolean("session_active",true).remove("backgrounded_at").apply()
+                                            db.recordSessionActivity("LOGIN","Admin",signedInUser?.email ?: username,"Trusted Firebase Admin sign-in")
                                             error = ""
                                         } else {
                                             FirebaseAuth.getInstance().signOut()
@@ -1611,6 +1631,8 @@ fun SchoolApp(initialDb: SchoolDb) {
                         if (teacher != null) {
                             loginSecurityPrefs.edit().remove(lockKey + "_attempts").remove(lockKey + "_locked_until").apply()
                             loggedIn = true
+                            sessionPrefs.edit().putBoolean("session_active",true).remove("backgrounded_at").apply()
+                            db.recordSessionActivity("LOGIN","Teacher",teacher.loginUsername,"Local teacher sign-in")
                             teacherId = teacher.id
                             mustChangeTeacherPassword = db.teacherNeedsPasswordChange(teacher.id)
                             page = if(mustChangeTeacherPassword) "Account" else "Home"
@@ -1683,6 +1705,8 @@ fun SchoolApp(initialDb: SchoolDb) {
                                                 mustChangeTeacherPassword=false
                                                 page="Home"
                                                 loggedIn=true
+                                                sessionPrefs.edit().putBoolean("session_active",true).remove("backgrounded_at").apply()
+                                                db.recordSessionActivity("LOGIN","Teacher",localTeacher.loginUsername,"Trusted Firebase teacher sign-in")
                                                 error=""
                                             }
                                         }
@@ -1729,6 +1753,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                 onBack=navigateBack,
                 onNavigate={ destination -> navigateTo(destination); refresh++ },
                 onLogout={
+                    db.recordSessionActivity("LOGOUT",role,username,"User initiated logout")
                     FirebaseAuth.getInstance().signOut()
                     sessionPrefs.edit().putBoolean("session_active",false).remove("backgrounded_at").remove("force_logout").apply()
                     loggedIn=false
@@ -1771,6 +1796,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Student Report" -> if(role=="Admin" || db.permission(teacherId,"reports")) StudentAttendanceReportPage(db,role,teacherId,refresh) else AccessDenied()
                     "Attendance Audit" -> if(role=="Admin") AttendanceAuditPage(db) else AccessDenied()
                     "Admin Action Audit" -> if(role=="Admin") AdminActionAuditPage(db) else AccessDenied()
+                    "Session Activity" -> if(role=="Admin") SessionActivityPage(db) else AccessDenied()
                     "Class Summary" -> if(role=="Admin" || db.permission(teacherId,"reports")) ClassAttendanceSummaryPage(db,role,teacherId,refresh) else AccessDenied()
                     "Attendance Analytics" -> if(role=="Admin" || db.permission(teacherId,"reports")) AttendanceAnalyticsPage(db) else AccessDenied()
                     "Student Profiles" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentProfilesPage(db) else AccessDenied()
@@ -1830,6 +1856,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             "Parent Notifications" to "Parent communication settings"
         ),
         "Backup & Security" to listOf(
+            "Session Activity" to "Review recent sign-ins, logouts and session expirations",
             "Session Security" to "Configure automatic logout after app inactivity",
             "Backup" to "Create or restore an encrypted school backup",
             "Face Enroll" to "School-authorized face attendance setup",
@@ -1881,6 +1908,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                                     "Attendance Timing"->Icons.Default.Schedule
                                     "Camera Configuration"->Icons.Default.Videocam
                                     "Notifications","Parent Notifications"->Icons.Default.Notifications
+                                    "Session Activity"->Icons.Default.History
                                     "Session Security"->Icons.Default.Lock
                                     "Backup"->Icons.Default.Backup
                                     "Face Enroll"->Icons.Default.Face
