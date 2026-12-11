@@ -2986,10 +2986,30 @@ fun BackupRestorePage(db: SchoolDb) {
 }
 
 @Composable fun LoginSecurityPage(db:SchoolDb) {
+    val context=LocalContext.current
     var search by remember { mutableStateOf("") }
     var refreshKey by remember { mutableIntStateOf(0) }
     val entries=remember(refreshKey) { db.recentSessionActivity(500).filter { row -> row.split(" • ").getOrNull(1) in setOf("FAILED_LOGIN","SUSPICIOUS_LOGIN","LOGIN_LOCKOUT") } }
     val filtered=remember(entries,search) { if(search.isBlank()) entries else entries.filter { it.contains(search.trim(),ignoreCase=true) } }
+    val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if(uri!=null) runCatching {
+            fun securityCsvCell(raw:String):String {
+                val safe=if(raw.trimStart().startsWith("=") || raw.trimStart().startsWith("+") || raw.trimStart().startsWith("-") || raw.trimStart().startsWith("@")) "'" + raw else raw
+                return "\"" + safe.replace("\"","\"\"") + "\""
+            }
+            val header=listOf("Changed At","Security Event","Actor Role","Username","Detail")
+            val rows=filtered.map { entry ->
+                val parts=entry.split(" • ",limit=5)
+                (0..4).map { parts.getOrElse(it){""} }
+            }
+            val csv=(listOf(header)+rows).joinToString("\r\n") { row -> row.joinToString(",") { securityCsvCell(it) } }+"\r\n"
+            context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) } ?: error("Unable to save CSV file.")
+        }.onSuccess {
+            db.recordSessionActivity("LOGIN_SECURITY_EXPORTED","Admin","Admin","branch=\${db.branchId}; rows=\${filtered.size}; format=CSV")
+            Toast.makeText(context,"Login security CSV exported.",Toast.LENGTH_LONG).show()
+            refreshKey++
+        }.onFailure { Toast.makeText(context,"Export failed: \${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+    }
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("Login Security",fontSize=22.sp,fontWeight=FontWeight.Bold)
         Text("Failed sign-ins, repeated attempts and teacher account lockouts. Suspicious alert is raised after 3 consecutive failed local Teacher attempts; lockout applies after 5.",fontSize=12.sp,color=Color.Gray)
@@ -2997,6 +3017,7 @@ fun BackupRestorePage(db: SchoolDb) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("Showing ${filtered.size} events",modifier=Modifier.weight(1f),fontSize=12.sp,color=Color.Gray)
             OutlinedButton(onClick={refreshKey++}) { Icon(Icons.Default.Refresh,null);Text("Refresh") }
+            OutlinedButton(onClick={exportLauncher.launch("AL_JAFFAR_login_security.csv")},enabled=filtered.isNotEmpty()) { Text("Export CSV") }
         }
         if(filtered.isEmpty()) Text("No failed or suspicious login events recorded in the latest activity records.",color=Color.Gray,modifier=Modifier.padding(12.dp))
         else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
