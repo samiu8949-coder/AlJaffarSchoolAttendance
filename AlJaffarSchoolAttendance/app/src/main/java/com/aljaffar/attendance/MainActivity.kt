@@ -1819,6 +1819,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Admin Action Audit" -> if(role=="Admin") AdminActionAuditPage(db) else AccessDenied()
                     "Session Activity" -> if(role=="Admin") SessionActivityPage(db) else AccessDenied()
                     "Login Security" -> if(role=="Admin") LoginSecurityPage(db) else AccessDenied()
+                    "Teacher Access Overview" -> if(role=="Admin") TeacherAccessOverviewPage(db) else AccessDenied()
                     "Class Summary" -> if(role=="Admin" || db.permission(teacherId,"reports")) ClassAttendanceSummaryPage(db,role,teacherId,refresh) else AccessDenied()
                     "Attendance Analytics" -> if(role=="Admin" || db.permission(teacherId,"reports")) AttendanceAnalyticsPage(db) else AccessDenied()
                     "Student Profiles" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentProfilesPage(db) else AccessDenied()
@@ -1882,6 +1883,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         ),
         "Backup & Security" to listOf(
             "Login Security" to "Review failed sign-ins and suspicious login patterns",
+            "Teacher Access Overview" to "Review each teacher account access permissions",
             "Session Activity" to "Review recent sign-ins, logouts and session expirations",
             "Session Security" to "Configure automatic logout after app inactivity",
             "Backup" to "Create or restore an encrypted school backup",
@@ -2980,6 +2982,65 @@ fun BackupRestorePage(db: SchoolDb) {
                     Text(parts.getOrElse(4){""},fontSize=12.sp,color=Color.Gray)
                     Text(parts.getOrElse(0){""},fontSize=11.sp,color=Color.Gray)
                 } }
+            }
+        }
+    }
+}
+
+@Composable fun TeacherAccessOverviewPage(db:SchoolDb) {
+    val context=LocalContext.current
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var search by remember { mutableStateOf("") }
+    val teachers=remember(refreshKey) { db.teachers() }
+    val permissionKeys=listOf("attendance" to "Attendance","students" to "Students","reports" to "Reports","sms" to "SMS","teacher_manage" to "Manage teachers")
+    val rows=remember(teachers,refreshKey) {
+        teachers.map { teacher ->
+            teacher to permissionKeys.map { (key,label) -> label to db.permission(teacher.id,key) }
+        }
+    }
+    val filtered=remember(rows,search) { if(search.isBlank()) rows else rows.filter { (teacher,perms) -> teacher.name.contains(search.trim(),true) || teacher.grade.contains(search.trim(),true) || teacher.username.contains(search.trim(),true) } }
+    val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if(uri!=null) runCatching {
+            fun cell(raw:String):String {
+                val safe=if(raw.trimStart().startsWith("=") || raw.trimStart().startsWith("+") || raw.trimStart().startsWith("-") || raw.trimStart().startsWith("@")) "'" + raw else raw
+                return "\"" + safe.replace("\"","\"\"") + "\""
+            }
+            val header=listOf("Teacher ID","Teacher Name","Assigned Class","Username") + permissionKeys.map { it.second }
+            val data=filtered.map { (teacher,perms) ->
+                listOf(teacher.id.toString(),teacher.name,teacher.grade,teacher.username) + perms.map { if(it.second) "Enabled" else "Disabled" }
+            }
+            val csv=(listOf(header)+data).joinToString("\r\n") { row -> row.joinToString(",") { cell(it) } }+"\r\n"
+            context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) } ?: error("Unable to save CSV file.")
+        }.onSuccess {
+            db.recordSessionActivity("TEACHER_ACCESS_OVERVIEW_EXPORTED","Admin","Admin","branch=\${db.branchId}; teachers=\${filtered.size}; format=CSV")
+            Toast.makeText(context,"Teacher access report exported.",Toast.LENGTH_LONG).show()
+            refreshKey++
+        }.onFailure { Toast.makeText(context,"Export failed: \${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+    }
+    Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text("Teacher Access Overview",fontSize=22.sp,fontWeight=FontWeight.Bold)
+        Text("Current local permissions for each teacher in \${db.branchId}. This is a read-only review; change permissions from Teachers.",fontSize=12.sp,color=Color.Gray)
+        OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth(),label={Text("Search teacher, class or username")},singleLine=true)
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Showing \${filtered.size} of \${teachers.size} teachers",modifier=Modifier.weight(1f),fontSize=12.sp,color=Color.Gray)
+            OutlinedButton(onClick={refreshKey++}) { Icon(Icons.Default.Refresh,null);Text("Refresh") }
+            OutlinedButton(onClick={exportLauncher.launch("AL_JAFFAR_teacher_access.csv")},enabled=filtered.isNotEmpty()) { Text("Export CSV") }
+        }
+        if(filtered.isEmpty()) Text(if(teachers.isEmpty()) "No teacher accounts found." else "No matching teachers.",color=Color.Gray)
+        else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            items(filtered,key={it.first.id}) { (teacher,perms) ->
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                        Text(teacher.name,fontWeight=FontWeight.Bold)
+                        Text("Class: \${teacher.grade.ifBlank { "Not assigned" }} • Username: \${teacher.username}",fontSize=12.sp,color=Color.Gray)
+                        perms.forEach { (label,enabled) ->
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                                Text(label,modifier=Modifier.weight(1f),fontSize=13.sp)
+                                Text(if(enabled) "Enabled" else "Disabled",fontSize=12.sp,color=if(enabled) Green else Color.Gray,fontWeight=FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
