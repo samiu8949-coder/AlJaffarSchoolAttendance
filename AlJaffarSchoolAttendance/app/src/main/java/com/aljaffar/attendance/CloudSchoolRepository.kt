@@ -640,6 +640,31 @@ class CloudSchoolRepository(
     }
 
     /** A teacher can fetch only their own profile document; Firestore rules enforce this too. */
+    suspend fun deleteAllFaceTemplateEnvelopes(schoolId: String): Int {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before template deletion.")
+        val claims = user.getIdToken(true).await().claims
+        require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
+            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            "Only the trusted Admin can revoke distributed face templates."
+        }
+        val collection = schoolDocument(schoolId).collection("faceTemplateEnvelopes")
+        var query = collection.limit(400)
+        var deleted = 0
+        while (true) {
+            val snapshot = query.get().await()
+            val documents = snapshot.documents
+            if (documents.isEmpty()) break
+            for (document in documents) {
+                document.reference.delete().await()
+                deleted++
+            }
+            if (documents.size < 400) break
+            query = collection.limit(400)
+        }
+        return deleted
+    }
+
     suspend fun deleteFaceTemplateEnvelopesForStudent(
         schoolId: String,
         registrationNumber: String
