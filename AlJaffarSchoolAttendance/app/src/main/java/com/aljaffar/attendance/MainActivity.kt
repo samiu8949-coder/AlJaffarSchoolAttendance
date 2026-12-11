@@ -1343,6 +1343,7 @@ fun SchoolApp(initialDb: SchoolDb) {
     var error by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     var mustChangeTeacherPassword by remember { mutableStateOf(false) }
+    val loginSecurityPrefs = remember { context.getSharedPreferences("school_login_security", android.content.Context.MODE_PRIVATE) }
     var selectedBranchId by remember { mutableStateOf(startupBranchId) }
     var branchMenuExpanded by remember { mutableStateOf(false) }
     val availableBranches = SchoolBranchRegistry.all(context)
@@ -1497,15 +1498,36 @@ fun SchoolApp(initialDb: SchoolDb) {
                     // A previous Admin Firebase session must never remain active while
                     // a locally authenticated Teacher is using this device.
                     FirebaseAuth.getInstance().signOut()
-                    val teacher = db.authenticateTeacher(username.trim(),password)
-                    if (teacher != null) {
-                        loggedIn = true
-                        teacherId = teacher.id
-                        mustChangeTeacherPassword = db.teacherNeedsPasswordChange(teacher.id)
-                        page = if(mustChangeTeacherPassword) "Account" else "Home"
-                        error = ""
+                    val loginKey = username.trim().lowercase(Locale.ROOT)
+                    val lockKey = "teacher_login_" + loginKey
+                    val now = System.currentTimeMillis()
+                    val lockedUntil = loginSecurityPrefs.getLong(lockKey + "_locked_until", 0L)
+                    if (lockedUntil > now) {
+                        val remainingMinutes = ((lockedUntil - now + 59_999L) / 60_000L).coerceAtLeast(1L)
+                        error = "Too many failed attempts. Try again in " + remainingMinutes + " minute(s)."
                     } else {
-                        error = "Teacher login details are incorrect."
+                        if (lockedUntil != 0L) loginSecurityPrefs.edit().remove(lockKey + "_locked_until").remove(lockKey + "_attempts").apply()
+                        val teacher = db.authenticateTeacher(username.trim(),password)
+                        if (teacher != null) {
+                            loginSecurityPrefs.edit().remove(lockKey + "_attempts").remove(lockKey + "_locked_until").apply()
+                            loggedIn = true
+                            teacherId = teacher.id
+                            mustChangeTeacherPassword = db.teacherNeedsPasswordChange(teacher.id)
+                            page = if(mustChangeTeacherPassword) "Account" else "Home"
+                            error = ""
+                        } else {
+                            val attempts = loginSecurityPrefs.getInt(lockKey + "_attempts", 0) + 1
+                            val edit = loginSecurityPrefs.edit()
+                            if (attempts >= 5) {
+                                edit.putInt(lockKey + "_attempts", 0)
+                                edit.putLong(lockKey + "_locked_until", now + 5 * 60_000L)
+                                error = "Too many failed attempts. Teacher login is locked for 5 minutes."
+                            } else {
+                                edit.putInt(lockKey + "_attempts", attempts)
+                                error = "Teacher login details are incorrect. " + (5 - attempts) + " attempt(s) remaining before a 5-minute lock."
+                            }
+                            edit.apply()
+                        }
                     }
                 }
             },enabled=!isLoading,modifier=Modifier.fillMaxWidth().padding(top=16.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue)) {
@@ -1613,9 +1635,11 @@ fun SchoolApp(initialDb: SchoolDb) {
                     teacherId=-1L
                     username=""
                     password=""
+                    mustChangeTeacherPassword=false
                     page="Home"
                     pageHistory.clear()
                     moreMenuExpanded=false
+                    isLoading=false
                     error=""
                 }
             )
