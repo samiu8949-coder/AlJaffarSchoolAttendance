@@ -2072,7 +2072,13 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             }
         },
         confirmButton={TextButton(onClick={
-            if(name.isNotBlank() && cnic.isNotBlank()) {
+            val validPhoto=photoUri.isBlank() || runCatching {
+                val parsed=Uri.parse(photoUri)
+                parsed.scheme=="file" && parsed.path?.let { java.io.File(it).isFile && java.io.File(it).length()>0L }==true
+            }.getOrDefault(false)
+            if(name.isBlank() || cnic.isBlank()) feedback="Teacher name and CNIC are required."
+            else if(!validPhoto) feedback="Teacher photo file nahi mil rahi. Photo dobara select karein."
+            else {
                 val creating=editingId==-1L
                 val ok=if(creating) db.addTeacher(name,father,cnic,qual,grade,photoUri)
                     else db.updateTeacher(editingId,name,father,cnic,qual,grade,photoUri)
