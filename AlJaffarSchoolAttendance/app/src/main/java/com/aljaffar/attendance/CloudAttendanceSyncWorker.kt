@@ -377,10 +377,10 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         val publicKey = device["publicKey"] as? String ?: continue
                         val consent = db.faceConsent(student.id) ?: continue
                         val localEncryptedTemplate = db.encryptedFaceTemplate(student.id) ?: continue
-                        val templateVersion = DeviceFaceTemplateEnvelopeCrypto.fingerprintLocalCiphertext(
-                            localEncryptedTemplate.first, localEncryptedTemplate.second
-                        )
                         val targetKeyFingerprint = DeviceFaceTemplateEnvelopeCrypto.fingerprintPublicKey(publicKey)
+                        val templateVersion = DeviceFaceTemplateEnvelopeCrypto.fingerprintLocalCiphertext(
+                            localEncryptedTemplate.first, localEncryptedTemplate.second, uid, targetKeyFingerprint
+                        )
                         val embedding = db.loadFaceEmbedding(student.id) ?: continue
                         try {
                             val envelope = DeviceFaceTemplateEnvelopeCrypto.encryptForDevice(
