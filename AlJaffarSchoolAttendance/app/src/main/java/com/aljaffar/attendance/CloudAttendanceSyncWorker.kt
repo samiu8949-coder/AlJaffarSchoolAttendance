@@ -210,7 +210,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                 } else assignedClasses
                 db.mergeCloudStudents(roster, allowed)
             }
-            if (roster.isNotEmpty() || (role == "admin" && studentSyncEnabled)) {
+            if (role == "teacher" || studentSyncEnabled) {
                 applicationContext.getSharedPreferences(
                     "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
                 ).edit()
