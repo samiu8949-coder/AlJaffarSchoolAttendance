@@ -20,15 +20,15 @@ fun FaceModelFoundationPage() {
         Text("Face Recognition Model", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Card {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Face identity recognition is DISABLED", color = Color(0xFFB45309), fontWeight = FontWeight.Bold)
+                Text("Offline face recognition engine: ENABLED", color = Color(0xFF16834A), fontWeight = FontWeight.Bold)
                 Text("Selected offline model pair: OpenCV Zoo YuNet + SFace")
                 Text("Detector: ${FaceRecognitionModelStatus.DETECTOR_MODEL_FILE} (MIT)")
                 Text("Recognizer: ${FaceRecognitionModelStatus.RECOGNIZER_MODEL_FILE} (Apache-2.0)")
                 Text("SFace embedding dimension: ${FaceRecognitionModelStatus.RECOGNIZER_EMBEDDING_DIMENSION}")
                 Text("Build setup: both model files are downloaded from a pinned upstream revision, SHA-256 verified, and packaged into APK assets.")
                 Text("Runtime: OpenCV DNN runs locally; no paid API or runtime internet request is used for inference.")
-                Text("Embedding adapter: implemented; model execution has not been build/device verified.")
-                Text("Automatic enrollment, identity matching and face attendance are not connected or enabled.")
+                Text("Embedding adapter: connected to consent-gated local enrollment and group-photo matching. Build/device execution has not yet been verified.")
+                Text("Identity suggestions run on this phone for consented, locally enrolled students. Attendance is never written automatically; the teacher must review names and confirm.")
             }
         }
         Text("Required validation before activation", fontWeight = FontWeight.Bold)
@@ -50,6 +50,6 @@ fun FaceModelFoundationPage() {
         Text("Child biometric privacy", fontWeight = FontWeight.Bold)
         Text("Guardian consent and withdrawal remain mandatory. Admin permission does not replace guardian consent. No face enrollment or identity matching is permitted without recorded guardian consent.")
         Text("Current safe operation", fontWeight = FontWeight.Bold)
-        Text("Face detection and photo quality screening remain available. The YuNet/SFace embedding adapter is present but is not connected to student enrollment, matching, or attendance. Manual attendance continues to work.")
+        Text("YuNet + SFace now create encrypted local templates and suggest identities in combined photos. Every suggestion requires teacher review and confirmation. Templates are device-bound and are not synced to other phones; each phone needs its own consented enrollment. Manual attendance continues to work.")
     }
 }
