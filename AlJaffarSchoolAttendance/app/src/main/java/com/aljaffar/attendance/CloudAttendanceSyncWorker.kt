@@ -240,7 +240,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
 
         // Guardian consent is the gate for face matching on every phone.
         // Admin is the sole publisher; teachers only download their assigned classes.
-        if (claims["biometricSyncEnabled"] == true) {
+        if (claims["biometricSyncEnabled"] == true && (role == "admin" || studentSyncEnabled)) {
             try {
                 if (role == "admin") {
                     val consentRecords = db.faceConsentSyncRecords()
