@@ -2866,23 +2866,20 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
                                         cloudMessage="This Firebase account is not authorized for this teacher's assigned class, student sync and biometric sync. Ask Admin to provision the trusted claims."
                                     } else {
                                         val existingUid=localTeacher.firebaseUid.trim()
-                                        if(existingUid.isNotBlank() && existingUid!=signedIn.uid) {
+                                        if(existingUid.isBlank()) {
                                             cloudBusy=false
                                             FirebaseAuth.getInstance().signOut()
-                                            cloudMessage="This teacher is already linked to another Firebase account. Ask Admin to review the account link."
+                                            cloudMessage="Admin must first link this teacher's Firebase UID in the Teachers section. This prevents a different school account from claiming the local teacher record."
+                                        } else if(existingUid!=signedIn.uid) {
+                                            cloudBusy=false
+                                            FirebaseAuth.getInstance().signOut()
+                                            cloudMessage="This Firebase account does not match the UID linked by School Admin."
                                         } else {
-                                            val linkError=db.linkTeacherFirebaseUid(teacherId,signedIn.uid)
-                                            if(linkError!=null) {
-                                                cloudBusy=false
-                                                FirebaseAuth.getInstance().signOut()
-                                                cloudMessage=linkError
-                                            } else {
-                                                cloudBusy=false
-                                                cloudLinked=true
-                                                cloudPassword=""
-                                                cloudMessage="Secure cloud account linked. Student roster, consent status and encrypted face templates will sync automatically when the phone is online."
-                                                requestSchoolCloudSync(context)
-                                            }
+                                            cloudBusy=false
+                                            cloudLinked=true
+                                            cloudPassword=""
+                                            cloudMessage="Secure cloud account connected. Student roster, guardian consent and encrypted face templates will sync automatically when the phone is online."
+                                            requestSchoolCloudSync(context)
                                         }
                                     }
                                 } ?: run {
@@ -2894,9 +2891,9 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
                         }
                 }
             },
-            enabled=!cloudBusy && !cloudLinked,
+            enabled=!cloudBusy,
             modifier=Modifier.fillMaxWidth()
-        ) { Text(if(cloudBusy) "Connecting…" else if(cloudLinked) "Cloud Account Linked" else "Connect School Cloud Account") }
+        ) { Text(if(cloudBusy) "Connecting…" else if(cloudLinked) "Reconnect School Cloud Account" else "Connect School Cloud Account") }
         Text("The cloud account must be created and assigned by the school Firebase administrator. The private cloud password is used only for Firebase sign-in; it is not saved in the school database.",fontSize=12.sp,color=Color.Gray)
     }
 }
