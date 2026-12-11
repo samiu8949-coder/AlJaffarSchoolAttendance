@@ -37,7 +37,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
 
         applicationContext.getSharedPreferences(
             "school_sync_metadata_main", Context.MODE_PRIVATE
-        ).edit().putBoolean("biometric_sync_enabled", claims["biometricSyncEnabled"] == true).apply()
+        ).edit().putBoolean("biometric_sync_enabled", claims["biometricSyncEnabled"] == true && (role == "admin" || studentSyncEnabled)).apply()
 
         val assignedClasses = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()
             ?.map { it.trim() }?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
