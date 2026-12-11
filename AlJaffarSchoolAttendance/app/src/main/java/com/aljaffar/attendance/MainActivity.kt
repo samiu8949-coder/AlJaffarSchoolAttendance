@@ -444,7 +444,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         if(studentId<=0L) return false
         val existing=faceConsent(studentId)
         // Consent timestamps use sortable YYYY-MM-DD HH:mm:ss format.
-        if(existing!=null && existing[3]>=recordedAt) return true
+        if(existing!=null && existing[3]>=recordedAt && consentStatus!="WITHDRAWN") return true
         val values=ContentValues().apply {
             put("student_id",studentId)
             put("guardian_name",guardian.trim())
