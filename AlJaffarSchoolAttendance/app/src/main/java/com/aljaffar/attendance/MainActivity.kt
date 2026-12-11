@@ -2505,6 +2505,24 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
         }.getOrDefault(0L)
     }
     val context=LocalContext.current
+    val auditRecords=remember(fromDay,toDay,validDates,refreshKey,role,teacherId,cloudRefresh) {
+        if(validDates) db.auditHistory(fromDay,toDay,limit=300) else emptyList()
+    }
+    val auditExportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if(uri!=null && role=="Admin") runCatching {
+            fun auditCsvCell(raw:String):String {
+                val safe=if(raw.trimStart().startsWith("=") || raw.trimStart().startsWith("+") || raw.trimStart().startsWith("-") || raw.trimStart().startsWith("@")) "'" + raw else raw
+                return "\"" + safe.replace("\"","\"\"") + "\""
+            }
+            val header=listOf("Student","Date","Previous Status","New Status","Changed At","Actor Role","Teacher")
+            val rows=auditRecords.map { listOf(it.studentName,it.day,it.oldStatus,it.newStatus,it.changedAt,it.actorRole,it.teacherName) }
+            val csv=(listOf(header)+rows).joinToString("\r\n") { row -> row.joinToString(",") { auditCsvCell(it) } }+"\r\n"
+            context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) } ?: error("Unable to save CSV file.")
+        }.onSuccess {
+            db.recordSessionActivity("ATTENDANCE_AUDIT_EXPORTED","Admin","Admin","branch=\${db.branchId}; rows=\${auditRecords.size}; range=\${fromDay}..\${toDay}; format=CSV")
+            Toast.makeText(context,"Attendance audit CSV exported.",Toast.LENGTH_LONG).show()
+        }.onFailure { Toast.makeText(context,"Export failed: \${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+    }
     var cloudReportStatus by remember { mutableStateOf("") }
     var cloudRefresh by remember { mutableIntStateOf(0) }
     LaunchedEffect(fromDay,toDay,role,teacherId,validDates,reportRangeDays) {
@@ -2586,8 +2604,13 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
                 Text("Father: ${r.fatherName} • Marked: ${r.markedAt}",fontSize=11.sp,color=Color.Gray)
             } }
         }
-        item { Text("Attendance Audit Log (latest 300 changes)",fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=16.dp)) }
-        items(db.auditHistory()) { a ->
+        item {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+                Text("Attendance Audit Log (latest 300 changes)",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                if(role=="Admin") OutlinedButton(onClick={auditExportLauncher.launch("AL_JAFFAR_attendance_audit.csv")},enabled=auditRecords.isNotEmpty() && validDates) { Text("Export Audit CSV") }
+            }
+        }
+        items(auditRecords) { a ->
             Card { Column(Modifier.fillMaxWidth().padding(10.dp)) {
                 Text(a.studentName,fontWeight=FontWeight.Bold)
                 Text("${a.day}: ${a.oldStatus} → ${a.newStatus}")
