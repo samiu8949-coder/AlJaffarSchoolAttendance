@@ -1822,6 +1822,7 @@ fun SchoolApp(initialDb: SchoolDb) {
  
                     "Backup" -> if(role=="Admin") BackupRestorePage(db) else AccessDenied()
                     "Backup Status" -> if(role=="Admin") BackupStatusPage(db) else AccessDenied()
+                    "Storage Health" -> if(role=="Admin") StorageHealthPage(db) else AccessDenied()
                     "Face Consent" -> if(role=="Admin") FaceConsentPage(db) else AccessDenied()
                     "Face Enroll" -> if(role=="Admin") FaceEnrollmentPage(db) else AccessDenied()
                     "Biometric Privacy" -> if(role=="Admin") BiometricPrivacyPage(db) else AccessDenied()
@@ -1877,6 +1878,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             "Session Security" to "Configure automatic logout after app inactivity",
             "Backup" to "Create or restore an encrypted school backup",
             "Backup Status" to "Review last backup date and overdue backup reminders",
+            "Storage Health" to "Review database, photos and available device storage",
             "Face Enroll" to "School-authorized face attendance setup",
             "Biometric Privacy" to "Biometric data privacy and retention",
             "Face Model" to "Face recognition model status"
@@ -2972,6 +2974,59 @@ fun BackupRestorePage(db: SchoolDb) {
             }
         }
         Text("This status is recorded on this device and separately for each branch. Only a successful backup export from this app updates the date. Restoring a file does not count as creating a new backup. The reminder is shown in the app; it does not run a background backup or send an SMS/email notification. Keep a copy of the encrypted backup somewhere safe.",fontSize=12.sp,color=Color.Gray)
+    }
+}
+
+@Composable fun StorageHealthPage(db:SchoolDb) {
+    val context=LocalContext.current
+    var refreshKey by remember { mutableIntStateOf(0) }
+    val stats=remember(refreshKey) {
+        val database=context.getDatabasePath(db.dbFileName)
+        val dbBytes=listOf(database,java.io.File(database.path+"-wal"),java.io.File(database.path+"-shm")).filter { it.isFile }.sumOf { it.length() }
+        val photoRoot=java.io.File(context.filesDir,db.photoDirectoryName)
+        fun folderBytes(folder:java.io.File):Long = folder.listFiles()?.sumOf { child -> if(child.isDirectory) folderBytes(child) else child.length() } ?: 0L
+        val photoBytes=if(photoRoot.exists()) folderBytes(photoRoot) else 0L
+        val stat=android.os.StatFs(context.filesDir.absolutePath)
+        val free=stat.availableBytes
+        val total=stat.totalBytes
+        Triple(dbBytes to photoBytes,free to total, database.exists())
+    }
+    fun formatBytes(value:Long):String {
+        val mb=value/1024.0/1024.0
+        return if(mb>=1024.0) String.format(Locale.getDefault(),"%.2f GB",mb/1024.0) else String.format(Locale.getDefault(),"%.1f MB",mb)
+    }
+    val dbBytes=stats.first.first
+    val photoBytes=stats.first.second
+    val freeBytes=stats.second.first
+    val totalBytes=stats.second.second
+    val warnings=buildList {
+        if(!stats.third) add("Database file is not currently present on disk.")
+        if(freeBytes<500L*1024L*1024L) add("Device free storage is below 500 MB. Export a backup and free device space.")
+        if(dbBytes>200L*1024L*1024L) add("Database files exceed 200 MB. Review old records and create an encrypted backup.")
+        if(photoBytes>500L*1024L*1024L) add("School photo storage exceeds 500 MB. Review photo retention and backup.")
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text("Database Storage Health",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Blue)
+        Text("Branch: ${db.branchId}",fontSize=13.sp,color=Color.Gray)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("Storage overview",fontWeight=FontWeight.SemiBold)
+                Text("Database + WAL/SHM: ${formatBytes(dbBytes)}")
+                Text("School photos: ${formatBytes(photoBytes)}")
+                Text("Available device storage: ${formatBytes(freeBytes)}")
+                Text("Device data partition: ${formatBytes(totalBytes)}")
+                Text("Photo and database figures are branch-specific; free device storage is shared.",fontSize=11.sp,color=Color.Gray)
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(if(warnings.isEmpty()) "No storage warning detected" else "Storage warnings (${warnings.size})",fontWeight=FontWeight.SemiBold,color=if(warnings.isEmpty()) Green else Color(0xFFB45309))
+                if(warnings.isEmpty()) Text("Current storage readings are within the app's advisory thresholds.",fontSize=13.sp)
+                warnings.forEach { Text("• $it",fontSize=13.sp,color=Color(0xFFB45309)) }
+            }
+        }
+        OutlinedButton(onClick={refreshKey++},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Refresh,null);Text("Refresh storage readings") }
+        Text("Read-only device storage estimates. These readings do not verify backup contents, database integrity, or cloud storage. Android may reserve system storage, and other apps can change free space at any time.",fontSize=12.sp,color=Color.Gray)
     }
 }
 
