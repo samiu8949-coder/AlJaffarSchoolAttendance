@@ -1823,6 +1823,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Backup" -> if(role=="Admin") BackupRestorePage(db) else AccessDenied()
                     "Backup Status" -> if(role=="Admin") BackupStatusPage(db) else AccessDenied()
                     "Storage Health" -> if(role=="Admin") StorageHealthPage(db) else AccessDenied()
+                    "Database Integrity" -> if(role=="Admin") DatabaseIntegrityPage(db) else AccessDenied()
                     "Face Consent" -> if(role=="Admin") FaceConsentPage(db) else AccessDenied()
                     "Face Enroll" -> if(role=="Admin") FaceEnrollmentPage(db) else AccessDenied()
                     "Biometric Privacy" -> if(role=="Admin") BiometricPrivacyPage(db) else AccessDenied()
@@ -1879,6 +1880,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             "Backup" to "Create or restore an encrypted school backup",
             "Backup Status" to "Review last backup date and overdue backup reminders",
             "Storage Health" to "Review database, photos and available device storage",
+            "Database Integrity" to "Run a read-only SQLite consistency check",
             "Face Enroll" to "School-authorized face attendance setup",
             "Biometric Privacy" to "Biometric data privacy and retention",
             "Face Model" to "Face recognition model status"
@@ -2977,6 +2979,74 @@ fun BackupRestorePage(db: SchoolDb) {
             }
         }
         Text("This status is recorded on this device and separately for each branch. Only a successful backup export from this app updates the date. Restoring a file does not count as creating a new backup. The reminder is shown in the app; it does not run a background backup or send an SMS/email notification. Keep a copy of the encrypted backup somewhere safe.",fontSize=12.sp,color=Color.Gray)
+    }
+}
+
+@Composable fun DatabaseIntegrityPage(db:SchoolDb) {
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<List<String>?>(null) }
+    var checkedAt by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf("") }
+
+    LaunchedEffect(refreshKey,db.branchId) {
+        checking=true
+        result=null
+        errorMessage=""
+        val outcome=withContext(Dispatchers.IO) {
+            runCatching {
+                val rows=mutableListOf<String>()
+                db.readableDatabase.rawQuery("PRAGMA quick_check",null).use { cursor ->
+                    while(cursor.moveToNext()) rows.add(cursor.getString(0) ?: "Unknown SQLite result")
+                }
+                rows
+            }
+        }
+        outcome.onSuccess { rows ->
+            result=rows
+            checkedAt=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.getDefault()).format(Date())
+        }.onFailure { error ->
+            errorMessage=error.localizedMessage ?: "Database check could not be completed."
+        }
+        checking=false
+    }
+
+    val healthy=result?.let { it.size==1 && it.first().equals("ok",ignoreCase=true) }==true
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text("Database Integrity",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Blue)
+        Text("Branch: ${db.branchId}",fontSize=13.sp,color=Color.Gray)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("SQLite consistency check",fontWeight=FontWeight.SemiBold)
+                when {
+                    checking -> {
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                            CircularProgressIndicator(modifier=Modifier.size(22.dp),strokeWidth=2.dp)
+                            Text("Checking database pages…")
+                        }
+                    }
+                    errorMessage.isNotBlank() -> {
+                        Text("Check could not complete",fontWeight=FontWeight.SemiBold,color=Orange)
+                        Text(errorMessage,fontSize=13.sp)
+                    }
+                    result!=null && healthy -> {
+                        Text("SQLite reports: OK",fontWeight=FontWeight.SemiBold,color=Green)
+                        Text("No consistency issue was reported by PRAGMA quick_check.",fontSize=13.sp)
+                    }
+                    result!=null -> {
+                        Text("SQLite reported a possible issue",fontWeight=FontWeight.SemiBold,color=Color(0xFFB45309))
+                        result.orEmpty().forEach { Text("• ${it.take(500)}",fontSize=13.sp,color=Color(0xFFB45309)) }
+                        Text("Do not delete or overwrite this database. Create/preserve an encrypted backup if possible and ask the project administrator to review it.",fontSize=12.sp)
+                    }
+                }
+                if(checkedAt.isNotBlank()) Text("Last checked: $checkedAt",fontSize=11.sp,color=Color.Gray)
+                OutlinedButton(onClick={refreshKey++},enabled=!checking,modifier=Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Refresh,null)
+                    Text("Run check again")
+                }
+            }
+        }
+        Text("This is a read-only SQLite PRAGMA quick_check for the selected local branch. It does not repair data, verify photos or encrypted backup archives, or confirm cloud consistency. Run it when the app is otherwise idle; large databases may take time.",fontSize=12.sp,color=Color.Gray)
     }
 }
 
