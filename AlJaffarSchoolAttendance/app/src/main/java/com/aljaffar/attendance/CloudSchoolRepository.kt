@@ -250,6 +250,31 @@ class CloudSchoolRepository(
         return registration
     }
 
+    /** Full roster download is restricted to the trusted Admin and explicit student mirror opt-in. */
+    suspend fun fetchStudentsForAdmin(schoolId: String): List<Map<String, Any>> {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before downloading the school roster.")
+        val claims = user.getIdToken(true).await().claims
+        require(claims["role"] == "admin" &&
+            claims["cloudSyncEnabled"] == true &&
+            claims["studentCloudSyncEnabled"] == true &&
+            claims["schoolId"] == schoolId) {
+            "Only the opted-in trusted school Admin can download the full student directory."
+        }
+        val collection = schoolDocument(schoolId).collection("students")
+        var query = collection.orderBy("registrationNumber").limit(300)
+        val output = mutableListOf<Map<String, Any>>()
+        while (true) {
+            val snapshot = query.get().await()
+            val documents = snapshot.documents
+            output.addAll(documents.mapNotNull { it.data })
+            require(output.size <= 20000) { "The student roster exceeds the 20,000-record safety limit." }
+            if (documents.size < 300) break
+            query = collection.orderBy("registrationNumber").startAfter(documents.last()).limit(300)
+        }
+        return output
+    }
+
     suspend fun fetchStudentsForTeacher(
         schoolId: String,
         assignedClassIds: List<String>
