@@ -384,7 +384,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                     }
                     if (outgoing.isNotEmpty()) {
                         repository.uploadFaceTemplateEnvelopes(schoolId, outgoing)
-                        devicePrefs.edit().putInt(cursorKey, (start + outgoing.size) % candidates.size).apply()
+                        devicePrefs.edit().putInt(cursorKey, (start + batch.size) % candidates.size).apply()
                     }
                     // Retain a withdrawal tombstone in Firestore and purge every
                     // envelope for that registration so future phones cannot fetch it.
