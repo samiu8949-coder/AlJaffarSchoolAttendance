@@ -89,7 +89,7 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 7. Test two-device offline attendance, retry, duplicate safety and conflict review against the real Firebase project. Keep cloud sync disabled until authorization and data-flow tests pass.
 8. Test cutoff behavior, notification permission, WorkManager scheduling and manual attendance fallback on target Android versions.
 9. Verify the exact school CCTV model/firmware before promising camera compatibility.
-10. Keep face identity matching disabled unless a licensed model has been validated for child-age false matches, spoof/liveness risk, consent and retention.
+10. Keep face recognition in supervised, teacher-confirmed pilot use only. Do not rely on it for unattended or production attendance until child-age false-match rates, spoof/liveness risk, consent propagation, device sync and retention have been validated.
 11. If automated SMS is required, select and approve a Pakistan-supported provider, sender ID, budget and secure server-side integration.
 12. Sign the final APK with the school's private release keystore, install it on school devices and complete acceptance testing.
 
