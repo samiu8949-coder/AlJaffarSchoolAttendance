@@ -226,8 +226,17 @@ private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri,
             }
         }
         if(temporary.length()<=0L) error("Photo file khali hai.")
+        // Reject non-image or corrupt files before saving a URI into the student/teacher row.
+        val imageBounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+        BitmapFactory.decodeFile(temporary.absolutePath,imageBounds)
+        if(imageBounds.outWidth<=0 || imageBounds.outHeight<=0) error("Selected file valid image nahi hai. JPG ya PNG photo select karein.")
+        if(imageBounds.outWidth>12000 || imageBounds.outHeight>12000) error("Photo dimensions bohat bari hain. Chhoti image select karein.")
         if(!temporary.renameTo(target)) error("Photo storage mein save nahi ho saki.")
-        return Uri.fromFile(target).toString()
+        val savedUri=Uri.fromFile(target).toString()
+        // Read-after-write check prevents storing a broken photo reference.
+        val savedFile=java.io.File(target.absolutePath)
+        if(!savedFile.isFile || savedFile.length()<=0L) error("Saved photo verify nahi ho saki.")
+        return savedUri
     } catch(error:Exception) {
         temporary.delete()
         target.delete()
@@ -1958,6 +1967,10 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         }
     },confirmButton={TextButton(onClick={
         if(name.isBlank()) feedback="Student name is required."
+        else if(photoUri.isNotBlank() && !runCatching {
+            val parsed=Uri.parse(photoUri)
+            parsed.scheme=="file" && parsed.path?.let { java.io.File(it).isFile && java.io.File(it).length()>0L }==true
+        }.getOrDefault(false)) feedback="Student photo file nahi mil rahi. Photo dobara select karein."
         else if(editingId==-1L) {
             if(db.addStudent(reg,name,father,bform,grade,phone,photoUri)){feedback="Student added successfully.";clearForm();onChange()}
             else feedback=db.studentNumberExists(reg,bform) ?: "Student could not be saved. Please check details and try again."
