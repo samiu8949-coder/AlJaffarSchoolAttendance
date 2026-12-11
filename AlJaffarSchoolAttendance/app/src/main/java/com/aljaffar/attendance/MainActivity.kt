@@ -906,6 +906,17 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         }
         return registrations to bforms
     }
+    private fun studentValidationError(reg:String,name:String,father:String,bform:String,grade:String,phone:String):String? {
+        if(name.isBlank()) return "Student name is required."
+        if(name.trim().length>200 || father.trim().length>200) return "Student and father names must be 200 characters or fewer."
+        if(grade.isBlank()) return "Class/grade is required."
+        if(grade.trim().length>80) return "Class/grade must be 80 characters or fewer."
+        if(reg.trim().length>40) return "Registration number must be 40 characters or fewer."
+        if(bform.trim().length>32) return "B-Form number must be 32 characters or fewer."
+        if(phone.trim().length>30) return "Phone number must be 30 characters or fewer."
+        if(reg.isBlank() && bform.isBlank()) return "Enter a registration number or B-Form number."
+        return null
+    }
     fun studentNumberExists(reg:String,bform:String,excludeId:Long=-1L):String? {
         val db=readableDatabase
         if(reg.isNotBlank()) db.rawQuery("SELECT 1 FROM students WHERE active=1 AND lower(trim(reg))=lower(trim(?)) AND id<>? LIMIT 1",arrayOf(reg,excludeId.toString())).use { if(it.moveToFirst()) return "Registration number already exists." }
@@ -913,14 +924,14 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         return null
     }
     fun addStudent(reg:String,name:String,father:String,bform:String,grade:String,phone:String,photoUri:String):Boolean {
-        if(studentNumberExists(reg,bform)!=null) { cleanupPhotoIfUnreferenced(photoUri); return false }
+        if(studentValidationError(reg,name,father,bform,grade,phone)!=null || studentNumberExists(reg,bform)!=null) { cleanupPhotoIfUnreferenced(photoUri); return false }
         val v=ContentValues().apply { put("reg",reg.trim().uppercase(Locale.US));put("name",name.trim());put("father",father.trim());put("bform",bform.trim());put("grade",grade);put("phone",phone.trim());put("photo_uri",photoUri) }
         val inserted=writableDatabase.insert("students",null,v) != -1L
         if(!inserted) cleanupPhotoIfUnreferenced(photoUri)
         return inserted
     }
     fun updateStudent(id:Long,reg:String,name:String,father:String,bform:String,grade:String,phone:String,photoUri:String):String? {
-        if(name.isBlank()) { cleanupPhotoIfUnreferenced(photoUri); return "Student name is required." }
+        studentValidationError(reg,name,father,bform,grade,phone)?.let { cleanupPhotoIfUnreferenced(photoUri); return it }
         studentNumberExists(reg,bform,id)?.let { cleanupPhotoIfUnreferenced(photoUri); return it }
         val old=readableDatabase.rawQuery("SELECT photo_uri FROM students WHERE id=?",arrayOf(id.toString())).use {
             if(it.moveToFirst()) it.getString(0) ?: "" else ""
@@ -949,15 +960,22 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
                 }
             }
             rows.forEach { row ->
-                if(row.size>=6 && row[1].isNotBlank()) {
+                if(row.size>=6) {
                     val regValue=row[0].trim().uppercase(Locale.US)
+                    val nameValue=row[1].trim()
+                    val fatherValue=row[2].trim()
                     val bformValue=row[3].trim()
-                    val regKey=regValue.lowercase()
-                    val bformKey=bformValue.lowercase()
-                    if((regKey.isBlank() || regKey !in registrations) && (bformKey.isBlank() || bformKey !in bforms)) {
+                    val gradeValue=row[4].trim()
+                    val phoneValue=row[5].trim()
+                    val regKey=regValue.lowercase(Locale.ROOT)
+                    val bformKey=bformValue.lowercase(Locale.ROOT)
+                    val valid=studentValidationError(regValue,nameValue,fatherValue,bformValue,gradeValue,phoneValue)==null
+                    val registrationAvailable=regKey.isBlank() || regKey !in registrations
+                    val bformAvailable=bformKey.isBlank() || bformKey !in bforms
+                    if(valid && registrationAvailable && bformAvailable) {
                         val values=ContentValues().apply {
-                            put("reg",regValue);put("name",row[1].trim());put("father",row[2].trim())
-                            put("bform",bformValue);put("grade",row[4].trim());put("phone",row[5].trim())
+                            put("reg",regValue);put("name",nameValue);put("father",fatherValue)
+                            put("bform",bformValue);put("grade",gradeValue);put("phone",phoneValue)
                         }
                         if(database.insert("students",null,values)!=-1L) {
                             imported++
