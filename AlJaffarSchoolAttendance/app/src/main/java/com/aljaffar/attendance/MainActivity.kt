@@ -1865,7 +1865,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     val autoSavePrefs = remember { context.getSharedPreferences("camera_setup",android.content.Context.MODE_PRIVATE) }
     val biometricPrefs = remember { context.getSharedPreferences("school_biometric_settings",android.content.Context.MODE_PRIVATE) }
     var autoTextSave by remember { mutableStateOf(autoSavePrefs.getBoolean("auto_text_save_enabled",true)) }
-    var faceRecognitionEnabled by remember { mutableStateOf(biometricPrefs.getBoolean("face_recognition_enabled",false)) }
+    var faceRecognitionEnabled by remember { mutableStateOf(biometricPrefs.getBoolean("face_recognition_enabled",true)) }
     val groups = listOf(
         "School & Academic" to listOf(
             "School Calendar" to "School holidays, working days and calendar",
@@ -1914,8 +1914,8 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             Row(Modifier.fillMaxWidth().padding(14.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("School Face Recognition Authorization",fontWeight=FontWeight.SemiBold)
-                    Text("Admin controls whether authorized staff can use face detection and manual face-to-student matching. This does not perform automatic identity recognition.",fontSize=12.sp,color=Color.Gray)
-                    Text(if(faceRecognitionEnabled) "Enabled for authorized staff" else "Disabled",fontSize=12.sp,color=if(faceRecognitionEnabled) Green else Orange)
+                    Text("Admin controls offline YuNet + SFace identity suggestions for consented, enrolled students. A teacher must review every suggested identity and confirm attendance.",fontSize=12.sp,color=Color.Gray)
+                    Text(if(faceRecognitionEnabled) "Enabled for authorized staff on this device" else "Disabled on this device",fontSize=12.sp,color=if(faceRecognitionEnabled) Green else Orange)
                 }
                 Switch(checked=faceRecognitionEnabled,onCheckedChange={ enabled ->
                     faceRecognitionEnabled=enabled
