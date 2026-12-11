@@ -1169,9 +1169,16 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     }
     fun setPermission(teacherId:Long,key:String,enabled:Boolean) {
         val allowed=setOf("attendance","students","reports","sms","teacher_manage")
-        if(key !in allowed) return
+        if(key !in allowed || teacherId<=0L) return
+        val previous=permission(teacherId,key)
+        if(previous==enabled) return
         val values=ContentValues().apply { put(key,if(enabled) 1 else 0) }
-        writableDatabase.update("teacher_permissions",values,"teacher_id=?", arrayOf(teacherId.toString()))
+        val changed=writableDatabase.update("teacher_permissions",values,"teacher_id=?", arrayOf(teacherId.toString()))
+        if(changed>0) {
+            val detail="permission=$key; previous=$previous; new=$enabled; branch=$branchId"
+            recordAdminAction("UPDATE_TEACHER_PERMISSION","TEACHER",teacherId.toString(),detail)
+            recordSessionActivity("TEACHER_PERMISSION_CHANGED","Admin","Admin",detail)
+        }
     }
     fun mark(studentId:Long,status:String,actorRole:String="Unknown",teacherId:Long?=null) {
         if(status !in setOf("Present","Absent","Late")) return
@@ -2505,7 +2512,7 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
         }.getOrDefault(0L)
     }
     val context=LocalContext.current
-    val auditRecords=remember(fromDay,toDay,validDates,refreshKey,role,teacherId,cloudRefresh) {
+    val auditRecords=remember(fromDay,toDay,validDates,refreshKey,role,teacherId) {
         if(validDates) db.auditHistory(fromDay,toDay,limit=300) else emptyList()
     }
     val auditExportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -2519,9 +2526,9 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
             val csv=(listOf(header)+rows).joinToString("\r\n") { row -> row.joinToString(",") { auditCsvCell(it) } }+"\r\n"
             context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) } ?: error("Unable to save CSV file.")
         }.onSuccess {
-            db.recordSessionActivity("ATTENDANCE_AUDIT_EXPORTED","Admin","Admin","branch=\${db.branchId}; rows=\${auditRecords.size}; range=\${fromDay}..\${toDay}; format=CSV")
+            db.recordSessionActivity("ATTENDANCE_AUDIT_EXPORTED","Admin","Admin","branch=${db.branchId}; rows=${auditRecords.size}; range=${fromDay}..${toDay}; format=CSV")
             Toast.makeText(context,"Attendance audit CSV exported.",Toast.LENGTH_LONG).show()
-        }.onFailure { Toast.makeText(context,"Export failed: \${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+        }.onFailure { Toast.makeText(context,"Export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
     }
     var cloudReportStatus by remember { mutableStateOf("") }
     var cloudRefresh by remember { mutableIntStateOf(0) }
