@@ -52,7 +52,7 @@ The rules restrict:
 1. A teacher phone creates an RSA-3072 key pair in Android Keystore. The private key is non-exportable.
 2. The teacher phone registers only its public key, Firebase UID, device ID, and trusted class list.
 3. The Admin phone reads its own consented SFace embeddings from its local encrypted database.
-4. For each authorized teacher device, the Admin creates a fresh AES-256-GCM key, encrypts the 128-value embedding, and wraps the AES key to that device's RSA public key using RSA-OAEP/SHA-256.
+4. For each authorized teacher device, the Admin creates a fresh AES-256-GCM key, encrypts the 128-value embedding, and wraps the AES key to that device's RSA public key using RSA-OAEP with SHA-256 and Android-compatible MGF1-SHA1 parameters.
 5. The teacher phone unwraps the AES key with its own private key, decrypts the embedding in memory, and re-encrypts it under that phone's local Android Keystore AES key.
 6. The app never uploads the original student reference photo or a plaintext embedding.
 
@@ -69,7 +69,7 @@ The rules restrict:
 ## Important release gates
 
 - Run Android build and instrumented tests; neither has been run for this source change.
-- Verify RSA-OAEP/SHA-256 support on the minimum supported Android devices and validate encrypt/decrypt round trips.
+- Verify RSA-OAEP with SHA-256 and Android-compatible MGF1-SHA1 parameters support on the minimum supported Android devices and validate encrypt/decrypt round trips.
 - Test two or more physical phones with different teacher accounts and class assignments.
 - Test consent withdrawal, teacher class reassignment, account revocation, phone reinstall/key loss, Admin disable/re-enable, and offline expiry.
 - Add formal device revocation/key rotation and cleanup for stale device registrations.
