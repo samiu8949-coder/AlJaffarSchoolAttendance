@@ -174,6 +174,19 @@ fun FaceCameraScreen(
                         photoStatus = "No faces detected. Try a clearer, well-lit group photo."
                     } else {
                         photoStatus = "${detectedRects.size} face(s) detected. Running offline YuNet + SFace matching on this phone."
+                        val consentSyncPrefs = context.getSharedPreferences(
+                            "school_sync_metadata_main", android.content.Context.MODE_PRIVATE
+                        )
+                        val consentSyncEnabled = consentSyncPrefs.getBoolean("biometric_sync_enabled", false)
+                        val consentSyncAt = consentSyncPrefs.getLong("consent_last_success_epoch_ms", 0L)
+                        val consentFresh = consentSyncEnabled && consentSyncAt > 0L &&
+                            System.currentTimeMillis() - consentSyncAt <= 30L * 60L * 1000L
+                        val teacherRecognitionAllowed = role != "Teacher" || consentFresh
+                        if (!teacherRecognitionAllowed) {
+                            photoAssignments.clear()
+                            recognitionStatus = "Recognition paused: this teacher phone has no recent trusted guardian-consent sync. Connect to the school network and sync before identifying students."
+                            photoStatus = "Faces detected, but identity matching is blocked until guardian-consent status is synchronized."
+                        } else {
                         val enrolledTemplates = withContext(Dispatchers.IO) { students.mapNotNull { student ->
                             if (db.faceConsent(student.id)?.get(2) != "CONSENTED") null
                             else db.loadFaceEmbedding(student.id)?.let { FaceTemplate(student.id, it, true) }
@@ -210,6 +223,7 @@ fun FaceCameraScreen(
                         val unresolved = detectedRects.size - recognized
                         recognitionStatus = "Offline result: $recognized suggested match(es), $unresolved unknown/ambiguous face(s). Similarity threshold is provisional and not child-age validated. Review every name before confirming."
                         photoStatus = "Recognition finished on this phone. Unknown or uncertain faces were left unassigned."
+                        }
                     }
                 } catch (error: Exception) {
                     if(requestId==photoRequestId) {
