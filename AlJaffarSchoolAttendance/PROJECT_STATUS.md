@@ -27,7 +27,7 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - Student and class attendance XLSX report exports.
 - Monthly student attendance report export to both Excel (.xlsx) and printable multi-page PDF, with current-month/previous-month shortcuts, class and student filters, totals, attendance-rate calculation, and branch name in the report header.
 - Password-protected encrypted backup archive uses PBKDF2-HMAC-SHA256 and AES-256-GCM; includes database and private student/teacher photos, excludes device-bound face templates, validates archive paths and size limits, and stages rollback copies.
-- Restore photo URI rebasing is implemented for app-private photo files. A recent source fix preserves recovery copies if automatic rollback itself fails; this behavior is compile/unit-test verified but still needs real-device interrupted-restore testing.
+- Restore photo URI rebasing is implemented for app-private photo files. SQLite `PRAGMA integrity_check` now validates the source database before archive creation and validates the sanitized staged database before restore can replace live records. A recent source fix preserves recovery copies if automatic rollback itself fails; integrity validation and interrupted-restore behavior still require the postponed regression/device testing.
 
 ### Multi-branch operation
 - Admin can register branches and select the active branch before login.
