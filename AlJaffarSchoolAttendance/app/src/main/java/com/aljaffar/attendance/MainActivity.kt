@@ -1982,7 +1982,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     var photoUri by remember { mutableStateOf("") }
     var firebaseUid by remember { mutableStateOf("") }
     val context=LocalContext.current
-    val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if(uri!=null) { photoUri=runCatching { copyPhotoToAppStorage(context,uri) }.getOrElse { feedback="Photo copy failed: ${it.localizedMessage}"; photoUri } } }
+    val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if(uri!=null) { photoUri=runCatching { copyPhotoToAppStorage(context,uri,db.branchId) }.getOrElse { feedback="Photo copy failed: ${it.localizedMessage}"; photoUri } } }
     fun clearForm() {
         editingId=-1L;name="";father="";cnic="";qual="";grade="";photoUri="";firebaseUid="";show=false
     }
