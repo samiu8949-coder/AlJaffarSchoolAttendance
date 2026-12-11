@@ -25,6 +25,13 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
     var claimStatus by remember { mutableStateOf("Checking trusted school permissions…") }
     var claimsReady by remember { mutableStateOf(false) }
     var studentSyncEnabled by remember { mutableStateOf(false) }
+    var trustedSchoolId by remember { mutableStateOf("") }
+    var cloudStudentCount by remember { mutableIntStateOf(0) }
+    var cloudAttendanceCount by remember { mutableIntStateOf(0) }
+    var cloudPresentCount by remember { mutableIntStateOf(0) }
+    var cloudAbsentCount by remember { mutableIntStateOf(0) }
+    var cloudLateCount by remember { mutableIntStateOf(0) }
+    var liveSnapshotStatus by remember { mutableStateOf("Waiting for verified Admin cloud access.") }
     var actionMessage by remember { mutableStateOf("") }
     val pending = remember(refresh, allowedGrade) { db.pendingSyncCount(allowedGrade) }
     val failed = remember(refresh, allowedGrade) { db.failedSyncCount(allowedGrade) }
@@ -33,6 +40,8 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
     LaunchedEffect(refresh, role, teacherId, db.branchId) {
         claimsReady = false
         studentSyncEnabled = false
+        trustedSchoolId = ""
+        liveSnapshotStatus = "Waiting for verified Admin cloud access."
         if(db.branchId!="main") {
             claimStatus="This branch is isolated locally. Firebase cloud sync is disabled until branch-specific claims and Firestore security rules are deployed."
             authEmail=FirebaseAuth.getInstance().currentUser?.email ?: "No Firebase account signed in"
@@ -58,6 +67,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                             allowedGrade in classes && linkedTeacher?.id == teacherId &&
                             db.permission(teacherId, "attendance")
                     claimsReady = enabled && validSchool && roleMatches
+                    trustedSchoolId = if (claimsReady && role == "Admin") schoolId.orEmpty() else ""
                     claimStatus = if (claimsReady) {
                         "Trusted claims detected: $claimRole • school $schoolId. Student mirror: ${if (studentSyncEnabled) "enabled" else "off"}. Linked teacher profiles on this device: $linkedTeacherProfiles. Deployment and end-to-end access still need verification."
                     } else {
@@ -67,6 +77,48 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                     claimStatus = "Could not verify Firebase claims: ${task.exception?.localizedMessage ?: "unknown error"}"
                 }
             }
+        }
+    }
+
+    DisposableEffect(claimsReady, trustedSchoolId, role, db.branchId) {
+        var studentListener: com.google.firebase.firestore.ListenerRegistration? = null
+        var attendanceListener: com.google.firebase.firestore.ListenerRegistration? = null
+        if (claimsReady && role == "Admin" && trustedSchoolId.isNotBlank() && db.branchId == "main") {
+            val repository = CloudSchoolRepository()
+            val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            liveSnapshotStatus = "Connecting to live Main Campus snapshots…"
+            runCatching {
+                studentListener = repository.observeStudents(
+                    trustedSchoolId,
+                    onData = { records ->
+                        cloudStudentCount = records.size
+                        liveSnapshotStatus = "Live cloud snapshots connected. Counts update automatically."
+                    },
+                    onError = { error ->
+                        liveSnapshotStatus = "Student snapshot unavailable: ${error.localizedMessage ?: "permission or network error"}"
+                    }
+                )
+                attendanceListener = repository.observeAttendance(
+                    trustedSchoolId,
+                    today,
+                    onData = { records ->
+                        cloudAttendanceCount = records.size
+                        cloudPresentCount = records.count { it["status"] == "Present" }
+                        cloudAbsentCount = records.count { it["status"] == "Absent" }
+                        cloudLateCount = records.count { it["status"] == "Late" }
+                        liveSnapshotStatus = "Live cloud snapshots connected. Today's attendance is updating automatically."
+                    },
+                    onError = { error ->
+                        liveSnapshotStatus = "Attendance snapshot unavailable: ${error.localizedMessage ?: "permission or network error"}"
+                    }
+                )
+            }.onFailure { error ->
+                liveSnapshotStatus = "Could not start live cloud monitoring: ${error.localizedMessage ?: "unknown error"}"
+            }
+        }
+        onDispose {
+            studentListener?.remove()
+            attendanceListener?.remove()
         }
     }
 
@@ -85,6 +137,31 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                     else "Cloud upload is safely gated until valid trusted claims are available.",
                     fontWeight = FontWeight.SemiBold
                 )
+            }
+        }
+        if (role == "Admin" && db.branchId == "main") {
+            Card {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Live Main Campus Cloud Snapshot", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(liveSnapshotStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Cloud students", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(cloudStudentCount.toString(), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("Today's attendance", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(cloudAttendanceCount.toString(), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    HorizontalDivider()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Present: $cloudPresentCount", color = Color(0xFF16834A), fontWeight = FontWeight.SemiBold)
+                        Text("Late: $cloudLateCount", color = Color(0xFFB45309), fontWeight = FontWeight.SemiBold)
+                        Text("Absent: $cloudAbsentCount", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text("Read-only monitoring for today. This does not change local records or upload student data.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         if (actionMessage.isNotBlank()) Text(actionMessage, color = Color(0xFF0754C8))
