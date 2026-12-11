@@ -1821,6 +1821,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Academic Sessions" -> if(role=="Admin") AcademicSessionPage(db,{refresh++}) else AccessDenied()
  
                     "Backup" -> if(role=="Admin") BackupRestorePage(db) else AccessDenied()
+                    "Backup Status" -> if(role=="Admin") BackupStatusPage(db) else AccessDenied()
                     "Face Consent" -> if(role=="Admin") FaceConsentPage(db) else AccessDenied()
                     "Face Enroll" -> if(role=="Admin") FaceEnrollmentPage(db) else AccessDenied()
                     "Biometric Privacy" -> if(role=="Admin") BiometricPrivacyPage(db) else AccessDenied()
@@ -1875,6 +1876,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             "Session Activity" to "Review recent sign-ins, logouts and session expirations",
             "Session Security" to "Configure automatic logout after app inactivity",
             "Backup" to "Create or restore an encrypted school backup",
+            "Backup Status" to "Review last backup date and overdue backup reminders",
             "Face Enroll" to "School-authorized face attendance setup",
             "Biometric Privacy" to "Biometric data privacy and retention",
             "Face Model" to "Face recognition model status"
@@ -2681,6 +2683,7 @@ fun BackupRestorePage(db: SchoolDb) {
                         val archive=SchoolBackup.createArchive(bytes,java.io.File(context.filesDir,db.photoDirectoryName),db.branchId)
                         val encrypted=SchoolBackup.encrypt(archive,backupPassword)
                         context.contentResolver.openOutputStream(uri)?.use { it.write(encrypted) } ?: error("Backup file save nahi ho saki.")
+                        context.getSharedPreferences("school_backup_status",Context.MODE_PRIVATE).edit().putLong("last_backup_"+db.branchId,System.currentTimeMillis()).apply()
                         "Encrypted backup successfully saved. Password safe rakhein."
                     } finally {
                         db.writableDatabase
@@ -2927,6 +2930,48 @@ fun BackupRestorePage(db: SchoolDb) {
                 } }
             }
         }
+    }
+}
+
+@Composable fun BackupStatusPage(db:SchoolDb) {
+    val context=LocalContext.current
+    val prefs=remember { context.getSharedPreferences("school_backup_status",Context.MODE_PRIVATE) }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var reminderDays by remember { mutableStateOf(prefs.getInt("reminder_days_"+db.branchId,7).toString()) }
+    val lastBackup=remember(refreshKey) { prefs.getLong("last_backup_"+db.branchId,0L) }
+    val now=System.currentTimeMillis()
+    val ageDays=if(lastBackup>0L) ((now-lastBackup).coerceAtLeast(0L)/86_400_000L) else -1L
+    val due=lastBackup==0L || ageDays>=reminderDays.toLong()
+    val dateText=if(lastBackup>0L) SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(Date(lastBackup)) else "No successful backup recorded on this device"
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text("Backup Status & Reminders",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Blue)
+        Text("Branch: ${db.branchId}",fontSize=13.sp,color=Color.Gray)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("Last successful encrypted backup",fontWeight=FontWeight.SemiBold)
+                Text(dateText,fontSize=16.sp)
+                if(lastBackup>0L) Text("Approx. $ageDays day(s) ago",fontSize=12.sp,color=Color.Gray)
+                Text(if(due) "Backup reminder due — create a fresh encrypted backup." else "Backup is within your selected reminder interval.",color=if(due) Color(0xFFB45309) else Green,fontWeight=FontWeight.SemiBold)
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                Text("Reminder interval",fontWeight=FontWeight.SemiBold)
+                Text("Show an in-app reminder when this branch has no recorded backup or the selected number of days has passed.",fontSize=12.sp,color=Color.Gray)
+                listOf("7","14","30").forEach { days ->
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        RadioButton(selected=reminderDays==days,onClick={reminderDays=days})
+                        Text("Every $days days")
+                    }
+                }
+                Button(onClick={
+                    prefs.edit().putInt("reminder_days_"+db.branchId,reminderDays.toInt()).apply()
+                    refreshKey++
+                },modifier=Modifier.fillMaxWidth()) { Text("Save reminder interval") }
+                OutlinedButton(onClick={refreshKey++},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Refresh,null);Text("Refresh status") }
+            }
+        }
+        Text("This status is recorded on this device and separately for each branch. Only a successful backup export from this app updates the date. Restoring a file does not count as creating a new backup. The reminder is shown in the app; it does not run a background backup or send an SMS/email notification. Keep a copy of the encrypted backup somewhere safe.",fontSize=12.sp,color=Color.Gray)
     }
 }
 
