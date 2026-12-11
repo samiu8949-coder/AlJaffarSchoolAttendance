@@ -2773,6 +2773,13 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
 }
 
 @Composable fun TeacherAccountPage(db:SchoolDb,teacherId:Long,currentUsername:String,onUsernameChanged:(String)->Unit) {
+    val context = LocalContext.current
+    val teacherProfile = remember(teacherId) { db.teachers().firstOrNull { it.id == teacherId } }
+    var cloudEmail by remember { mutableStateOf("") }
+    var cloudPassword by remember { mutableStateOf("") }
+    var cloudBusy by remember { mutableStateOf(false) }
+    var cloudMessage by remember { mutableStateOf("") }
+    var cloudLinked by remember(teacherId) { mutableStateOf(teacherProfile?.firebaseUid?.isNotBlank() == true) }
     var username by remember(currentUsername) { mutableStateOf(currentUsername) }
     var oldPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
@@ -2805,6 +2812,92 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
             }
         },modifier=Modifier.fillMaxWidth()) { Text("Update account") }
         Text("Passwords are stored as PBKDF2 hashes on this device. Ask Admin for a reset if you lose your current password.",fontSize=12.sp,color=Color.Gray)
+        Divider()
+        Text("Secure School Cloud Connection",fontSize=18.sp,fontWeight=FontWeight.Bold)
+        Text(if(cloudLinked) "This local teacher account is linked to a trusted Firebase identity." else "Connect the Firebase account provisioned for your teacher profile to download the latest assigned-class roster and encrypted face templates.")
+        OutlinedTextField(
+            value=cloudEmail,
+            onValueChange={cloudEmail=it},
+            label={Text("School cloud email")},
+            enabled=!cloudBusy,
+            modifier=Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value=cloudPassword,
+            onValueChange={cloudPassword=it},
+            label={Text("School cloud password")},
+            visualTransformation=PasswordVisualTransformation(),
+            enabled=!cloudBusy,
+            modifier=Modifier.fillMaxWidth()
+        )
+        if(cloudMessage.isNotBlank()) Text(cloudMessage,color=if(cloudLinked) Green else Color.Red)
+        Button(
+            onClick={
+                cloudMessage=""
+                val localTeacher=teacherProfile
+                if(db.branchId!="main") {
+                    cloudMessage="Cloud connection is currently enabled only for Main Campus."
+                } else if(localTeacher==null || cloudEmail.isBlank() || cloudPassword.isBlank()) {
+                    cloudMessage="Enter the Firebase cloud email and password provisioned for this teacher."
+                } else {
+                    cloudBusy=true
+                    FirebaseAuth.getInstance().signOut()
+                    FirebaseAuth.getInstance().signInWithEmailAndPassword(cloudEmail.trim(),cloudPassword)
+                        .addOnCompleteListener { signInTask ->
+                            if(!signInTask.isSuccessful) {
+                                cloudBusy=false
+                                FirebaseAuth.getInstance().signOut()
+                                cloudMessage="Cloud sign-in failed: ${signInTask.exception?.localizedMessage ?: "Check cloud credentials."}"
+                            } else {
+                                val signedIn=FirebaseAuth.getInstance().currentUser
+                                signedIn?.getIdToken(true)?.addOnCompleteListener { tokenTask ->
+                                    val claims=if(tokenTask.isSuccessful) tokenTask.result?.claims.orEmpty() else emptyMap()
+                                    val classes=(claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
+                                    val authorized=tokenTask.isSuccessful &&
+                                        claims["role"]=="teacher" &&
+                                        claims["cloudSyncEnabled"]==true &&
+                                        claims["studentCloudSyncEnabled"]==true &&
+                                        claims["biometricSyncEnabled"]==true &&
+                                        (claims["schoolId"] as? String)?.matches(Regex("[A-Za-z0-9_-]{3,64}"))==true &&
+                                        localTeacher.grade.trim() in classes
+                                    if(!authorized || signedIn==null) {
+                                        cloudBusy=false
+                                        FirebaseAuth.getInstance().signOut()
+                                        cloudMessage="This Firebase account is not authorized for this teacher's assigned class, student sync and biometric sync. Ask Admin to provision the trusted claims."
+                                    } else {
+                                        val existingUid=localTeacher.firebaseUid.trim()
+                                        if(existingUid.isNotBlank() && existingUid!=signedIn.uid) {
+                                            cloudBusy=false
+                                            FirebaseAuth.getInstance().signOut()
+                                            cloudMessage="This teacher is already linked to another Firebase account. Ask Admin to review the account link."
+                                        } else {
+                                            val linkError=db.linkTeacherFirebaseUid(teacherId,signedIn.uid)
+                                            if(linkError!=null) {
+                                                cloudBusy=false
+                                                FirebaseAuth.getInstance().signOut()
+                                                cloudMessage=linkError
+                                            } else {
+                                                cloudBusy=false
+                                                cloudLinked=true
+                                                cloudPassword=""
+                                                cloudMessage="Secure cloud account linked. Student roster, consent status and encrypted face templates will sync automatically when the phone is online."
+                                                requestSchoolCloudSync(context)
+                                            }
+                                        }
+                                    }
+                                } ?: run {
+                                    cloudBusy=false
+                                    FirebaseAuth.getInstance().signOut()
+                                    cloudMessage="Could not verify the Firebase teacher claims."
+                                }
+                            }
+                        }
+                }
+            },
+            enabled=!cloudBusy && !cloudLinked,
+            modifier=Modifier.fillMaxWidth()
+        ) { Text(if(cloudBusy) "Connecting…" else if(cloudLinked) "Cloud Account Linked" else "Connect School Cloud Account") }
+        Text("The cloud account must be created and assigned by the school Firebase administrator. The private cloud password is used only for Firebase sign-in; it is not saved in the school database.",fontSize=12.sp,color=Color.Gray)
     }
 }
 
