@@ -48,7 +48,7 @@ fun FaceEnrollmentPage(db: SchoolDb) {
                 var bitmap: Bitmap? = null
                 try {
                     val decoded = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                        loadOrientedPreviewBitmap(context, uri)
                     } ?: error("The selected image could not be decoded.")
                     bitmap = decoded
                     val embedding = model.createEmbedding(decoded)
