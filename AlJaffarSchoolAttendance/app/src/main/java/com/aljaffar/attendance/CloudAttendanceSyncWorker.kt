@@ -266,6 +266,27 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         }
                     }
                 }
+                val facePolicyEnabled = if (role == "admin") {
+                    val enabledOnAdmin = applicationContext.getSharedPreferences(
+                        "school_biometric_settings", Context.MODE_PRIVATE
+                    ).getBoolean("face_recognition_enabled", true)
+                    repository.syncBiometricPolicy(schoolId, enabledOnAdmin)
+                    if (!enabledOnAdmin) repository.deleteAllFaceTemplateEnvelopes(schoolId)
+                    enabledOnAdmin
+                } else {
+                    val enabledByAdmin = repository.fetchBiometricPolicyForTeacher(schoolId) ?: false
+                    applicationContext.getSharedPreferences(
+                        "school_biometric_settings", Context.MODE_PRIVATE
+                    ).edit().putBoolean("face_recognition_enabled", enabledByAdmin).apply()
+                    enabledByAdmin
+                }
+                applicationContext.getSharedPreferences(
+                    "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
+                ).edit()
+                    .putBoolean("biometric_policy_enabled", facePolicyEnabled)
+                    .putLong("biometric_policy_last_success_epoch_ms", System.currentTimeMillis())
+                    .apply()
+
                 // Hybrid-encrypted biometric template distribution. The Admin unwraps
                 // only its own local template, then encrypts a fresh AES envelope to each
                 // authorized teacher phone's public key. No phone's private key is exported.
@@ -276,7 +297,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                     ?: java.util.UUID.randomUUID().toString().also {
                         devicePrefs.edit().putString("device_id", it).apply()
                     }
-                if (role == "teacher") {
+                if (role == "teacher" && facePolicyEnabled) {
                     repository.registerBiometricDevice(
                         schoolId,
                         deviceId,
@@ -307,7 +328,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         }
                         embedding.fill(0f)
                     }
-                } else if (role == "admin") {
+                } else if (role == "admin" && facePolicyEnabled) {
                     val devices = repository.fetchBiometricDevicesForAdmin(schoolId)
                         .filter { it["active"] == true }
                         .filter { device ->
@@ -324,7 +345,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         for (student in localStudents) {
                             if (student.grade.trim() in deviceClasses) {
                                 val consent = db.faceConsent(student.id)
-                                if (consent?.get(2) == "CONSENTED" && consent[3].isNotBlank() &&
+                                if (consent != null && consent[2] == "CONSENTED" && consent[3].isNotBlank() &&
                                     db.encryptedFaceTemplate(student.id) != null) {
                                     candidates += device to student
                                 }
