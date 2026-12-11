@@ -265,7 +265,7 @@ private fun copyPhotoToAppStorage(context: android.content.Context, source: Uri,
 }
 
 data class AttendanceRecord(val studentName:String, val fatherName:String, val grade:String, val day:String, val status:String, val markedAt:String)
-data class AttendanceAuditRecord(val studentName:String,val day:String,val oldStatus:String,val newStatus:String,val changedAt:String,val actorRole:String)
+data class AttendanceAuditRecord(val studentName:String,val day:String,val oldStatus:String,val newStatus:String,val changedAt:String,val actorRole:String,val teacherName:String)
 data class AttendanceConflict(val id:Long,val studentId:Long,val registrationNumber:String,val studentName:String,val grade:String,val day:String,val localStatus:String,val localMarkedAt:String,val cloudStatus:String,val cloudMarkedAt:String,val cloudUpdatedBy:String,val detectedAt:String)
 data class TeacherAttendanceSummary(val teacherId:Long,val teacherName:String,val changes:Int,val present:Int,val absent:Int,val late:Int)
 data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val markedStudents:Int,val present:Int,val absent:Int,val late:Int) { val rate:Double get()=if(present+absent+late==0) 0.0 else (present+late)*100.0/(present+absent+late) }
@@ -1172,9 +1172,9 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     }
     fun auditHistory(fromDay:String="",toDay:String="",search:String="",limit:Int=1000):List<AttendanceAuditRecord> {
         val out=mutableListOf<AttendanceAuditRecord>()
-        val sql="SELECT student_name,day,old_status,new_status,changed_at,actor_role FROM attendance_audit WHERE (?='' OR day>=?) AND (?='' OR day<=?) AND (?='' OR student_name LIKE '%'||?||'%' OR actor_role LIKE '%'||?||'%') ORDER BY id DESC LIMIT ?"
-        readableDatabase.rawQuery(sql,arrayOf(fromDay,fromDay,toDay,toDay,search,search,search,limit.toString())).use {
-            while(it.moveToNext()) out.add(AttendanceAuditRecord(it.getString(0) ?: "",it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: ""))
+        val sql="SELECT a.student_name,a.day,a.old_status,a.new_status,a.changed_at,a.actor_role,COALESCE(t.name,'') FROM attendance_audit a LEFT JOIN teachers t ON t.id=a.teacher_id WHERE (?='' OR a.day>=?) AND (?='' OR a.day<=?) AND (?='' OR a.student_name LIKE '%'||?||'%' OR a.actor_role LIKE '%'||?||'%' OR t.name LIKE '%'||?||'%') ORDER BY a.id DESC LIMIT ?"
+        readableDatabase.rawQuery(sql,arrayOf(fromDay,fromDay,toDay,toDay,search,search,search,search,limit.toString())).use {
+            while(it.moveToNext()) out.add(AttendanceAuditRecord(it.getString(0) ?: "",it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: ""))
         }
         return out
     }
