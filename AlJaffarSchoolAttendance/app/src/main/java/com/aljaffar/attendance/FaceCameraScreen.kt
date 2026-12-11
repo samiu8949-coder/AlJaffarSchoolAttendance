@@ -134,7 +134,8 @@ fun FaceCameraScreen(
     var expandedFace by remember { mutableStateOf<Int?>(null) }
     var photoBusy by remember { mutableStateOf(false) }
     var marking by remember { mutableStateOf(false) }
-    val faceEnabled = remember { context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE).getBoolean("face_recognition_enabled",false) }
+    var recognitionStatus by remember { mutableStateOf("Recognition has not run yet.") }
+    val faceEnabled = remember { context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE).getBoolean("face_recognition_enabled",true) }
     var photoRequestId by remember { mutableIntStateOf(0) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -166,12 +167,51 @@ fun FaceCameraScreen(
                         return@launch
                     }
                     photoBitmap = bitmap
-                    photoFaces = faces.map { Rect(it.boundingBox) }
+                    val detectedRects = faces.map { Rect(it.boundingBox) }
                         .sortedWith(compareBy<Rect> { it.top }.thenBy { it.left })
-                    photoStatus = if (faces.isEmpty()) {
-                        "No faces detected. Try a clearer, well-lit group photo."
+                    photoFaces = detectedRects
+                    photoAssignments.clear()
+                    if (detectedRects.isEmpty()) {
+                        recognitionStatus = "No faces available for recognition."
+                        photoStatus = "No faces detected. Try a clearer, well-lit group photo."
                     } else {
-                        "${faces.size} face(s) detected. Match the numbered boxes to students manually; unknown people can be left unassigned."
+                        photoStatus = "${detectedRects.size} face(s) detected. Running offline YuNet + SFace matching on this phone."
+                        val enrolledTemplates = students.mapNotNull { student ->
+                            if (db.faceConsent(student.id)?.get(2) != "CONSENTED") null
+                            else db.loadFaceEmbedding(student.id)?.let { FaceTemplate(student.id, it, true) }
+                        }
+                        val matcher = FaceEmbeddingMatcher()
+                        val model = OpenCvYuNetSFaceEmbeddingModel(context)
+                        val matches = detectedRects.mapIndexedNotNull { faceIndex, faceRect ->
+                            val padX = (faceRect.width() * 0.20f).toInt().coerceAtLeast(8)
+                            val padY = (faceRect.height() * 0.25f).toInt().coerceAtLeast(8)
+                            val cropRect = Rect(
+                                faceRect.left - padX, faceRect.top - padY,
+                                faceRect.right + padX, faceRect.bottom + padY
+                            )
+                            if (!cropRect.intersect(0, 0, bitmap.width, bitmap.height) ||
+                                cropRect.width() < 40 || cropRect.height() < 40) {
+                                return@mapIndexedNotNull faceIndex to FaceMatchResult(null, 0f, MatchStatus.INVALID_EMBEDDING)
+                            }
+                            val crop = Bitmap.createBitmap(bitmap, cropRect.left, cropRect.top, cropRect.width(), cropRect.height())
+                            val embedding = try { model.createEmbedding(crop) } finally { crop.recycle() }
+                            val result = if (embedding == null) FaceMatchResult(null, 0f, MatchStatus.INVALID_EMBEDDING)
+                                else matcher.match(embedding, enrolledTemplates)
+                            faceIndex to result
+                        }
+                        val matchedIds = matches.mapNotNull { (_, result) ->
+                            if (result.status == MatchStatus.MATCHED) result.studentId else null
+                        }
+                        val uniqueMatches = matchedIds.groupingBy { it }.eachCount().filterValues { it == 1 }.keys
+                        matches.forEach { (faceIndex, result) ->
+                            if (result.status == MatchStatus.MATCHED && result.studentId in uniqueMatches) {
+                                photoAssignments[faceIndex] = result.studentId!!
+                            }
+                        }
+                        val recognized = photoAssignments.size
+                        val unresolved = detectedRects.size - recognized
+                        recognitionStatus = "Offline result: $recognized suggested match(es), $unresolved unknown/ambiguous face(s). Similarity threshold is provisional and not child-age validated. Review every name before confirming."
+                        photoStatus = "Recognition finished on this phone. Unknown or uncertain faces were left unassigned."
                     }
                 } catch (error: Exception) {
                     if(requestId==photoRequestId) {
@@ -196,12 +236,12 @@ fun FaceCameraScreen(
             Text("Face Recognition is disabled by School Admin. Admin can enable it from Settings > Biometric Privacy.",color=MaterialTheme.colorScheme.error)
             return@Column
         }
-        Text("Live camera detects faces only. It does not identify students or automatically mark attendance.")
+        Text("Live preview detects faces. Combined-photo identity suggestions use offline YuNet + SFace; a teacher must verify every suggested name and confirm attendance.")
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick={useFrontCamera=false},modifier=Modifier.weight(1f),enabled=useFrontCamera) { Text("Back Camera") }
             OutlinedButton(onClick={useFrontCamera=true},modifier=Modifier.weight(1f),enabled=!useFrontCamera) { Text("Front Camera") }
         }
-        Text("School-authorized staff may manually match detected faces to students. Face detection is temporary; no photo or face template is saved.")
+        Text("Only consented, locally enrolled students can be suggested. The selected group photo is temporary; it is not uploaded or saved as a biometric template.")
         Button(
             onClick = { photoPicker.launch(arrayOf("image/*")) },
             enabled = !photoBusy && !marking,
@@ -211,7 +251,8 @@ fun FaceCameraScreen(
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(photoStatus)
                 Text("Detected faces: ${photoFaces.size}")
-                Text("Photos are analyzed temporarily. They are not saved, uploaded, or used to create biometric templates.")
+                Text(recognitionStatus)
+                Text("Group photos are analyzed temporarily on this phone. Only pre-enrolled encrypted templates are used; no group photo is uploaded or retained.")
             }
         }
         if (photoBusy) Text("Analyzing photo…")
@@ -339,7 +380,7 @@ fun FaceCameraScreen(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
                     Text("Faces currently detected in live video: $faceCount", style = MaterialTheme.typography.titleMedium)
-                    Text("Live detection does not identify students. Use manual photo review or the regular attendance screen.")
+                    Text("Live preview is detection-only. Group-photo identity matching runs locally; review and confirm before attendance is written.")
                 }
             }
         }
