@@ -99,3 +99,11 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
   `firebase deploy --project aljaffarschoolattendance --only firestore:rules,firestore:indexes,storage`
 - Trusted claims include `schoolId`, `role`, `cloudSyncEnabled`, teacher `classIds`, and optional Admin `studentCloudSyncEnabled`. Claims must be issued server-side by a trusted administrator.
 - Do not commit `google-services.json`, service-account keys, release keystores, student records or biometric data.
+
+
+### Attendance Audit CSV Export
+- Admin can export up to the latest 300 attendance-audit entries within the selected valid report date range as CSV.
+- Export includes student name, attendance date, previous/new status, change timestamp, actor role and attributed teacher name.
+- CSV values are quoted and formula-leading cells are neutralized; successful exports are recorded in Session Activity with branch, row count and date range.
+- Export is Admin-only; this change adds no new teacher export access.
+- Implementation committed; Android build/device testing remains postponed as requested.
