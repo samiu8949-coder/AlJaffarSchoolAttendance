@@ -31,7 +31,7 @@ fun FaceModelFoundationPage() {
                 Text("Identity suggestions run on this phone for consented, locally enrolled students. Attendance is never written automatically; the teacher must review names and confirm.")
             }
         }
-        Text("Required validation before activation", fontWeight = FontWeight.Bold)
+        Text("Required validation before production rollout", fontWeight = FontWeight.Bold)
         listOf(
             "Verify model download, checksums, APK asset packaging and OpenCV native initialization",
             "Validate YuNet five-landmark detection and SFace 128-value feature output on target phones",
