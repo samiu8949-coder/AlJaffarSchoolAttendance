@@ -210,5 +210,17 @@ object StudentXlsx {
         while (n > 0) { val rem = (n - 1) % 26; out = ('A'.code + rem).toChar() + out; n = (n - 1) / 26 }
         return out
     }
-    private fun escape(value: String) = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
+    private fun escape(value: String): String {
+        val clean = buildString {
+            var index = 0
+            while (index < value.length) {
+                val codePoint = value.codePointAt(index)
+                if (codePoint == 0x9 || codePoint == 0xA || codePoint == 0xD ||
+                    codePoint in 0x20..0xD7FF || codePoint in 0xE000..0xFFFD ||
+                    codePoint in 0x10000..0x10FFFF) appendCodePoint(codePoint)
+                index += Character.charCount(codePoint)
+            }
+        }
+        return clean.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
+    }
 }
