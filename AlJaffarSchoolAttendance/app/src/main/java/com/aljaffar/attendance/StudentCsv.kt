@@ -21,7 +21,7 @@ object StudentCsv {
             writer.write("\r\n")
             students.forEach { student ->
                 val row = listOf(student.reg, student.name, student.father, student.bform, student.grade, student.phone)
-                writer.write(row.joinToString(",") { quote(it) })
+                writer.write(row.joinToString(",") { quote(safeSpreadsheetText(it)) })
                 writer.write("\r\n")
             }
             writer.flush()
@@ -121,6 +121,15 @@ object StudentCsv {
             "CSV must contain Registration No, Student Name, Father Name, B-Form, Class and Mobile/Phone columns."
         }
         return rows.drop(1).map { source -> mapping.map { source.getOrElse(it) { "" } } }
+    }
+
+    // CSV opened in spreadsheet apps must not interpret untrusted student text as a formula.
+    private fun safeSpreadsheetText(value: String): String {
+        val firstMeaningful = value.firstOrNull { it != ' ' && it != '\\t' && it != '\\r' && it != '\\n' }
+        return if (value.firstOrNull() == '\\t' || value.firstOrNull() == '\\r' ||
+            firstMeaningful == '=' || firstMeaningful == '+' || firstMeaningful == '-' || firstMeaningful == '@') {
+            "'" + value
+        } else value
     }
 
     private fun quote(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
