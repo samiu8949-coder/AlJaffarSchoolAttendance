@@ -373,6 +373,11 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         val targetDeviceId = device["deviceId"] as? String ?: continue
                         val publicKey = device["publicKey"] as? String ?: continue
                         val consent = db.faceConsent(student.id) ?: continue
+                        val localEncryptedTemplate = db.encryptedFaceTemplate(student.id) ?: continue
+                        val templateVersion = DeviceFaceTemplateEnvelopeCrypto.fingerprintLocalCiphertext(
+                            localEncryptedTemplate.first, localEncryptedTemplate.second
+                        )
+                        val targetKeyFingerprint = DeviceFaceTemplateEnvelopeCrypto.fingerprintPublicKey(publicKey)
                         val embedding = db.loadFaceEmbedding(student.id) ?: continue
                         try {
                             val envelope = DeviceFaceTemplateEnvelopeCrypto.encryptForDevice(
@@ -386,7 +391,9 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                                 "consentRecordedAt" to consent[3],
                                 "iv" to envelope.iv,
                                 "wrappedKey" to envelope.wrappedKey,
-                                "ciphertext" to envelope.ciphertext
+                                "ciphertext" to envelope.ciphertext,
+                                "targetKeyFingerprint" to targetKeyFingerprint,
+                                "templateVersion" to templateVersion
                             )
                         } finally {
                             embedding.fill(0f)
