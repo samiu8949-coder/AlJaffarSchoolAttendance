@@ -1,5 +1,7 @@
 package com.aljaffar.attendance
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -17,55 +19,46 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.face.FaceDetection
-import com.google.mlkit.vision.face.FaceDetectorOptions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FaceEnrollmentPage(db: SchoolDb) {
     val context = LocalContext.current
     val students = remember { db.students() }
+    val scope = rememberCoroutineScope()
+    val model = remember { OpenCvYuNetSFaceEmbeddingModel(context) }
     var selectedId by remember { mutableStateOf(students.firstOrNull()?.id ?: -1L) }
     var expanded by remember { mutableStateOf(false) }
-    var results by remember { mutableStateOf<List<String>>(emptyList()) }
+    var refresh by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Select a student with recorded guardian consent.") }
-    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf("Select a student with recorded guardian consent, then choose one clear individual photo.") }
     val selected = students.firstOrNull { it.id == selectedId }
-    val consent = remember(selectedId) { db.faceConsent(selectedId)?.get(2) == "CONSENTED" }
+    val consent = remember(selectedId, refresh) { db.faceConsent(selectedId)?.get(2) == "CONSENTED" }
+    val count = remember(refresh) { db.faceTemplateCount() }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && selectedId > 0L) {
             busy = true
-            results = emptyList()
+            status = "Creating encrypted face template on this phone…"
             scope.launch {
-                val detector = FaceDetection.getClient(
-                    FaceDetectorOptions.Builder()
-                        .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
-                        .build()
-                )
-                val checked = mutableListOf<String>()
+                var bitmap: Bitmap? = null
                 try {
-                    uris.take(10).forEachIndexed { index, uri ->
-                        val result = runCatching {
-                            val image = InputImage.fromFilePath(context, uri)
-                            val faces = detector.process(image).await()
-                            when (faces.size) {
-                                1 -> "Photo ${index + 1}: PASS — one face detected."
-                                0 -> "Photo ${index + 1}: RETAKE — no face detected."
-                                else -> "Photo ${index + 1}: REJECT — ${faces.size} faces detected; use an individual photo."
-                            }
-                        }.getOrElse { "Photo ${index + 1}: ERROR — ${it.localizedMessage ?: "could not analyze"}" }
-                        checked.add(result)
-                    }
-                    results = checked
-                    val passed = checked.count { it.contains("PASS") }
-                    status = "Screening complete: $passed of ${checked.size} photos contain exactly one detectable face. This is quality screening only."
+                    bitmap = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    } ?: error("The selected image could not be decoded.")
+                    val embedding = model.createEmbedding(bitmap)
+                        ?: error("YuNet/SFace could not verify exactly one clear face. Choose a sharper individual photo.")
+                    val saved = withContext(Dispatchers.IO) { db.storeFaceEmbedding(selectedId, embedding) }
+                    check(saved) { "Template could not be encrypted or saved. Confirm active student and guardian consent." }
+                    refresh++
+                    status = "Enrollment saved on this phone. Only an encrypted 128-value face template is stored; the original image was not copied into app storage."
+                } catch (error: Exception) {
+                    status = "Enrollment stopped safely: ${error.localizedMessage ?: error.javaClass.simpleName}"
                 } finally {
-                    detector.close()
+                    bitmap?.recycle()
                     busy = false
                 }
             }
@@ -73,8 +66,8 @@ fun FaceEnrollmentPage(db: SchoolDb) {
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Face Enrollment — Photo Quality Screening", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-        Text("Admin-only preparation. Select up to 10 individual reference photos. Photos are analyzed temporarily and are not saved by this screen.")
+        Text("Offline Face Enrollment", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+        Text("YuNet detects the face and SFace creates its 128-value identity template locally on this phone. No paid API or photo upload is used.")
         if (students.isEmpty()) Text("No active students found.")
         else {
             ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
@@ -86,27 +79,28 @@ fun FaceEnrollmentPage(db: SchoolDb) {
                 ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     students.forEach { student ->
                         DropdownMenuItem(text = { Text("${student.name} • ${student.grade}") }, onClick = {
-                            selectedId = student.id; expanded = false; results = emptyList()
-                            status = "Student changed. Select reference photos."
+                            selectedId = student.id
+                            expanded = false
+                            status = "Student changed. Verify guardian consent before enrollment."
                         })
                     }
                 }
             }
             Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(if (consent) "Guardian consent: RECORDED" else "Guardian consent: NOT RECORDED — enrollment blocked")
-                    Text("Only students with active guardian consent can proceed.")
+                    Text(if (db.encryptedFaceTemplate(selectedId) != null) "This phone already has an encrypted template for this student." else "No template is enrolled for this student on this phone.")
+                    Text("Templates on this phone: $count")
                 }
             }
             Button(
                 onClick = { picker.launch(arrayOf("image/*")) },
-                enabled = !busy && consent,
+                enabled = !busy && consent && selectedId > 0L,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Select Multiple Reference Photos") }
+            ) { Text(if (busy) "Enrolling…" else "Choose Individual Reference Photo") }
         }
-        if (busy) Text("Analyzing photos…")
         Text(status)
-        results.forEach { Card(Modifier.fillMaxWidth()) { Text(it, Modifier.padding(10.dp)) } }
-        Text("Important: ML Kit face detection is not identity recognition and does not generate biometric embeddings. No face templates are enrolled or attendance marked. A licensed embedding model and secure enrollment review are still required.")
+        Text("Privacy: the chosen photo is read temporarily and discarded. It is not saved to Gallery or uploaded. The encrypted template is stored in this phone's private app database and Android Keystore.")
+        Text("Important: this phone's Keystore key is device-bound. Face templates are not copied to other phones; each phone must be securely enrolled separately until a server-managed device-key distribution system is deployed.")
     }
 }
