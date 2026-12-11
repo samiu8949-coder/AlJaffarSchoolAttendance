@@ -98,7 +98,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                     .build()
                 WorkManager.getInstance(context).enqueueUniqueWork(
                     "aljaffar_cloud_attendance_sync_manual",
-                    ExistingWorkPolicy.REPLACE,
+                    ExistingWorkPolicy.APPEND_OR_REPLACE,
                     request
                 )
                 actionMessage = "Cloud sync work queued. Refresh after the worker has run."
@@ -119,7 +119,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                         .build()
                     WorkManager.getInstance(context).enqueueUniqueWork(
                         "aljaffar_cloud_attendance_sync_retry_failed",
-                        ExistingWorkPolicy.REPLACE,
+                        ExistingWorkPolicy.APPEND_OR_REPLACE,
                         request
                     )
                     actionMessage = "$retried failed attendance upload(s) re-queued. Refresh after the worker has run."
