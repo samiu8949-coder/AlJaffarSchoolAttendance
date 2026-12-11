@@ -402,6 +402,63 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     }
 
 
+    /** Export only consent metadata for Admin's opted-in cloud mirror; never exports face vectors. */
+    fun faceConsentSyncRecords():List<Map<String,Any>> {
+        val output=mutableListOf<Map<String,Any>>()
+        readableDatabase.rawQuery(
+            "SELECT s.reg,s.grade,c.guardian_name,c.relationship,c.consent_status,c.recorded_at " +
+                "FROM face_consent c INNER JOIN students s ON s.id=c.student_id " +
+                "WHERE s.active=1 ORDER BY s.reg", null
+        ).use { cursor ->
+            while(cursor.moveToNext()) {
+                output += mapOf(
+                    "registrationNumber" to (cursor.getString(0) ?: ""),
+                    "className" to (cursor.getString(1) ?: ""),
+                    "guardianName" to (cursor.getString(2) ?: ""),
+                    "relationship" to (cursor.getString(3) ?: ""),
+                    "consentStatus" to (cursor.getString(4) ?: "WITHDRAWN"),
+                    "recordedAt" to (cursor.getString(5) ?: "")
+                )
+            }
+        }
+        return output
+    }
+
+    /** Apply the Admin-signed cloud consent state to a matching local student. */
+    fun applyCloudFaceConsent(
+        registrationNumber:String,
+        guardian:String,
+        relationship:String,
+        consentStatus:String,
+        recordedAt:String
+    ):Boolean {
+        val registration=registrationNumber.trim().uppercase(Locale.US)
+        if(!registration.matches(Regex("[A-Za-z0-9_-]{1,100}")) ||
+            guardian.isBlank() || guardian.length>200 || relationship.isBlank() ||
+            relationship.length>80 || consentStatus !in setOf("CONSENTED","WITHDRAWN") ||
+            !recordedAt.matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}"))) return false
+        val studentId=readableDatabase.rawQuery(
+            "SELECT id FROM students WHERE active=1 AND upper(trim(reg))=? LIMIT 1",
+            arrayOf(registration)
+        ).use { if(it.moveToFirst()) it.getLong(0) else -1L }
+        if(studentId<=0L) return false
+        val existing=faceConsent(studentId)
+        // Consent timestamps use sortable YYYY-MM-DD HH:mm:ss format.
+        if(existing!=null && existing[3]>=recordedAt) return true
+        val values=ContentValues().apply {
+            put("student_id",studentId)
+            put("guardian_name",guardian.trim())
+            put("relationship",relationship.trim())
+            put("consent_status",consentStatus)
+            put("recorded_at",recordedAt)
+        }
+        val saved=writableDatabase.insertWithOnConflict(
+            "face_consent",null,values,SQLiteDatabase.CONFLICT_REPLACE
+        )!=-1L
+        if(saved && consentStatus=="WITHDRAWN") deleteFaceTemplate(studentId)
+        return saved
+    }
+
     fun saveEncryptedFaceTemplate(studentId:Long, iv:ByteArray, encrypted:ByteArray):Boolean {
         val consented=readableDatabase.rawQuery("SELECT 1 FROM face_consent WHERE student_id=? AND consent_status='CONSENTED'",arrayOf(studentId.toString())).use { it.moveToFirst() }
         val active=readableDatabase.rawQuery("SELECT 1 FROM students WHERE id=? AND active=1",arrayOf(studentId.toString())).use { it.moveToFirst() }
