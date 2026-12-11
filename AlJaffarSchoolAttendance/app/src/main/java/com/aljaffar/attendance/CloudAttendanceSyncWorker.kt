@@ -44,12 +44,28 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         try {
         val linkedTeacher = if (role == "teacher") db.teacherByFirebaseUid(user.uid) else null
         if (role == "teacher" &&
-            (linkedTeacher == null || !db.permission(linkedTeacher.id, "attendance") ||
-                linkedTeacher.grade.trim() !in assignedClasses)) {
+            (linkedTeacher == null || !db.permission(linkedTeacher.id, "attendance"))) {
             return Result.success()
         }
         val students = db.students().associateBy { it.id }
         val repository = CloudSchoolRepository()
+
+        // A teacher downloads only their own minimized cloud profile. Never overwrite
+        // local CNIC, father name, username, password, permissions or photo fields.
+        if (role == "teacher") {
+            try {
+                val profile = repository.fetchTeacherProfile(schoolId, user.uid)
+                    ?: return Result.retry()
+                val name = profile["name"] as? String ?: return Result.success()
+                val qualification = profile["qualification"] as? String ?: ""
+                val className = profile["className"] as? String ?: return Result.success()
+                if (!db.updateTeacherCloudProfile(user.uid, name, qualification, className)) {
+                    return Result.retry()
+                }
+            } catch (_: Exception) {
+                return Result.retry()
+            }
+        }
 
         // Admin publishes the minimized teacher directory mirror. The repository
         // compares fields before writing, so unchanged profiles do not create writes.
