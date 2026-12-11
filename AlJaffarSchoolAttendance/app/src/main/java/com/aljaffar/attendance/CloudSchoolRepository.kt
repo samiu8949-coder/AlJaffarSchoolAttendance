@@ -655,11 +655,10 @@ class CloudSchoolRepository(
         require(targetUid.isNotBlank() && targetUid.length <= 128 &&
             deviceId.matches(Regex("[A-Za-z0-9_-]{16,80}")))
         val snapshot = schoolDocument(schoolId).collection("faceTemplateEnvelopes")
-            .whereEqualTo("targetUid", targetUid)
-            .whereEqualTo("deviceId", deviceId)
-            .get().await()
-        snapshot.documents.forEach { it.reference.delete().await() }
-        return snapshot.documents.size
+            .whereEqualTo("targetUid", targetUid).get().await()
+        val matching = snapshot.documents.filter { it.getString("deviceId") == deviceId }
+        matching.forEach { it.reference.delete().await() }
+        return matching.size
     }
 
     suspend fun deleteAllFaceTemplateEnvelopes(schoolId: String): Int {
