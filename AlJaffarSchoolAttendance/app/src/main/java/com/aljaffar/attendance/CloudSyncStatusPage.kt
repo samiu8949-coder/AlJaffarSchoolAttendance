@@ -35,6 +35,16 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
     var actionMessage by remember { mutableStateOf("") }
     val pending = remember(refresh, allowedGrade) { db.pendingSyncCount(allowedGrade) }
     val failed = remember(refresh, allowedGrade) { db.failedSyncCount(allowedGrade) }
+    val lastRosterSync = remember(refresh) {
+        context.getSharedPreferences("school_sync_metadata_${db.branchId}", android.content.Context.MODE_PRIVATE)
+            .getLong("roster_last_success_epoch_ms", 0L)
+    }
+    val lastRosterSyncText = remember(lastRosterSync) {
+        if (lastRosterSync <= 0L) "Not downloaded on this device yet"
+        else java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
+            .format(java.util.Date(lastRosterSync))
+    }
+
     val linkedTeacherProfiles = remember(refresh) { if (role == "Admin") db.teachers().count { it.firebaseUid.isNotBlank() } else 0 }
 
     LaunchedEffect(refresh, role, teacherId, db.branchId) {
@@ -130,6 +140,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                 Text("Local attendance: ACTIVE", color = Color(0xFF16834A), fontWeight = FontWeight.Bold)
                 Text("Pending sync records: $pending")
                 Text("Failed sync records: $failed")
+                Text("Last student roster download: $lastRosterSyncText")
                 Text("Firebase account: $authEmail")
                 Text(claimStatus, color = if (claimsReady) Color(0xFF16834A) else Color(0xFFB45309))
                 Text(
