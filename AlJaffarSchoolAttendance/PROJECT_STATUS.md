@@ -115,3 +115,11 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - No-op switches do not create duplicate audit events. Existing permission defaults and access rules are unchanged.
 - Also corrected the Attendance Audit CSV export's local refresh dependency and audit detail interpolation.
 - Android build/device verification remains postponed as requested; this feature is implemented but not yet runtime-tested.
+
+
+### Login Security CSV Export
+- Admin can export the currently filtered login-security events from the latest 500 local session records to CSV.
+- Export columns include timestamp, security event, actor role, username and event detail; the search filter is respected.
+- CSV fields are quoted and formula-leading values neutralized. Successful exports are recorded in Session Activity with branch and exported row count.
+- Export remains Admin-only through the existing Login Security route guard.
+- Android build/device testing remains postponed as requested; implementation is not yet runtime-verified.
