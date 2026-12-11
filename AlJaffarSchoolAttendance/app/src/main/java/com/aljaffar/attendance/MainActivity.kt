@@ -2144,6 +2144,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         val cutoffMinute=cutoffPrefs.getInt("attendance_cutoff_minute",0)
         autoMarked = withContext(Dispatchers.IO) { db.markUnmarkedAbsentAfterCutoff(cutoffHour,cutoffMinute) }
         if (autoMarked > 0) {
+            requestSchoolCloudSync(context)
             SchoolNotifications.show(context, "Attendance cutoff completed", "$autoMarked unmarked student(s) were automatically marked Absent.", 9101)
         }
     }
@@ -2210,9 +2211,9 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                     Text("${s.grade} • ${s.reg}",fontSize=10.sp,color=Color.Gray,maxLines=1)
                     Text(currentStatus,color=when(currentStatus){"Present"->Green;"Absent"->Color.Red;"Late"->Color(0xFFB26A00);else->Color.Gray},fontSize=10.sp)
                 }
-                FilledTonalButton(onClick={db.mark(s.id,"Present",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=5.dp,vertical=0.dp),modifier=Modifier.width(68.dp).height(32.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=LightBlue,contentColor=Green)){ Text("Present",fontSize=9.sp,maxLines=1) }
-                FilledTonalButton(onClick={db.mark(s.id,"Absent",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=5.dp,vertical=0.dp),modifier=Modifier.width(64.dp).height(32.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFEEEE),contentColor=Color.Red)){ Text("Absent",fontSize=9.sp,maxLines=1) }
-                FilledTonalButton(onClick={db.mark(s.id,"Late",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=5.dp,vertical=0.dp),modifier=Modifier.width(54.dp).height(32.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFF0D6),contentColor=Color(0xFF9A5B00))){ Text("Late",fontSize=9.sp,maxLines=1) }
+                FilledTonalButton(onClick={if(db.mark(s.id,"Present",role,if(role=="Teacher") teacherId else null)) requestSchoolCloudSync(context);onChange()},contentPadding=PaddingValues(horizontal=5.dp,vertical=0.dp),modifier=Modifier.width(68.dp).height(32.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=LightBlue,contentColor=Green)){ Text("Present",fontSize=9.sp,maxLines=1) }
+                FilledTonalButton(onClick={if(db.mark(s.id,"Absent",role,if(role=="Teacher") teacherId else null)) requestSchoolCloudSync(context);onChange()},contentPadding=PaddingValues(horizontal=5.dp,vertical=0.dp),modifier=Modifier.width(64.dp).height(32.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFEEEE),contentColor=Color.Red)){ Text("Absent",fontSize=9.sp,maxLines=1) }
+                FilledTonalButton(onClick={if(db.mark(s.id,"Late",role,if(role=="Teacher") teacherId else null)) requestSchoolCloudSync(context);onChange()},contentPadding=PaddingValues(horizontal=5.dp,vertical=0.dp),modifier=Modifier.width(54.dp).height(32.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFF0D6),contentColor=Color(0xFF9A5B00))){ Text("Late",fontSize=9.sp,maxLines=1) }
             }
                 if(role=="Admin" && s.phone.isNotBlank()) {
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
