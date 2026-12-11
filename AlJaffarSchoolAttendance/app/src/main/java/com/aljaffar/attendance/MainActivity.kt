@@ -1924,16 +1924,18 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     val filtered=scopedStudents.filter { it.name.contains(query,true)||it.grade.contains(query,true)||it.reg.contains(query,true) }
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(filtered,key={it.id}) { student ->
-            Card { Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Card { Row(Modifier.fillMaxWidth().padding(horizontal=8.dp, vertical=6.dp), verticalAlignment=Alignment.CenterVertically) {
                 val studentBitmap = remember(student.photoUri) { runCatching { if(student.photoUri.isNotBlank()) context.contentResolver.openInputStream(Uri.parse(student.photoUri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } else null }.getOrNull() }
-                if(studentBitmap!=null) Image(bitmap=studentBitmap,contentDescription="Student photo",modifier=Modifier.size(76.dp),contentScale=ContentScale.Crop)
-                Text(student.name,fontWeight=FontWeight.Bold,fontSize=17.sp)
-                Text("Reg: ${student.reg}  •  Class: ${student.grade}")
-                Text("Father: ${student.father}  •  B-Form: ${student.bform}")
-                Text("Mobile: ${student.phone}")
-                if(role=="Admin") Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick={editingId=student.id;reg=student.reg;name=student.name;father=student.father;bform=student.bform;grade=student.grade;phone=student.phone;photoUri=student.photoUri;feedback="";show=true}) { Icon(Icons.Default.Edit,null);Text("Edit") }
-                    TextButton(onClick={archivingId=student.id}) { Icon(Icons.Default.Archive,null);Text("Archive") }
+                if(studentBitmap!=null) Image(bitmap=studentBitmap,contentDescription="Student photo",modifier=Modifier.size(46.dp),contentScale=ContentScale.Crop)
+                Column(Modifier.weight(1f).padding(start=8.dp), verticalArrangement=Arrangement.spacedBy(1.dp)) {
+                    Text(student.name,fontWeight=FontWeight.SemiBold,fontSize=14.sp,maxLines=1)
+                    Text("Reg: ${student.reg}  •  Class: ${student.grade}",fontSize=11.sp,maxLines=1)
+                    Text("Father: ${student.father}  •  B-Form: ${student.bform}",fontSize=11.sp,maxLines=1)
+                    Text("Mobile: ${student.phone}",fontSize=11.sp,maxLines=1)
+                }
+                if(role=="Admin") {
+                    IconButton(onClick={editingId=student.id;reg=student.reg;name=student.name;father=student.father;bform=student.bform;grade=student.grade;phone=student.phone;photoUri=student.photoUri;feedback="";show=true}) { Icon(Icons.Default.Edit,"Edit student") }
+                    IconButton(onClick={archivingId=student.id}) { Icon(Icons.Default.Archive,"Archive student") }
                 }
             } }
         }
@@ -1993,14 +1995,17 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     }
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(if(role=="Admin") db.teachers() else db.teachers().filter { it.id==teacherId },key={it.id}) { t ->
-            Card { Column(Modifier.padding(14.dp)) {
-                val teacherBitmap=remember(t.photoUri) { runCatching { if(t.photoUri.isNotBlank()) context.contentResolver.openInputStream(Uri.parse(t.photoUri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } else null }.getOrNull() }
-                if(teacherBitmap!=null) Image(bitmap=teacherBitmap,contentDescription="Teacher photo",modifier=Modifier.size(76.dp),contentScale=ContentScale.Crop)
-                Text(t.name,fontWeight=FontWeight.Bold,fontSize=17.sp)
-                Text("Father: ${t.father}")
-                Text("CNIC / Default username: ${t.cnic}")
-                Text("Qualification: ${t.qualification}  •  Class: ${t.grade}")
-                Text("Firebase account: ${if(t.firebaseUid.isBlank()) "Not linked" else t.firebaseUid}",fontSize=11.sp,color=Color.Gray)
+            Card { Column(Modifier.padding(horizontal=10.dp, vertical=7.dp), verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    val teacherBitmap=remember(t.photoUri) { runCatching { if(t.photoUri.isNotBlank()) context.contentResolver.openInputStream(Uri.parse(t.photoUri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } else null }.getOrNull() }
+                    if(teacherBitmap!=null) Image(bitmap=teacherBitmap,contentDescription="Teacher photo",modifier=Modifier.size(44.dp),contentScale=ContentScale.Crop)
+                    Column(Modifier.weight(1f).padding(start=8.dp), verticalArrangement=Arrangement.spacedBy(1.dp)) {
+                        Text(t.name,fontWeight=FontWeight.SemiBold,fontSize=14.sp,maxLines=1)
+                        Text("Father: ${t.father}  •  CNIC: ${t.cnic}",fontSize=11.sp,maxLines=1)
+                        Text("${t.qualification}  •  Class: ${t.grade}",fontSize=11.sp,maxLines=1)
+                    }
+                }
+                Text("Firebase: ${if(t.firebaseUid.isBlank()) "Not linked" else "Linked"}",fontSize=10.sp,color=Color.Gray)
                 if(role=="Admin") {
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick={
@@ -2037,7 +2042,16 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                 OutlinedTextField(father,{father=it},label={Text("Father name")})
                 OutlinedTextField(cnic,{cnic=it},label={Text("CNIC")})
                 OutlinedTextField(qual,{qual=it},label={Text("Qualification")})
-                OutlinedTextField(grade,{grade=it},label={Text("Class assigned")})
+                var classExpanded by remember { mutableStateOf(false) }
+                val assignableClasses=listOf("Nursery","Prep","1","2","3","4","5","6","7","8")
+                ExposedDropdownMenuBox(expanded=classExpanded,onExpandedChange={classExpanded=!classExpanded}) {
+                    OutlinedTextField(value=grade,onValueChange={},readOnly=true,label={Text("Assign Class")},placeholder={Text("Select teacher's class")},modifier=Modifier.menuAnchor().fillMaxWidth())
+                    ExposedDropdownMenu(expanded=classExpanded,onDismissRequest={classExpanded=false}) {
+                        assignableClasses.forEach { className ->
+                            DropdownMenuItem(text={Text(className)},onClick={grade=className;classExpanded=false})
+                        }
+                    }
+                }
                 OutlinedTextField(firebaseUid,{firebaseUid=it.trim()},label={Text("Firebase Authentication UID (optional)")},singleLine=true)
                 Text("Cloud login link: create the teacher in Firebase Authentication, assign trusted teacher claims, then paste that user UID here. Never paste a password or service-account key.",fontSize=11.sp,color=Color.Gray)
                 if(editingId==-1L) Text("Username = CNIC. A unique random temporary password will be shown after saving; teacher should change it immediately.",fontSize=12.sp)
