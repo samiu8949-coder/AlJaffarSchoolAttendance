@@ -11,7 +11,7 @@ android {
         applicationId = "com.aljaffar.attendance"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.coerceAtLeast(1) ?: 1
         versionName = "0.1.0"
     }
   buildFeatures { compose = true }
@@ -24,6 +24,18 @@ compileOptions {
 kotlinOptions {
     jvmTarget = "17"
 }
+
+    // Stable CI debug signing is configured only when a private keystore is supplied.
+    val ciKeystorePath = System.getenv("ANDROID_DEBUG_KEYSTORE_PATH")
+    if (!ciKeystorePath.isNullOrBlank()) {
+        signingConfigs.create("ciDebug") {
+            storeFile = file(ciKeystorePath)
+            storePassword = System.getenv("ANDROID_DEBUG_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("ANDROID_DEBUG_KEY_ALIAS")
+            keyPassword = System.getenv("ANDROID_DEBUG_KEY_PASSWORD")
+        }
+        buildTypes.getByName("debug").signingConfig = signingConfigs.getByName("ciDebug")
+    }
 }
 dependencies {
     testImplementation("junit:junit:4.13.2")
