@@ -2257,17 +2257,17 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
                 Button(onClick={
                     val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Present","Admin",null)
                     correctionMessage=if(ok) "Historical attendance saved as Present." else "Check the date and student."
-                    if(ok) onChange()
+                    if(ok) { requestSchoolCloudSync(context); onChange() }
                 },modifier=Modifier.weight(1f)) { Text("Present") }
                 Button(onClick={
                     val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Absent","Admin",null)
                     correctionMessage=if(ok) "Historical attendance saved as Absent." else "Check the date and student."
-                    if(ok) onChange()
+                    if(ok) { requestSchoolCloudSync(context); onChange() }
                 },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFB3261E))) { Text("Absent") }
                 Button(onClick={
                     val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Late","Admin",null)
                     correctionMessage=if(ok) "Historical attendance saved as Late." else "Check the date and student."
-                    if(ok) onChange()
+                    if(ok) { requestSchoolCloudSync(context); onChange() }
                 },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFF0D6),contentColor=Color(0xFF9A5B00))) { Text("Late") }
             }
         }
