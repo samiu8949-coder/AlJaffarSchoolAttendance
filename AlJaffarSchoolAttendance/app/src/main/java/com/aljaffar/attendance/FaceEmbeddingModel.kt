@@ -3,12 +3,12 @@ package com.aljaffar.attendance
 import android.graphics.Bitmap
 
 /**
- * Adapter contract for a future, separately licensed on-device face embedding model.
+ * Adapter contract for the selected OpenCV Zoo on-device model pair.
  *
- * Implementations must return identity embeddings from an aligned face crop.
+ * SFace creates identity embeddings from a YuNet-aligned face crop.
  * ML Kit landmarks, tracking IDs, bounding boxes and raw pixels are NOT embeddings.
- * A model implementation must not be enabled until its exact weights, licence,
- * preprocessing, output dimension and device performance have been verified.
+ * The model weights and Android inference runtime are not bundled yet; keep
+ * recognition disabled until those assets are integrated and validated.
  */
 interface FaceEmbeddingModel {
     val modelId: String
@@ -26,10 +26,20 @@ enum class FaceModelAvailability {
     VALIDATED
 }
 
-/** Safe default: recognition remains unavailable until a real model is approved. */
+/**
+ * Model selection is recorded separately from deployment readiness.
+ * SFace: OpenCV Zoo face_recognition_sface_2021dec.onnx (Apache-2.0).
+ * YuNet: OpenCV Zoo face_detection_yunet_2023mar.onnx (MIT).
+ */
 object FaceRecognitionModelStatus {
-    const val SELECTED_MODEL_ID = ""
-    const val SELECTED_MODEL_VERSION = ""
+    const val SELECTED_MODEL_ID = "opencv-zoo-yunet-sface"
+    const val SELECTED_MODEL_VERSION = "yunet-2023mar+sface-2021dec"
+    const val DETECTOR_MODEL_FILE = "face_detection_yunet_2023mar.onnx"
+    const val RECOGNIZER_MODEL_FILE = "face_recognition_sface_2021dec.onnx"
+    const val RECOGNIZER_EMBEDDING_DIMENSION = 128
+
+    // Selection does not mean weights/runtime are present or validated.
+    const val MODEL_ASSETS_BUNDLED = false
     const val RECOGNITION_ENABLED = false
-    val availability = FaceModelAvailability.NOT_SELECTED
+    val availability = FaceModelAvailability.READY_FOR_VALIDATION
 }
