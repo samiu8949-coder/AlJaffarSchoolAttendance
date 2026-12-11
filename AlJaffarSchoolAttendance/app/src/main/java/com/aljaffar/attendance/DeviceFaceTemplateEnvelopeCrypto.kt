@@ -149,7 +149,7 @@ object DeviceFaceTemplateEnvelopeCrypto {
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
             )
                 .setKeySize(3072)
-                .setDigests(KeyProperties.DIGEST_SHA256)
+                .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA1)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
                 .setRandomizedEncryptionRequired(true)
                 .build()
@@ -158,7 +158,7 @@ object DeviceFaceTemplateEnvelopeCrypto {
     }
 
     private fun oaepSpec() = OAEPParameterSpec(
-        "SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT
+        "SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT
     )
 
     private fun aad(registration: String, className: String, consentAt: String, uid: String) =
