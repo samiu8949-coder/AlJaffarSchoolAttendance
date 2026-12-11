@@ -293,9 +293,10 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                 val devicePrefs = applicationContext.getSharedPreferences(
                     "school_biometric_device", Context.MODE_PRIVATE
                 )
-                val deviceId = devicePrefs.getString("device_id", null)
+                val deviceIdKey = "device_id_${user.uid}"
+                val deviceId = devicePrefs.getString(deviceIdKey, null)
                     ?: java.util.UUID.randomUUID().toString().also {
-                        devicePrefs.edit().putString("device_id", it).apply()
+                        devicePrefs.edit().putString(deviceIdKey, it).apply()
                     }
                 if (role == "teacher" && facePolicyEnabled) {
                     repository.registerBiometricDevice(
@@ -329,14 +330,23 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         embedding.fill(0f)
                     }
                 } else if (role == "admin" && facePolicyEnabled) {
-                    val devices = repository.fetchBiometricDevicesForAdmin(schoolId)
+                    val allDevices = repository.fetchBiometricDevicesForAdmin(schoolId)
                         .filter { it["active"] == true }
-                        .filter { device ->
-                            val updated = device["updatedAt"] as? com.google.firebase.Timestamp
-                            updated != null && System.currentTimeMillis() - updated.toDate().time <=
-                                30L * 24L * 60L * 60L * 1000L
-                        }
                         .sortedBy { "${it["uid"]}:${it["deviceId"]}" }
+                    val now = System.currentTimeMillis()
+                    val activeDevices = allDevices.filter { device ->
+                        val updated = device["updatedAt"] as? com.google.firebase.Timestamp
+                        updated != null && now - updated.toDate().time <= 7L * 24L * 60L * 60L * 1000L
+                    }
+                    for (device in allDevices) {
+                        val updated = device["updatedAt"] as? com.google.firebase.Timestamp
+                        if (updated == null || now - updated.toDate().time > 7L * 24L * 60L * 60L * 1000L) {
+                            val uid = device["uid"] as? String ?: continue
+                            val staleDeviceId = device["deviceId"] as? String ?: continue
+                            repository.deleteFaceTemplateEnvelopesForDevice(schoolId, uid, staleDeviceId)
+                        }
+                    }
+                    val devices = activeDevices
                     val localStudents = db.students().sortedBy { it.reg.trim().uppercase() }
                     val candidates = mutableListOf<Pair<Map<String, Any>, Student>>()
                     for (device in devices) {
