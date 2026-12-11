@@ -160,7 +160,6 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                 Text("School Admin face-recognition policy: ${if(consentSyncState[3] == "true") "ENABLED" else "DISABLED / NOT RECEIVED"}")
                 Text("Last Admin policy sync: ${consentSyncState[4]}")
                 Text("Teacher recognition requires fresh consent and Admin-policy sync within 30 minutes. Encrypted templates are sent separately to each authorized phone.")
-                Text("Teacher face recognition requires a successful guardian-consent sync within the last 30 minutes. Face templates are not transferred between phones.")
                 Text("Firebase account: $authEmail")
                 Text(claimStatus, color = if (claimsReady) Color(0xFF16834A) else Color(0xFFB45309))
                 Text(
