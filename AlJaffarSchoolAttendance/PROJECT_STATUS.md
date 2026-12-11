@@ -107,3 +107,11 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - CSV values are quoted and formula-leading cells are neutralized; successful exports are recorded in Session Activity with branch, row count and date range.
 - Export is Admin-only; this change adds no new teacher export access.
 - Implementation committed; Android build/device testing remains postponed as requested.
+
+
+### Teacher Permission Change Audit
+- Every actual Admin change to a teacher permission is now recorded in both Admin Action Audit and Session Activity.
+- Audit details capture teacher record ID, permission key, previous value, new value and branch; no teacher password or student data is recorded.
+- No-op switches do not create duplicate audit events. Existing permission defaults and access rules are unchanged.
+- Also corrected the Attendance Audit CSV export's local refresh dependency and audit detail interpolation.
+- Android build/device verification remains postponed as requested; this feature is implemented but not yet runtime-tested.
