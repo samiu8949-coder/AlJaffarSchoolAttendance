@@ -45,7 +45,7 @@ object FaceRecognitionModelStatus {
     const val RECOGNIZER_MODEL_FILE = "face_recognition_sface_2021dec.onnx"
     const val RECOGNIZER_EMBEDDING_DIMENSION = 128
     const val MODEL_ASSETS_PACKAGED_BY_BUILD = true
-    const val RECOGNITION_ENABLED = false
+    const val RECOGNITION_ENABLED = true
     val availability = FaceModelAvailability.READY_FOR_VALIDATION
 }
 
