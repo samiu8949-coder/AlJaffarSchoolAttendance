@@ -1591,12 +1591,16 @@ fun SchoolApp(initialDb: SchoolDb) {
                                             claims["cloudSyncEnabled"] == true &&
                                             schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}"))
                                         if(trustedAdmin) {
+                                            loginSecurityPrefs.edit().remove("admin_login_attempts").apply()
                                             loggedIn = true
                                             sessionPrefs.edit().putBoolean("session_active",true).remove("backgrounded_at").apply()
                                             db.recordSessionActivity("LOGIN","Admin",signedInUser?.email ?: username,"Trusted Firebase Admin sign-in")
                                             error = ""
                                         } else {
-                                            db.recordSessionActivity("FAILED_LOGIN","Admin",email,"Firebase sign-in succeeded but trusted Admin claims were missing or invalid")
+                                            val adminAttempts=loginSecurityPrefs.getInt("admin_login_attempts",0)+1
+                                            loginSecurityPrefs.edit().putInt("admin_login_attempts",adminAttempts).apply()
+                                            db.recordSessionActivity("FAILED_LOGIN","Admin",email,"Trusted Admin claims missing or invalid; attempt $adminAttempts")
+                                            if(adminAttempts>=3) db.recordSessionActivity("SUSPICIOUS_LOGIN","Admin",email,"Repeated failed Admin sign-ins: $adminAttempts consecutive attempts")
                                             FirebaseAuth.getInstance().signOut()
                                             error = "Admin Firebase account is not provisioned with trusted school Admin claims. Ask the project administrator to configure schoolId, role=admin and cloudSyncEnabled."
                                         }
@@ -1607,7 +1611,10 @@ fun SchoolApp(initialDb: SchoolDb) {
                                     }
                                 } else {
                                     isLoading = false
-                                    db.recordSessionActivity("FAILED_LOGIN","Admin",email,"Firebase authentication failed")
+                                    val adminAttempts=loginSecurityPrefs.getInt("admin_login_attempts",0)+1
+                                    loginSecurityPrefs.edit().putInt("admin_login_attempts",adminAttempts).apply()
+                                    db.recordSessionActivity("FAILED_LOGIN","Admin",email,"Firebase authentication failed; consecutive attempt $adminAttempts")
+                                    if(adminAttempts>=3) db.recordSessionActivity("SUSPICIOUS_LOGIN","Admin",email,"Repeated failed Admin sign-ins: $adminAttempts consecutive attempts")
                                     FirebaseAuth.getInstance().signOut()
                                     val authFailure = task.exception
                                     val authCode = (authFailure as? com.google.firebase.auth.FirebaseAuthException)?.errorCode
