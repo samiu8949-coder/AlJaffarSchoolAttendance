@@ -217,7 +217,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                 val allowed = roster.mapNotNull { it["className"] as? String }.toSet()
                 db.mergeCloudStudents(roster, allowed)
             } else if (role == "teacher" && studentSyncEnabled) {
-                db.mergeCloudStudents(roster, assignedClasses, reconcileMissing = true)
+                db.mergeCloudStudents(roster, assignedClasses, reconcileMissing = roster.isNotEmpty())
             }
             if (studentSyncEnabled) {
                 applicationContext.getSharedPreferences(
