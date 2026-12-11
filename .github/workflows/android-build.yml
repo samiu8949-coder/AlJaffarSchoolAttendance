@@ -73,7 +73,19 @@ jobs:
           ANDROID_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_DEBUG_KEY_PASSWORD }}
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease
+          # Retry transient Maven Central HTTP 429 responses with bounded backoff.
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --max-workers=2 testDebugUnitTest assembleDebug assembleRelease; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 45))
+              echo "Gradle attempt $attempt failed; retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          echo "::error::Android build failed after three attempts. Inspect Gradle output above."
+          exit 1
       - name: Upload release candidate APK
         uses: actions/upload-artifact@v4
         with:
