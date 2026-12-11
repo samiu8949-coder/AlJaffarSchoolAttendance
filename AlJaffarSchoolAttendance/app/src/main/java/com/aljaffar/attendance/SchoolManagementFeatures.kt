@@ -166,6 +166,12 @@ fun SchoolDb.parentMessageHistory(limit:Int=100):List<ParentMessageLog> {
     }
     return out
 }
+/** Records a staff-confirmed send only after the staff member has sent the SMS externally. */
+fun SchoolDb.confirmParentMessageSent(messageId:Long):Boolean {
+    if(messageId<=0L) return false
+    val values=ContentValues().apply { put("state","SENT_CONFIRMED") }
+    return writableDatabase.update("parent_message_log",values,"id=? AND state='DRAFTED'",arrayOf(messageId.toString()))==1
+}
 
 @Composable
 fun SchoolCalendarPage(db:SchoolDb,onChange:()->Unit) {
@@ -367,40 +373,80 @@ fun ParentNotificationCenterPage(db:SchoolDb) {
     val context=LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
     var feedback by remember { mutableStateOf("") }
-    val history=remember(refresh) { db.parentMessageHistory() }
+    var query by remember { mutableStateOf("") }
+    var selectedToConfirm by remember { mutableLongStateOf(-1L) }
+    val history=remember(refresh) { db.parentMessageHistory(300) }
+    val filtered=remember(history,query) {
+        history.filter { query.isBlank() || it.studentName.contains(query,true) || it.phone.contains(query,true) || it.state.contains(query,true) }
+    }
+    val absent=remember(refresh) { db.students().filter { it.phone.isNotBlank() && db.status(it.id)=="Absent" } }
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        Text("Parent Notifications",fontSize=21.sp,fontWeight=FontWeight.Bold)
-        Text("Parent SMS drafts and history. The phone's messaging app is used for staff review; automatic SMS gateway delivery is not enabled.")
-        val absent=remember(refresh) { db.students().filter { it.phone.isNotBlank() && db.status(it.id)=="Absent" } }
+        Text("Parent SMS Communication History",fontSize=21.sp,fontWeight=FontWeight.Bold)
+        Text("Each parent message is saved separately. Open the phone SMS app, review and send it yourself. Delivery is not automatically verified.")
         Button(onClick={
-            var opened=0
+            var saved=0
             absent.forEach { student ->
                 val msg="AL JAFFAR PUBLIC SCHOOL: ${student.name} is marked ABSENT today. Please contact the school if this is unexpected."
-                if(db.logParentMessage(student,msg)) opened++
+                if(db.logParentMessage(student,msg)) saved++
             }
-            if(absent.isNotEmpty()) {
-                val recipients=absent.map{it.phone.trim()}.distinct()
-                runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:"+recipients.joinToString(";"))).putExtra("sms_body","AL JAFFAR PUBLIC SCHOOL: Your child is marked ABSENT today. Please contact the school for details.")) }
-                    .onFailure { Toast.makeText(context,"Could not open the SMS app.",Toast.LENGTH_SHORT).show() }
-            }
-            feedback="$opened absent-parent message(s) saved as drafts. Review and send from your messaging app."
+            feedback="$saved individual absent-parent SMS draft(s) saved. Open each draft below to review and send."
             refresh++
-        },enabled=absent.isNotEmpty(),modifier=Modifier.fillMaxWidth()) { Text("Prepare absent-parent messages (${absent.size})") }
-        if(feedback.isNotBlank()) Text(feedback,color=MaterialTheme.colorScheme.primary)
-        Text("Recent message history",fontWeight=FontWeight.Bold)
-        LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-            items(history,key={it.id}) { item ->
-                Card { Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                    Text(item.studentName,fontWeight=FontWeight.Bold)
-                    Text(item.phone)
+        },enabled=absent.isNotEmpty(),modifier=Modifier.fillMaxWidth()) {
+            Text("Create absent-parent drafts (${absent.size})")
+        }
+        OutlinedTextField(query,{query=it},label={Text("Search parent, phone or status")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        if(feedback.isNotBlank()) Text(feedback,color=MaterialTheme.colorScheme.primary,fontSize=12.sp)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+            Text("Message history",fontWeight=FontWeight.Bold)
+            Text("${filtered.size} records",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if(filtered.isEmpty()) Text("No matching parent messages.")
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.weight(1f,false)) {
+            items(filtered,key={it.id}) { item ->
+                Card { Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.studentName,fontWeight=FontWeight.Bold)
+                            Text(item.phone,fontSize=12.sp)
+                        }
+                        AssistChip(onClick={},label={Text(if(item.state=="SENT_CONFIRMED") "Staff confirmed sent" else "Draft")})
+                    }
                     Text(item.message,fontSize=12.sp)
-                    Text("${item.createdAt} • ${item.state}",fontSize=10.sp)
+                    Text(item.createdAt,fontSize=10.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(item.state=="DRAFTED") {
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick={
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:"+item.phone.trim())).putExtra("sms_body",item.message))
+                                }.onFailure { Toast.makeText(context,"Could not open the SMS app.",Toast.LENGTH_SHORT).show() }
+                            },modifier=Modifier.weight(1f)) { Icon(Icons.Default.Message,null);Text("Open SMS") }
+                            Button(onClick={selectedToConfirm=item.id},modifier=Modifier.weight(1f)) { Text("Mark sent") }
+                        }
+                    } else {
+                        Text("Marked sent by staff • delivery receipt not available",fontSize=11.sp,color=MaterialTheme.colorScheme.primary)
+                    }
                 } }
             }
         }
     }
+    if(selectedToConfirm>0L) {
+        AlertDialog(
+            onDismissRequest={selectedToConfirm=-1L},
+            title={Text("Confirm SMS was sent?")},
+            text={Text("Only confirm if you already pressed Send in your messaging app. This records a staff confirmation; it does not verify delivery by the mobile network.")},
+            confirmButton={
+                TextButton(onClick={
+                    if(db.confirmParentMessageSent(selectedToConfirm)) {
+                        feedback="Message marked as sent by staff."
+                        refresh++
+                    } else feedback="This draft could not be updated. Refresh and try again."
+                    selectedToConfirm=-1L
+                }) { Text("Yes, sent") }
+            },
+            dismissButton={TextButton(onClick={selectedToConfirm=-1L}) { Text("Cancel")}}
+        )
+    }
 }
-
 
 @Composable
 fun TeacherCorrectionRequestPage(db:SchoolDb,teacherId:Long) {
