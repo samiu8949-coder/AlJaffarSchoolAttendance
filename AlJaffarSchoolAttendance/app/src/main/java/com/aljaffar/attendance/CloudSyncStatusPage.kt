@@ -51,7 +51,11 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
         val result = prefs.getString("consent_last_result", "NOT_RUN")
         val date = if (syncedAt > 0L) java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
             .format(java.util.Date(syncedAt)) else "Never"
-        Triple(enabled, result ?: "NOT_RUN", date)
+        val policyEnabled = prefs.getBoolean("biometric_policy_enabled", false)
+        val policyAt = prefs.getLong("biometric_policy_last_success_epoch_ms", 0L)
+        val policyDate = if (policyAt > 0L) java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
+            .format(java.util.Date(policyAt)) else "Never"
+        listOf(enabled.toString(), result ?: "NOT_RUN", date, policyEnabled.toString(), policyDate)
     }
 
 
@@ -151,8 +155,11 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                 Text("Pending sync records: $pending")
                 Text("Failed sync records: $failed")
                 Text("Last student roster download: $lastRosterSyncText")
-                Text("Guardian consent sync: ${if(consentSyncState.first) consentSyncState.second else "Not authorized by Firebase Admin policy"}")
-                Text("Last consent sync: ${consentSyncState.third}")
+                Text("Guardian consent sync: ${if(consentSyncState[0] == "true") consentSyncState[1] else "Not authorized by Firebase Admin policy"}")
+                Text("Last consent sync: ${consentSyncState[2]}")
+                Text("School Admin face-recognition policy: ${if(consentSyncState[3] == "true") "ENABLED" else "DISABLED / NOT RECEIVED"}")
+                Text("Last Admin policy sync: ${consentSyncState[4]}")
+                Text("Teacher recognition requires fresh consent and Admin-policy sync within 30 minutes. Encrypted templates are sent separately to each authorized phone.")
                 Text("Teacher face recognition requires a successful guardian-consent sync within the last 30 minutes. Face templates are not transferred between phones.")
                 Text("Firebase account: $authEmail")
                 Text(claimStatus, color = if (claimsReady) Color(0xFF16834A) else Color(0xFFB45309))
