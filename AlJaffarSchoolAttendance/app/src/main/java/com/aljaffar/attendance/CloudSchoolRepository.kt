@@ -315,9 +315,20 @@ class CloudSchoolRepository(
                 "updatedBy" to user.uid,
                 "schemaVersion" to 1
             )
-            schoolDocument(schoolId).collection("faceConsents")
-                .document(documentId).set(data, SetOptions.merge()).await()
-            written++
+            val reference = schoolDocument(schoolId).collection("faceConsents").document(documentId)
+            val existing = reference.get().await().data
+            val unchanged = existing != null &&
+                existing["registrationNumber"] == data["registrationNumber"] &&
+                existing["className"] == data["className"] &&
+                existing["guardianName"] == data["guardianName"] &&
+                existing["relationship"] == data["relationship"] &&
+                existing["consentStatus"] == data["consentStatus"] &&
+                existing["recordedAt"] == data["recordedAt"] &&
+                existing["schemaVersion"] == 1
+            if (!unchanged) {
+                reference.set(data, SetOptions.merge()).await()
+                written++
+            }
         }
         return written
     }
