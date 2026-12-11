@@ -36,6 +36,8 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 
 - Admin Settings > Database Integrity runs a read-only SQLite `PRAGMA quick_check` for the selected local branch on an IO thread, displays the returned status/details and check time, and supports manual re-check. It does not repair data or verify photos, encrypted backup archives, or cloud consistency; this source change still requires the postponed regression/device testing.
 
+- Successful Admin student CSV and XLSX exports now add local Session Activity audit entries with export format, active branch and exported row count. The audit stores no student names, identifiers, phone numbers or file contents; records remain local to the selected branch/device.
+
 ### Multi-branch operation
 - Admin can register branches and select the active branch before login.
 - Each branch uses a separate SQLite database and a separate private photo directory; students, teachers, attendance, calendar, corrections, academic sessions, message drafts, and reports are isolated by branch.
