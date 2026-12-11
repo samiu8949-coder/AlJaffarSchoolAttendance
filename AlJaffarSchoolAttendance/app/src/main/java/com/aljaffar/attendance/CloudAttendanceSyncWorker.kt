@@ -309,6 +309,9 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                     )
                     val envelopes = repository.fetchFaceTemplateEnvelopesForDevice(schoolId, deviceId)
                     val localStudents = db.students().associateBy { it.reg.trim().uppercase() }
+                    val versionPrefs = applicationContext.getSharedPreferences(
+                        "school_biometric_template_versions", Context.MODE_PRIVATE
+                    )
                     for (record in envelopes) {
                         val registration = (record["registrationNumber"] as? String)?.uppercase() ?: continue
                         val className = record["className"] as? String ?: continue
@@ -318,6 +321,9 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         if (className !in assignedClasses || student.grade.trim() != className) continue
                         val consent = db.faceConsent(student.id) ?: continue
                         if (consent[2] != "CONSENTED" || consent[3] != consentAt) continue
+                        val templateVersion = record["templateVersion"] as? String ?: continue
+                        if (versionPrefs.getString("version_$registration", "") == templateVersion &&
+                            db.loadFaceEmbedding(student.id) != null) continue
                         val envelope = DeviceFaceTemplateEnvelopeCrypto.Envelope(
                             record["iv"] as? String ?: continue,
                             record["wrappedKey"] as? String ?: continue,
@@ -331,6 +337,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                             throw IllegalStateException("Could not store the encrypted template on this phone.")
                         }
                         embedding.fill(0f)
+                        versionPrefs.edit().putString("version_$registration", templateVersion).apply()
                     }
                 } else if (role == "admin" && facePolicyEnabled) {
                     val allDevices = repository.fetchBiometricDevicesForAdmin(schoolId)
