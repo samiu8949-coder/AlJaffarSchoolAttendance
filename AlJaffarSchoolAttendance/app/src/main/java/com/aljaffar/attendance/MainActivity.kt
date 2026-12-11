@@ -1764,6 +1764,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Settings" -> if(role=="Admin") SettingsHubPage(onNavigate={ destination -> navigateTo(destination); refresh++ }) else AccessDenied()
                     "Attendance Timing" -> if(role=="Admin") AttendanceTimingPage() else AccessDenied()
+                    "Session Security" -> if(role=="Admin") SessionSecurityPage() else AccessDenied()
                     "Historical Attendance Correction" -> if(role=="Admin") HistoricalAttendanceCorrectionPage(db,refresh,{refresh++}) else AccessDenied()
                     "Face Scan" -> if(role=="Admin" || db.permission(teacherId,"attendance")) FaceCameraScreen(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db,role,teacherId,refresh) else AccessDenied()
@@ -1829,6 +1830,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             "Parent Notifications" to "Parent communication settings"
         ),
         "Backup & Security" to listOf(
+            "Session Security" to "Configure automatic logout after app inactivity",
             "Backup" to "Create or restore an encrypted school backup",
             "Face Enroll" to "School-authorized face attendance setup",
             "Biometric Privacy" to "Biometric data privacy and retention",
@@ -1879,6 +1881,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                                     "Attendance Timing"->Icons.Default.Schedule
                                     "Camera Configuration"->Icons.Default.Videocam
                                     "Notifications","Parent Notifications"->Icons.Default.Notifications
+                                    "Session Security"->Icons.Default.Lock
                                     "Backup"->Icons.Default.Backup
                                     "Face Enroll"->Icons.Default.Face
                                     "Biometric Privacy"->Icons.Default.Security
@@ -2789,5 +2792,35 @@ fun BackupRestorePage(db: SchoolDb) {
         if(busy) CircularProgressIndicator()
         if(message.isNotBlank()) Text(message,color=if(message.contains("successful") || message.contains("saved")) Green else Color.Red)
         Text("Backup mein school database aur app ke private storage mein copied student/teacher photos encrypted form mein shamil hoti hain. Biometric face templates portable backup mein shamil nahi hote because Android Keystore keys device-bound hain; restore ke baad face enrollment dobara karni hogi. Purane database-only backups bhi restore kiye ja sakte hain; un mein photos shamil nahi hotin.",fontSize=12.sp,color=Color.Gray)
+    }
+}
+
+
+@Composable fun SessionSecurityPage() {
+    val context=LocalContext.current
+    val prefs=remember { context.getSharedPreferences("school_session_security",Context.MODE_PRIVATE) }
+    var selectedMinutes by remember { mutableStateOf((prefs.getLong("timeout_ms",5L*60L*1000L)/60_000L).coerceIn(1L,60L).toString()) }
+    var saved by remember { mutableStateOf(false) }
+    val choices=listOf("5","10","15","30")
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        Text("Session Security",fontSize=23.sp,fontWeight=FontWeight.Bold,color=Blue)
+        Text("Agar app background mein selected duration se zyada rahe, Admin aur Teacher session expire ho jayega. App dobara kholne par login zaroori hoga.",fontSize=14.sp,color=Color.Gray)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Text("Automatic logout timeout",fontWeight=FontWeight.SemiBold)
+                choices.forEach { minutes ->
+                    Row(Modifier.fillMaxWidth().clickable { selectedMinutes=minutes;saved=false }.padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
+                        RadioButton(selected=selectedMinutes==minutes,onClick={selectedMinutes=minutes;saved=false})
+                        Text("$minutes minutes",modifier=Modifier.padding(start=8.dp))
+                    }
+                }
+                Button(onClick={
+                    prefs.edit().putLong("timeout_ms",selectedMinutes.toLong()*60_000L).apply()
+                    saved=true
+                },modifier=Modifier.fillMaxWidth()) { Text("Save timeout") }
+                if(saved) Text("Session timeout setting saved.",color=Green,fontSize=13.sp)
+                Text("Default: 5 minutes. This setting applies when the app is sent to the background; it does not log out users during active use.",fontSize=12.sp,color=Color.Gray)
+            }
+        }
     }
 }
