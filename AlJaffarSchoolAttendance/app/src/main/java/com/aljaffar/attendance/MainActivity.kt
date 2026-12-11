@@ -2852,3 +2852,32 @@ fun BackupRestorePage(db: SchoolDb) {
         }
     }
 }
+
+@Composable fun SessionActivityPage(db:SchoolDb) {
+    var search by remember { mutableStateOf("") }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    val entries=remember(refreshKey) { db.recentSessionActivity(500) }
+    val filtered=remember(entries,search) { if(search.isBlank()) entries else entries.filter { it.contains(search.trim(),ignoreCase=true) } }
+    Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text("Session Activity",fontSize=22.sp,fontWeight=FontWeight.Bold)
+        Text("Is device aur selected branch ki recent sign-in, logout aur session-expiry history. Latest 500 entries.",fontSize=12.sp,color=Color.Gray)
+        OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth(),label={Text("Search event, role or username")},singleLine=true)
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Showing ${filtered.size} of ${entries.size}",modifier=Modifier.weight(1f),fontSize=12.sp,color=Color.Gray)
+            OutlinedButton(onClick={refreshKey++}) { Icon(Icons.Default.Refresh,null);Text("Refresh") }
+        }
+        if(filtered.isEmpty()) Text(if(entries.isEmpty()) "No session activity recorded yet. New events will appear after sign-in." else "No matching entries.",color=Color.Gray,modifier=Modifier.padding(12.dp))
+        else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            items(filtered) { entry ->
+                val parts=entry.split(" • ",limit=5)
+                Card { Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                    Text(parts.getOrElse(1){"Session event"}.replace('_',' '),fontWeight=FontWeight.Bold)
+                    Text("${parts.getOrElse(2){""}} • ${parts.getOrElse(3){""}}",fontSize=12.sp)
+                    Text(parts.getOrElse(4){""},fontSize=12.sp,color=Color.Gray)
+                    Text(parts.getOrElse(0){""},fontSize=11.sp,color=Color.Gray)
+                } }
+            }
+        }
+    }
+}
+
