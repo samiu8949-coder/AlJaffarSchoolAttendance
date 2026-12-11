@@ -158,6 +158,22 @@ service cloud.firestore {
         allow delete: if schoolAdmin(schoolId);
       }
 
+      match /biometricPolicy/{policyId} {
+        allow get: if schoolMember(schoolId);
+        allow list: if schoolAdmin(schoolId);
+        allow create, update: if schoolAdmin(schoolId)
+          && request.auth.token.biometricSyncEnabled == true
+          && policyId == 'current'
+          && request.resource.data.keys().hasOnly([
+            'faceRecognitionEnabled', 'updatedBy', 'updatedAt', 'schemaVersion'
+          ])
+          && request.resource.data.faceRecognitionEnabled is bool
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.schemaVersion == 1;
+        allow delete: if false;
+      }
+
       match /biometricDevices/{deviceDocumentId} {
         // Only the owner can register/update its own public key. The private key
         // remains inside that phone's Android Keystore. Admin can list device keys.
