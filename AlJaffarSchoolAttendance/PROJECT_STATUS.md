@@ -14,7 +14,7 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 
 ### Attendance and school records
 - Offline-first local SQLite records for students, teachers and daily attendance.
-- Admin and Teacher roles, teacher permission controls, and local teacher password hashing with PBKDF2-HMAC-SHA256; legacy plaintext passwords are upgraded after successful login.
+- Admin and Teacher roles, teacher permission controls, and local teacher password hashing with PBKDF2-HMAC-SHA256; legacy plaintext passwords are upgraded after successful login. New teacher-chosen passwords must be at least 10 characters and include uppercase, lowercase, a number and a special character; existing credentials remain usable until changed.
 - Teacher account screen, password change, first-login password change flow and Admin-controlled account/permission management.
 - Present, Late and Absent statuses; date/class-filtered history, student reports, monthly calendar, attendance percentages and low-attendance indicator.
 - Configurable automatic absence cutoff, default **9:00 AM**. Foreground and WorkManager paths use transactional marking to avoid duplicate absence entries. WorkManager timing is inexact and Android may delay execution.
