@@ -536,9 +536,16 @@ class CloudSchoolRepository(
         assignedClassIds: List<String>
     ): List<Map<String, Any>> {
         validateSchoolId(schoolId)
-        requireSignedInUid()
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before downloading students.")
+        val claims = user.getIdToken(true).await().claims
+        require(claims["role"] == "teacher" && claims["cloudSyncEnabled"] == true &&
+            claims["studentCloudSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            "This teacher account is not authorized for student-directory synchronization."
+        }
         val classes = assignedClassIds.map(String::trim).filter(String::isNotEmpty).distinct()
-        require(classes.isNotEmpty() && classes.size <= 30 && classes.all { it.length <= 80 }) {
+        val trustedClasses = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
+        require(classes.isNotEmpty() && classes.size <= 30 && classes.all { it.length <= 80 } &&
+            classes.toSet() == trustedClasses) {
             "The assigned class list is invalid for a Firestore query."
         }
         val snapshot = schoolDocument(schoolId).collection("students")
