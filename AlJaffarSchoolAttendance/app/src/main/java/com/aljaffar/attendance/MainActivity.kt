@@ -272,7 +272,7 @@ data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val mar
 data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int,val late:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else (present+late)*100.0/markedDays }
 
-class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=if(branchId=="main") "aljaffar_school.db" else "aljaffar_branch_$branchId.db") : SQLiteOpenHelper(ctx.applicationContext, dbFileName, null, 18) {
+class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=if(branchId=="main") "aljaffar_school.db" else "aljaffar_branch_$branchId.db") : SQLiteOpenHelper(ctx.applicationContext, dbFileName, null, 19) {
     private val context: Context = ctx.applicationContext
     val photoDirectoryName:String = if(branchId=="main") "school_photos" else "school_photos_$branchId"
     override fun onConfigure(db: SQLiteDatabase) {
@@ -292,6 +292,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         db.execSQL("CREATE TABLE attendance(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, day TEXT, status TEXT, marked_at TEXT, UNIQUE(student_id,day))")
         db.execSQL("CREATE TABLE teacher_permissions(teacher_id INTEGER PRIMARY KEY, attendance INTEGER NOT NULL DEFAULT 1, students INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0, sms INTEGER NOT NULL DEFAULT 0, teacher_manage INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(teacher_id) REFERENCES teachers(id) ON DELETE CASCADE)")
         db.execSQL("CREATE TABLE attendance_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, student_name TEXT, day TEXT, old_status TEXT, new_status TEXT, changed_at TEXT, actor_role TEXT, teacher_id INTEGER)")
+        db.execSQL("CREATE TABLE admin_action_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', actor_role TEXT NOT NULL DEFAULT 'Admin', changed_at TEXT NOT NULL)")
         db.execSQL("CREATE TABLE face_consent(student_id INTEGER PRIMARY KEY, guardian_name TEXT NOT NULL, relationship TEXT NOT NULL, consent_status TEXT NOT NULL, recorded_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE face_templates(student_id INTEGER PRIMARY KEY, iv BLOB NOT NULL, encrypted_embedding BLOB NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL UNIQUE, student_id INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, marked_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
@@ -335,10 +336,27 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
             db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_conflict_pending ON attendance_conflicts(student_id,day) WHERE state='PENDING'")
         }
         if (oldVersion < 17) db.execSQL("ALTER TABLE attendance_conflicts ADD COLUMN cloud_published INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 19) db.execSQL("CREATE TABLE IF NOT EXISTS admin_action_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', actor_role TEXT NOT NULL DEFAULT 'Admin', changed_at TEXT NOT NULL)")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
         createSchoolPerformanceIndexes(db)
     }
 
+    fun recordAdminAction(action:String,targetType:String,targetId:String,detail:String=""):Boolean {
+        if(action.isBlank() || targetType.isBlank() || targetId.isBlank()) return false
+        val values=ContentValues().apply {
+            put("action",action.take(80));put("target_type",targetType.take(40));put("target_id",targetId.take(120))
+            put("detail",detail.take(500));put("actor_role","Admin")
+            put("changed_at",SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date()))
+        }
+        return writableDatabase.insert("admin_action_audit",null,values)!=-1L
+    }
+    fun recentAdminActions(limit:Int=100):List<String> {
+        val out=mutableListOf<String>()
+        readableDatabase.rawQuery("SELECT changed_at,action,target_type,target_id,detail FROM admin_action_audit ORDER BY id DESC LIMIT ?",arrayOf(limit.coerceIn(1,500).toString())).use {
+            while(it.moveToNext()) out.add(listOf(it.getString(0),it.getString(1),it.getString(2),it.getString(3),it.getString(4)).joinToString(" • "))
+        }
+        return out
+    }
     fun saveFaceConsent(studentId:Long, guardian:String, relationship:String, consent:Boolean):Boolean {
         if(guardian.isBlank() || relationship.isBlank()) return false
         val values=ContentValues().apply {
@@ -944,7 +962,9 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     }
     fun archiveStudent(id:Long):Boolean {
         val v=ContentValues().apply { put("active",0) }
-        return writableDatabase.update("students",v,"id=?",arrayOf(id.toString()))>0
+        val changed=writableDatabase.update("students",v,"id=?",arrayOf(id.toString()))>0
+        if(changed) recordAdminAction("ARCHIVE_STUDENT","STUDENT",id.toString())
+        return changed
     }
     fun importStudents(rows:List<List<String>>):Int {
         var imported=0
@@ -1072,6 +1092,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         try {
             writableDatabase.delete("teacher_permissions","teacher_id=?",arrayOf(id.toString()))
             writableDatabase.delete("teachers","id=?",arrayOf(id.toString()))
+            recordAdminAction("DELETE_TEACHER","TEACHER",id.toString())
             writableDatabase.setTransactionSuccessful()
         } finally { writableDatabase.endTransaction() }
         if(old.isNotBlank()) cleanupPhotoIfUnreferenced(old)
@@ -1080,6 +1101,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         lastTemporaryTeacherPassword = generateTemporaryTeacherPassword()
         val values=ContentValues().apply { put("password",TeacherPassword.hash(lastTemporaryTeacherPassword));put("password_change_required",1) }
         val changed = writableDatabase.update("teachers",values,"id=?",arrayOf(id.toString())) > 0
+        if(changed) recordAdminAction("RESET_TEACHER_PASSWORD","TEACHER",id.toString(),"Temporary password issued; change required")
         if(!changed) lastTemporaryTeacherPassword = ""
         return changed
     }
