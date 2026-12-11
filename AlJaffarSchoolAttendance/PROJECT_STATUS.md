@@ -133,12 +133,15 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - Android build/device testing remains postponed as requested; implementation is not yet runtime-verified.
 
 
-### Face recognition model selection — integration pending
-- Selected the OpenCV Zoo model pair for offline inference: YuNet `face_detection_yunet_2023mar.onnx` for face detection/alignment and SFace `face_recognition_sface_2021dec.onnx` for identity embeddings. SFace's model directory declares Apache-2.0; YuNet's model directory separately declares MIT (do not apply SFace's Apache licence to YuNet). Preserve both licence notices when redistributing.
-- Updated the model adapter metadata and Admin-facing model foundation screen to distinguish model selection from actual installation. The UI explicitly reports that weights are not bundled and recognition remains disabled.
-- Not yet implemented: ONNX asset packaging, Android OpenCV DNN runtime, five-landmark alignment/inference, checksum verification, device performance/accuracy validation, child-age false-match evaluation, presentation-attack resistance, and teacher-confirmed attendance write.
-- Guardian consent and withdrawal remain mandatory; Admin authorization does not substitute for guardian consent. Uncertain/ambiguous matches must never create attendance.
-- No paid API or subscription is introduced. Build and device testing remain postponed as requested.
+### Offline YuNet + SFace model pair — source implementation added
+- Selected and implemented the two-part offline pipeline: YuNet `face_detection_yunet_2023mar.onnx` for face detection/five landmarks and SFace `face_recognition_sface_2021dec.onnx` for aligned 128-dimensional identity embeddings.
+- Gradle downloads both exact files from pinned OpenCV Zoo revision `48b10fa505aeb51fbd127fc60a5c660040e823b7`, verifies SHA-256, and packages them into generated APK assets. APK build needs internet if the files are not cached; inference on the installed phone is offline.
+- YuNet SHA-256 `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`; model-directory licence MIT. SFace SHA-256 `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79`; model-directory licence Apache-2.0. Both notices are included in the app assets and repository.
+- Added OpenCV Android `4.10.0` dependency and `OpenCvYuNetSFaceEmbeddingModel`, which verifies the packaged assets again, requires exactly one detected face, uses YuNet's five landmarks for SFace alignment, and returns a finite 128-value embedding.
+- This is an inference adapter only; it is not connected to student enrollment, the matcher, Admin enable/disable controls, or attendance writes. Face identity recognition remains disabled.
+- Guardian consent and withdrawal remain mandatory. Admin authorization does not replace guardian consent. Uncertain, multiple-face, no-face, missing-model, and inference-error cases fail closed.
+- Still outstanding: compile/APK packaging verification, device inference and performance checks, child-age false-match evaluation, calibrated thresholds, presentation-attack/liveness protection, consent-gated template enrollment, secure Admin-to-teacher template distribution, and teacher-confirmed attendance integration.
+- No paid API or subscription is introduced. Build and tests remain postponed as requested; no build/tests were run for this update.
 
 
 ### Offline YuNet + SFace implementation (source added; verification pending)
