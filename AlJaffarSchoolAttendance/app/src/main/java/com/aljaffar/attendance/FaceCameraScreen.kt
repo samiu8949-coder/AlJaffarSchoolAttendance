@@ -72,7 +72,7 @@ import kotlinx.coroutines.tasks.await
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-private fun loadOrientedPreviewBitmap(context: android.content.Context, uri: android.net.Uri): Bitmap {
+internal fun loadOrientedPreviewBitmap(context: android.content.Context, uri: android.net.Uri): Bitmap {
     val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it,null,bounds) }
         ?: error("Selected image could not be opened.")
