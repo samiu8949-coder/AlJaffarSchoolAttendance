@@ -53,6 +53,9 @@ import androidx.work.NetworkType
 import androidx.work.BackoffPolicy
 import androidx.work.WorkManager
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -137,6 +140,13 @@ private fun recoverInterruptedSchoolRestore(context: android.content.Context, da
 }
 
 class MainActivity : ComponentActivity() {
+    private val sessionPrefs by lazy { getSharedPreferences("school_session_security", MODE_PRIVATE) }
+    override fun onStop() {
+        if(sessionPrefs.getBoolean("session_active",false)) {
+            sessionPrefs.edit().putLong("backgrounded_at",System.currentTimeMillis()).apply()
+        }
+        super.onStop()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -1415,6 +1425,30 @@ fun SchoolApp(initialDb: SchoolDb) {
     var isLoading by remember { mutableStateOf(false) }
     var mustChangeTeacherPassword by remember { mutableStateOf(false) }
     val loginSecurityPrefs = remember { context.getSharedPreferences("school_login_security", android.content.Context.MODE_PRIVATE) }
+    val sessionPrefs = remember { context.getSharedPreferences("school_session_security",android.content.Context.MODE_PRIVATE) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner,sessionPrefs) {
+        val observer=LifecycleEventObserver { _,event ->
+            if(event==Lifecycle.Event.ON_RESUME && sessionPrefs.getBoolean("session_active",false)) {
+                val backgroundedAt=sessionPrefs.getLong("backgrounded_at",0L)
+                val timeoutMs=sessionPrefs.getLong("timeout_ms",5L*60L*1000L).coerceIn(60_000L,60L*60L*1000L)
+                if(backgroundedAt>0L && System.currentTimeMillis()-backgroundedAt>=timeoutMs) {
+                    sessionPrefs.edit().putBoolean("force_logout",true).remove("backgrounded_at").apply()
+                } else sessionPrefs.edit().remove("backgrounded_at").apply()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(Unit) {
+        if(sessionPrefs.getBoolean("force_logout",false)) {
+            sessionPrefs.edit().putBoolean("force_logout",false).putBoolean("session_active",false).remove("backgrounded_at").apply()
+            FirebaseAuth.getInstance().signOut()
+            loggedIn=false;role="Admin";teacherId=-1L;username="";password=""
+            mustChangeTeacherPassword=false;page="Home";pageHistory.clear();moreMenuExpanded=false
+            error="Your session expired after being in the background. Please sign in again."
+        }
+    }
     var selectedBranchId by remember { mutableStateOf(startupBranchId) }
     var branchMenuExpanded by remember { mutableStateOf(false) }
     val availableBranches = SchoolBranchRegistry.all(context)
@@ -1701,6 +1735,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                 onNavigate={ destination -> navigateTo(destination); refresh++ },
                 onLogout={
                     FirebaseAuth.getInstance().signOut()
+                    sessionPrefs.edit().putBoolean("session_active",false).remove("backgrounded_at").remove("force_logout").apply()
                     loggedIn=false
                     role="Admin"
                     teacherId=-1L
