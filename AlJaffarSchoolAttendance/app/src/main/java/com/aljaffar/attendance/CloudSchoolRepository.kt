@@ -322,6 +322,39 @@ class CloudSchoolRepository(
         return written
     }
 
+    /** Admin publishes the school-wide face-recognition master switch. */
+    suspend fun syncBiometricPolicy(schoolId: String, enabled: Boolean) {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before policy sync.")
+        val claims = user.getIdToken(true).await().claims
+        require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
+            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            "Only the trusted opted-in Admin can change school biometric policy."
+        }
+        schoolDocument(schoolId).collection("biometricPolicy").document("current").set(
+            hashMapOf(
+                "faceRecognitionEnabled" to enabled,
+                "updatedBy" to user.uid,
+                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                "schemaVersion" to 1
+            ), SetOptions.merge()
+        ).await()
+    }
+
+    /** Teacher devices read the centrally managed Admin switch. */
+    suspend fun fetchBiometricPolicyForTeacher(schoolId: String): Boolean? {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before policy download.")
+        val claims = user.getIdToken(true).await().claims
+        require(claims["role"] == "teacher" && claims["cloudSyncEnabled"] == true &&
+            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            "This teacher account is not authorized to read school biometric policy."
+        }
+        val data = schoolDocument(schoolId).collection("biometricPolicy")
+            .document("current").get().await().data ?: return null
+        return data["faceRecognitionEnabled"] as? Boolean
+    }
+
     /** Register the signed-in teacher phone's public key. Private keys never leave Android Keystore. */
     suspend fun registerBiometricDevice(
         schoolId: String,
