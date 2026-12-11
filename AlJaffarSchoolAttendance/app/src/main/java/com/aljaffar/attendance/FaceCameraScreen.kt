@@ -358,7 +358,7 @@ fun FaceCameraScreen(
                 try {
                     val adminSwitch = context.getSharedPreferences(
                         "school_biometric_settings", android.content.Context.MODE_PRIVATE
-                    ).getBoolean("face_recognition_enabled", false)
+                    ).getBoolean("face_recognition_enabled", true)
                     check(adminSwitch) { "School Admin has disabled face recognition on this device." }
                     val selectedIds=photoAssignments.toSortedMap().values.toList()
                     if (role == "Teacher") {
