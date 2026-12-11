@@ -2210,7 +2210,6 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             } }
         }
     }
-}
 
 @Composable
 fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->Unit) {
