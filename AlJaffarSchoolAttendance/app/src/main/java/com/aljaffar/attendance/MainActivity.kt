@@ -1612,6 +1612,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Settings" -> if(role=="Admin") SettingsHubPage(onNavigate={ destination -> navigateTo(destination); refresh++ }) else AccessDenied()
                     "Attendance Timing" -> if(role=="Admin") AttendanceTimingPage() else AccessDenied()
+                    "Historical Attendance Correction" -> if(role=="Admin") HistoricalAttendanceCorrectionPage(db,refresh,{refresh++}) else AccessDenied()
                     "Face Scan" -> if(role=="Admin" || db.permission(teacherId,"attendance")) FaceCameraScreen(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db,role,teacherId,refresh) else AccessDenied()
                     "Student Report" -> if(role=="Admin" || db.permission(teacherId,"reports")) StudentAttendanceReportPage(db,role,teacherId,refresh) else AccessDenied()
@@ -1667,6 +1668,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         ),
         "Attendance & Camera" to listOf(
             "Attendance Timing" to "Opening time and automatic absent cutoff",
+            "Historical Attendance Correction" to "Admin-only correction of saved attendance with audit trail",
             "Camera Configuration" to "Camera connection and configuration"
         ),
         "Notifications" to listOf(
@@ -2104,46 +2106,10 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     val statusById = remember(refreshKey,allStudents) { allStudents.associate { it.id to db.status(it.id) } }
     // Bulk absent messaging always covers the whole school, independent of the search filter.
     val absentStudents = allStudents.filter { statusById[it.id] == "Absent" && it.phone.isNotBlank() }
-    var correctionDay by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())) }
-    var correctionSearch by remember { mutableStateOf("") }
-    var correctionStudentId by remember { mutableLongStateOf(-1L) }
-    var correctionMessage by remember { mutableStateOf("") }
     Text("Daily Attendance",fontSize=22.sp,fontWeight=FontWeight.Bold)
     if(!attendanceWindowOpen) Text("Attendance marking is available only between the Admin-set start and stop times.",color=Orange,fontSize=12.sp)
     if(autoMarked>0) Text("$autoMarked unmarked students were automatically marked absent after the configured cut-off time.",color=Orange,fontSize=12.sp)
     Text(SimpleDateFormat("EEEE, dd MMM yyyy",Locale.getDefault()).format(Date()),color=Color.Gray)
-    if(role=="Admin") {
-        Card { Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("Historical Attendance Correction",fontWeight=FontWeight.Bold,fontSize=17.sp)
-            Text("Admin only • Correct a saved date; every change is recorded in the audit log.")
-            OutlinedTextField(correctionDay,{correctionDay=it},label={Text("Date (YYYY-MM-DD)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-            OutlinedTextField(correctionSearch,{correctionSearch=it;correctionStudentId=-1L},label={Text("Find student by name / registration")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-            val matches=allStudents.filter { correctionSearch.isNotBlank() && (it.name.contains(correctionSearch,true)||it.reg.contains(correctionSearch,true)) }.take(5)
-            matches.forEach { student ->
-                TextButton(onClick={correctionStudentId=student.id;correctionSearch=student.name},modifier=Modifier.fillMaxWidth()) { Text("${student.name} • ${student.grade} • ${student.reg}") }
-            }
-            if(correctionStudentId>0L) {
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Button(onClick={
-                        val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Present",role,if(role=="Teacher") teacherId else null)
-                        correctionMessage=if(ok) "Historical attendance saved as Present." else "Check the date and student."
-                        if(ok) onChange()
-                    },modifier=Modifier.weight(1f)) { Text("Set Present") }
-                    Button(onClick={
-                        val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Absent",role,if(role=="Teacher") teacherId else null)
-                        correctionMessage=if(ok) "Historical attendance saved as Absent." else "Check the date and student."
-                        if(ok) onChange()
-                    },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFB3261E))) { Text("Set Absent") }
-                    Button(onClick={
-                        val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Late",role,if(role=="Teacher") teacherId else null)
-                        correctionMessage=if(ok) "Historical attendance saved as Late." else "Check the date and student."
-                        if(ok) onChange()
-                    },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFF0D6),contentColor=Color(0xFF9A5B00))) { Text("Set Late") }
-                }
-            }
-            if(correctionMessage.isNotBlank()) Text(correctionMessage,color=MaterialTheme.colorScheme.primary,fontSize=12.sp)
-        } }
-    }
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
         var classExpanded by remember { mutableStateOf(false) }
         ExposedDropdownMenuBox(expanded=classExpanded,onExpandedChange={classExpanded=!classExpanded},modifier=Modifier.weight(1f)) {
@@ -2204,6 +2170,49 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                 }
             } }
         }
+    }
+}
+
+@Composable
+fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->Unit) {
+    val allStudents=remember(refreshKey) { db.students() }
+    var correctionDay by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())) }
+    var correctionSearch by remember { mutableStateOf("") }
+    var correctionStudentId by remember { mutableLongStateOf(-1L) }
+    var correctionMessage by remember { mutableStateOf("") }
+    val matches=remember(allStudents,correctionSearch) {
+        allStudents.filter { correctionSearch.isNotBlank() && (it.name.contains(correctionSearch,true) || it.reg.contains(correctionSearch,true) || it.bform.contains(correctionSearch,true)) }.take(8)
+    }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text("Historical Attendance Correction",fontSize=21.sp,fontWeight=FontWeight.Bold)
+        Text("Admin only • Correct a saved date. Every change is recorded in the attendance audit log.",fontSize=12.sp,color=Color.Gray)
+        OutlinedTextField(value=correctionDay,onValueChange={correctionDay=it},label={Text("Date (YYYY-MM-DD)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        OutlinedTextField(value=correctionSearch,onValueChange={correctionSearch=it;correctionStudentId=-1L},label={Text("Find by name, registration or B-Form")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        matches.forEach { student ->
+            TextButton(onClick={correctionStudentId=student.id;correctionSearch="${student.name} • ${student.reg}"},modifier=Modifier.fillMaxWidth()) {
+                Text("${student.name} • ${student.grade} • ${student.reg}")
+            }
+        }
+        if(correctionStudentId>0L) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Button(onClick={
+                    val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Present","Admin",null)
+                    correctionMessage=if(ok) "Historical attendance saved as Present." else "Check the date and student."
+                    if(ok) onChange()
+                },modifier=Modifier.weight(1f)) { Text("Present") }
+                Button(onClick={
+                    val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Absent","Admin",null)
+                    correctionMessage=if(ok) "Historical attendance saved as Absent." else "Check the date and student."
+                    if(ok) onChange()
+                },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFB3261E))) { Text("Absent") }
+                Button(onClick={
+                    val ok=db.correctAttendanceForDate(correctionStudentId,correctionDay,"Late","Admin",null)
+                    correctionMessage=if(ok) "Historical attendance saved as Late." else "Check the date and student."
+                    if(ok) onChange()
+                },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFF0D6),contentColor=Color(0xFF9A5B00))) { Text("Late") }
+            }
+        }
+        if(correctionMessage.isNotBlank()) Text(correctionMessage,color=MaterialTheme.colorScheme.primary,fontSize=12.sp)
     }
 }
 
