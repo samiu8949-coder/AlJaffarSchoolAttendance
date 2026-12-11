@@ -25,6 +25,32 @@ object SchoolBackup {
     private const val ARCHIVE_MARKER = "ALJAFFAR_ARCHIVE_V1"
 
     /**
+     * Verify the portable SQLite image before it is archived or installed.
+     * This catches malformed/truncated databases before replacing live school data.
+     */
+    private fun requireDatabaseIntegrity(database: ByteArray) {
+        require(database.isNotEmpty() && database.size <= 100 * 1024 * 1024) {
+            "School database is empty or exceeds the 100 MB validation limit."
+        }
+        val staged = File.createTempFile("aljaffar_integrity_", ".db")
+        try {
+            staged.writeBytes(database)
+            val sql = SQLiteDatabase.openDatabase(staged.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+            try {
+                val result = sql.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else "no result"
+                }
+                require(result.equals("ok", ignoreCase = true)) {
+                    "Backup database integrity check failed: $result"
+                }
+            } finally { sql.close() }
+        } catch (error: Throwable) {
+            if (error is IllegalArgumentException) throw error
+            throw IllegalArgumentException("Backup database is damaged or unreadable.", error)
+        } finally { staged.delete() }
+    }
+
+    /**
      * Keystore face-template keys are device-bound and cannot be restored on another
      * phone. Exclude encrypted templates from portable backups rather than shipping
      * unusable biometric records.
@@ -59,7 +85,9 @@ object SchoolBackup {
         require(database.isNotEmpty() && database.size <= 100 * 1024 * 1024) {
             "School database exceeds the 100 MB backup limit."
         }
+        requireDatabaseIntegrity(database)
         val portableDatabase=databaseWithoutFaceTemplates(database)
+        requireDatabaseIntegrity(portableDatabase)
         require(branchId.matches(Regex("[a-z0-9_-]{2,24}"))) { "Invalid backup branch identity." }
         val marker="$ARCHIVE_MARKER:$branchId".toByteArray(Charsets.UTF_8)
         var totalBytes=marker.size.toLong()+portableDatabase.size.toLong()
@@ -216,6 +244,7 @@ object SchoolBackup {
             require(hasManifest && hasDb) { "Invalid school backup archive." }
             // Also sanitize older archive files that may contain device-bound templates.
             databaseWithoutFaceTemplates(stagedDb.readBytes()).let { stagedDb.writeBytes(it) }
+            requireDatabaseIntegrity(stagedDb.readBytes())
             rebasePhotoUris(stagedDb,stagedPhotos,photoDirectory,photoDirectoryName)
 
             val hadOriginalDb = databaseFile.exists()
