@@ -434,12 +434,16 @@ class CloudSchoolRepository(
             val iv = item["iv"] as? String ?: continue
             val wrappedKey = item["wrappedKey"] as? String ?: continue
             val ciphertext = item["ciphertext"] as? String ?: continue
+            val targetKeyFingerprint = item["targetKeyFingerprint"] as? String ?: continue
+            val templateVersion = item["templateVersion"] as? String ?: continue
             require(uid.isNotBlank() && uid.length <= 128 &&
                 deviceId.matches(Regex("[A-Za-z0-9_-]{16,80}")) &&
                 registration.matches(Regex("[A-Za-z0-9_-]{1,100}")) &&
                 className.isNotBlank() && className.length <= 80 &&
                 consentAt.matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")) &&
-                iv.length <= 64 && wrappedKey.length <= 2048 && ciphertext.length <= 8192) {
+                iv.length <= 64 && wrappedKey.length <= 2048 && ciphertext.length <= 8192 &&
+                targetKeyFingerprint.matches(Regex("[a-f0-9]{64}")) &&
+                templateVersion.matches(Regex("[a-f0-9]{64}"))) {
                 "A face-template envelope contains invalid fields."
             }
             val canonical = listOf(uid, deviceId, registration.uppercase(Locale.US)).joinToString("|")
@@ -455,13 +459,28 @@ class CloudSchoolRepository(
                 "iv" to iv,
                 "wrappedKey" to wrappedKey,
                 "ciphertext" to ciphertext,
+                "targetKeyFingerprint" to targetKeyFingerprint,
+                "templateVersion" to templateVersion,
                 "updatedBy" to user.uid,
                 "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                 "schemaVersion" to 1
             )
-            schoolDocument(schoolId).collection("faceTemplateEnvelopes")
-                .document("envelope_$digest").set(data, SetOptions.merge()).await()
-            written++
+            val reference = schoolDocument(schoolId).collection("faceTemplateEnvelopes")
+                .document("envelope_$digest")
+            val existing = reference.get().await().data
+            val unchanged = existing != null &&
+                existing["targetUid"] == uid &&
+                existing["deviceId"] == deviceId &&
+                existing["registrationNumber"] == registration.uppercase(Locale.US) &&
+                existing["className"] == className &&
+                existing["consentRecordedAt"] == consentAt &&
+                existing["targetKeyFingerprint"] == targetKeyFingerprint &&
+                existing["templateVersion"] == templateVersion &&
+                existing["schemaVersion"] == 1
+            if (!unchanged) {
+                reference.set(data, SetOptions.merge()).await()
+                written++
+            }
         }
         return written
     }
