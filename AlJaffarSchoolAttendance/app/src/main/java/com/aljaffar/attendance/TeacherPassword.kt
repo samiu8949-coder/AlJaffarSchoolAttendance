@@ -13,6 +13,16 @@ object TeacherPassword {
     private const val DELIMITER = "\$"
     private val random = SecureRandom()
 
+    /** Returns a user-facing reason when a newly chosen password is too weak. */
+    fun validateNewPassword(password: String): String? {
+        if (password.length < 10) return "Password must contain at least 10 characters."
+        if (password.none { it.isUpperCase() }) return "Password must include at least one uppercase letter."
+        if (password.none { it.isLowerCase() }) return "Password must include at least one lowercase letter."
+        if (password.none { it.isDigit() }) return "Password must include at least one number."
+        if (password.none { !it.isLetterOrDigit() }) return "Password must include at least one special character."
+        return null
+    }
+
     fun hash(password: String): String {
         val salt = ByteArray(16).also(random::nextBytes)
         val derived = derive(password, salt)
