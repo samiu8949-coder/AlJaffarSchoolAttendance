@@ -44,6 +44,15 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 
 - Admin Settings > Admin Action Audit now exports the latest 500 sensitive Admin action records to CSV with timestamp, action, target type/ID and detail. CSV values are quoted and formula-leading values neutralized; successful exports are recorded in the Session Activity stream. The export may contain sensitive record references and must be stored securely.
 
+### On-device roster sync and face recognition update
+- The existing 15-minute WorkManager cloud worker now downloads the Main Campus student directory onto authorized devices. Admin receives the full directory only when the trusted `studentCloudSyncEnabled` claim is enabled; teachers receive only their trusted assigned classes. Local SQLite merges by registration number and never copies another phone's database file.
+- Teacher cloud login devices download only the signed-in teacher's minimized cloud profile (name, qualification and assigned class). CNIC, father name, username, password, permissions and photo are never overwritten by the cloud profile.
+- Each device stores its own last successful roster-download timestamp and row count in private app preferences; Cloud Sync shows the last download time. Automatic sync is network-constrained and Android WorkManager timing is inexact; the 15-minute interval is a minimum scheduling interval, not a guaranteed exact update time.
+- The Admin's local teacher/student records remain the source for the existing Main Campus cloud mirrors. New installs still require a trusted Firebase account/claims and an authorized account link; the cloud mirror does not bypass sign-in or branch policy.
+- Combined group-photo recognition now runs YuNet + SFace locally on the phone using only consented students with an encrypted local template. Strong matches prefill suggestions; unknown/ambiguous faces stay unassigned. A teacher must review and confirm before attendance is saved.
+- Important remaining biometric limitation: Android Keystore encryption keys are device-bound. Encrypted face templates are deliberately not copied to other phones. Each phone needs its own Admin-led, guardian-consented enrollment until a secure per-device key-envelope service and Firestore rules are implemented. The current Admin toggle is per-device, not a central remote switch.
+- No raw face photos are uploaded or placed in Gallery by the enrollment/matching flow. Enrollment reads one selected photo temporarily and stores only its encrypted embedding in the phone's private database.
+
 ### Multi-branch operation
 - Admin can register branches and select the active branch before login.
 - Each branch uses a separate SQLite database and a separate private photo directory; students, teachers, attendance, calendar, corrections, academic sessions, message drafts, and reports are isolated by branch.
@@ -51,7 +60,7 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - **Cloud limitation:** Firebase cloud sync remains enabled only for the existing Main Campus tenant. Secondary branches are deliberately fail-closed for cloud sync until branch-specific trusted claims, Firestore paths/rules, and multi-branch cloud tests are provisioned. Do not enable cloud sync for secondary branches by bypassing this gate.
 
 ### Privacy, camera and cloud foundations
-- Guardian face-consent/withdrawal and encrypted local template storage foundations. Group-photo workflow is staff-reviewed; ML Kit face detection is not identity recognition. Automatic face identity matching and automatic face attendance remain disabled.
+- Guardian face-consent/withdrawal remains mandatory. YuNet + SFace are now connected to Admin-only local enrollment and combined-photo identity suggestions. Only encrypted 128-value templates are stored in each phone's private app database/Android Keystore; source photos are processed temporarily and not copied to Gallery. Group-photo matches are suggestions only; the teacher must review names and confirm before attendance is written. Recognition preference is stored per device, not centrally.
 - RTSP playback foundation and LAN ONVIF discovery/media-profile retrieval for compatible devices. ONVIF control currently requires HTTPS endpoints. Proprietary V380 P2P is not implemented; no exact school camera/NVR has been verified.
 - Firebase Auth and trusted custom-claim checks, local attendance outbox, WorkManager upload/retry, class-scoped teacher roster/current-day and historical attendance reads, minimized teacher profile mirror (stale profiles are removed after teacher unlink/deletion), shared attendance conflict queue/review and Admin opt-in student-directory mirror. Local student/teacher edits, attendance marks, automatic cutoff marking and historical corrections enqueue cloud reconciliation; concurrent sync requests are chained rather than silently discarded.
 - Admin-only, read-only live Main Campus cloud snapshot monitoring shows mirrored student totals and today's Present/Absent/Late attendance counts through Firestore listeners; listeners are removed when the screen is left or trusted Admin access is lost. This is monitoring only, not a merge into local records.
@@ -61,7 +70,7 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 ## Known limitations — do not describe these as completed
 
 - Automated SMS gateway delivery and carrier delivery receipts are not implemented. The message history's `SENT_CONFIRMED` state is a manual staff confirmation, not a verified network delivery receipt.
-- Face identity recognition is not integrated or enabled.
+- Offline face identity suggestions are connected in source, but thresholds are provisional and not validated for children; liveness/spoof resistance, build/runtime/device verification and real-world false-match assessment remain release gates. Face templates are device-bound and are not synced between phones; each phone currently requires its own consented Admin enrollment. Admin recognition enable/disable is local to each device, not a centrally synchronized school-wide setting.
 - CCTV compatibility is not guaranteed; it depends on exact model, firmware, credentials, network and exposed RTSP/ONVIF services.
 - Cloud source code and emulator tests do not prove live Firebase deployment or multi-device production sync. Admin live snapshot reconciliation is not yet implemented; teacher listeners are limited to authorized assigned classes.
 - Secondary branch Firebase cloud sync is not implemented; secondary branch records remain isolated and local on each device until branch-specific claims/rules are deployed.
