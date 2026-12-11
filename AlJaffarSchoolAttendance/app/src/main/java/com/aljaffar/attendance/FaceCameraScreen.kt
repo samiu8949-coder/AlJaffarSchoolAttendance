@@ -143,12 +143,11 @@ fun FaceCameraScreen(
     }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            // Keep gallery/document-provider read access while the image is decoded.
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             photoRequestId++
             val requestId=photoRequestId
             photoBusy = true
             photoFaces = emptyList()
+            photoBitmap?.recycle()
             photoBitmap = null
             photoAssignments.clear()
             photoStatus = "Analyzing group photo. No student identities are inferred."
@@ -292,6 +291,7 @@ fun FaceCameraScreen(
             OutlinedButton(onClick={
                 photoRequestId++
                 photoBusy=false
+                photoBitmap?.recycle()
                 photoBitmap=null
                 photoFaces=emptyList()
                 photoAssignments.clear()
@@ -350,6 +350,7 @@ fun FaceCameraScreen(
                         "Attendance was not saved. Check that selected students are active and within the teacher's assigned class."
                     }
                     photoFaces = emptyList()
+                    photoBitmap?.recycle()
                     photoBitmap = null
                     photoAssignments.clear()
                     photoStatus = "Confirmed: $count manually identified student(s) marked Present for today. Unassigned faces were skipped; the photo preview was cleared."
