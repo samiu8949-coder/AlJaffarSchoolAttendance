@@ -25,10 +25,13 @@ Teacher account claims:
   "schoolId": "aljaffar-main",
   "role": "teacher",
   "cloudSyncEnabled": true,
+  "studentCloudSyncEnabled": true,
   "biometricSyncEnabled": true,
   "classIds": ["Class 1", "Class 2"]
 }
 ```
+
+Teacher accounts also need `studentCloudSyncEnabled=true` to download and reconcile assigned student rosters. If that opt-in is false, the app preserves the existing local roster rather than treating an empty cloud result as an archive instruction.
 
 Preserve any other existing claims when updating a user. The Admin's biometric claim authorizes guardian-consent publishing, central policy updates, device-key listing, and encrypted template distribution. A teacher's claim authorizes only that teacher's own device-key registration and assigned-class reads.
 
