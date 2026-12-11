@@ -13,7 +13,7 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 ## Implemented in source
 
 ### Attendance and school records
-- Offline-first local SQLite records for students, teachers and daily attendance.
+- Offline-first local SQLite records for students, teachers and daily attendance. SQLite database schema version 18 adds non-destructive indexes for active student name/class rosters, attendance date/status summaries, audit date history, sync outbox queues and cloud-conflict review queues. The same index setup runs on fresh databases and upgrades; existing student/attendance rows are not rewritten.
 - Admin and Teacher roles, teacher permission controls, and local teacher password hashing with PBKDF2-HMAC-SHA256; legacy plaintext passwords are upgraded after successful login. Local teacher login now applies a per-username five-failure throttle with a five-minute lockout, persisted across app restarts; successful login clears the counter. Logout clears in-memory role, teacher identity, password-change gate, navigation history and loading state. New teacher-chosen passwords must be at least 10 characters and include uppercase, lowercase, a number and a special character; existing credentials remain usable until changed.
 - Teacher account screen, password change, first-login password change flow and Admin-controlled account/permission management.
 - Present, Late and Absent statuses; date/class-filtered history, student reports, monthly calendar, attendance percentages and low-attendance indicator.
