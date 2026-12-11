@@ -1674,7 +1674,7 @@ fun SchoolApp(initialDb: SchoolDb) {
             listOf("Account")
         } else if (role == "Admin") {
             listOf("Settings","Student Report","Class Summary","Attendance Analytics","Student Profiles",
-                "Correction Approvals","Attendance Audit","Cloud Sync","Conflicts","Teacher Performance")
+                "Correction Approvals","Attendance Audit","Admin Action Audit","Cloud Sync","Conflicts","Teacher Performance")
         } else buildList {
             if (db.permission(teacherId,"teacher_manage")) add("Teachers")
             if (db.permission(teacherId,"attendance")) {
@@ -1739,6 +1739,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db,role,teacherId,refresh) else AccessDenied()
                     "Student Report" -> if(role=="Admin" || db.permission(teacherId,"reports")) StudentAttendanceReportPage(db,role,teacherId,refresh) else AccessDenied()
                     "Attendance Audit" -> if(role=="Admin") AttendanceAuditPage(db) else AccessDenied()
+                    "Admin Action Audit" -> if(role=="Admin") AdminActionAuditPage(db) else AccessDenied()
                     "Class Summary" -> if(role=="Admin" || db.permission(teacherId,"reports")) ClassAttendanceSummaryPage(db,role,teacherId,refresh) else AccessDenied()
                     "Attendance Analytics" -> if(role=="Admin" || db.permission(teacherId,"reports")) AttendanceAnalyticsPage(db) else AccessDenied()
                     "Student Profiles" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentProfilesPage(db) else AccessDenied()
@@ -2505,6 +2506,37 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
     }
 }
 
+
+@Composable fun AdminActionAuditPage(db:SchoolDb) {
+    var search by remember { mutableStateOf("") }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    val actions=remember(refreshKey) { db.recentAdminActions(500) }
+    val filtered=remember(actions,search) { if(search.isBlank()) actions else actions.filter { it.contains(search.trim(),ignoreCase=true) } }
+    Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text("Admin Action Audit",fontSize=22.sp,fontWeight=FontWeight.Bold)
+        Text("Local history of sensitive Admin actions on this device. Latest 500 entries.",fontSize=12.sp,color=Color.Gray)
+        OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth(),label={Text("Search action, record ID or detail")},singleLine=true)
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Showing ${filtered.size} of ${actions.size}",modifier=Modifier.weight(1f),fontSize=12.sp,color=Color.Gray)
+            OutlinedButton(onClick={refreshKey++}) { Icon(Icons.Default.Refresh,null);Text("Refresh") }
+        }
+        if(filtered.isEmpty()) {
+            Text(if(actions.isEmpty()) "No Admin actions have been recorded yet." else "No matching audit entries found.",color=Color.Gray,modifier=Modifier.padding(12.dp))
+        } else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            items(filtered) { entry ->
+                val parts=entry.split(" • ",limit=5)
+                Card {
+                    Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                        Text(parts.getOrElse(1) { "Admin action" }.replace('_',' '),fontWeight=FontWeight.Bold)
+                        Text("${parts.getOrElse(2) { "" }} • ID: ${parts.getOrElse(3) { "" }}",fontSize=12.sp)
+                        if(parts.getOrElse(4) { "" }.isNotBlank()) Text(parts[4],fontSize=12.sp,color=Color.Gray)
+                        Text(parts.firstOrNull().orEmpty(),fontSize=11.sp,color=Color.Gray)
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable fun TeacherAccountPage(db:SchoolDb,teacherId:Long,currentUsername:String,onUsernameChanged:(String)->Unit) {
     var username by remember(currentUsername) { mutableStateOf(currentUsername) }
