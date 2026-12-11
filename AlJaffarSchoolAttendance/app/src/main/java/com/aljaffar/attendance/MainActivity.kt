@@ -2888,9 +2888,28 @@ fun BackupRestorePage(db: SchoolDb) {
 }
 
 @Composable fun SessionActivityPage(db:SchoolDb) {
+    val context=LocalContext.current
     var search by remember { mutableStateOf("") }
     var refreshKey by remember { mutableIntStateOf(0) }
     val entries=remember(refreshKey) { db.recentSessionActivity(500) }
+    val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if(uri!=null) runCatching {
+            val header=listOf("Changed At","Event","Actor Role","Username","Detail")
+            fun csvCell(raw:String):String {
+                val safe=if(raw.trimStart().startsWith("=") || raw.trimStart().startsWith("+") || raw.trimStart().startsWith("-") || raw.trimStart().startsWith("@")) "'" + raw else raw
+                return "\"" + safe.replace("\"","\"\"") + "\""
+            }
+            val csv=(listOf(header)+entries.map { row ->
+                val parts=row.split(" • ",limit=5)
+                (0..4).map { parts.getOrElse(it){""} }
+            }).joinToString("\r\n") { row -> row.joinToString(",") { csvCell(it) } }+"\r\n"
+            context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) } ?: error("Unable to save CSV file.")
+        }.onSuccess {
+            db.recordSessionActivity("SESSION_ACTIVITY_EXPORTED","Admin","Admin","branch=${db.branchId}; rows=${entries.size}; format=CSV")
+            Toast.makeText(context,"Session activity CSV exported.",Toast.LENGTH_LONG).show()
+            refreshKey++
+        }.onFailure { Toast.makeText(context,"Export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+    }
     val filtered=remember(entries,search) { if(search.isBlank()) entries else entries.filter { it.contains(search.trim(),ignoreCase=true) } }
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("Session Activity",fontSize=22.sp,fontWeight=FontWeight.Bold)
@@ -2899,6 +2918,7 @@ fun BackupRestorePage(db: SchoolDb) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("Showing ${filtered.size} of ${entries.size}",modifier=Modifier.weight(1f),fontSize=12.sp,color=Color.Gray)
             OutlinedButton(onClick={refreshKey++}) { Icon(Icons.Default.Refresh,null);Text("Refresh") }
+            OutlinedButton(onClick={exportLauncher.launch("AL_JAFFAR_session_activity.csv")}) { Text("Export CSV") }
         }
         if(filtered.isEmpty()) Text(if(entries.isEmpty()) "No session activity recorded yet. New events will appear after sign-in." else "No matching entries.",color=Color.Gray,modifier=Modifier.padding(12.dp))
         else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
