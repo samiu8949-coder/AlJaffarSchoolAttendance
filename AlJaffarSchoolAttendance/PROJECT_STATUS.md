@@ -131,3 +131,11 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - CSV cells are quoted and formula-leading values neutralized. Successful exports are logged in Session Activity with branch and teacher count.
 - Permission changes remain in the existing Teachers screen; this overview does not modify access settings.
 - Android build/device testing remains postponed as requested; implementation is not yet runtime-verified.
+
+
+### Face recognition model selection — integration pending
+- Selected the OpenCV Zoo model pair for offline inference: YuNet `face_detection_yunet_2023mar.onnx` for face detection/alignment and SFace `face_recognition_sface_2021dec.onnx` for identity embeddings. SFace's model directory declares Apache-2.0; YuNet's model directory separately declares MIT (do not apply SFace's Apache licence to YuNet). Preserve both licence notices when redistributing.
+- Updated the model adapter metadata and Admin-facing model foundation screen to distinguish model selection from actual installation. The UI explicitly reports that weights are not bundled and recognition remains disabled.
+- Not yet implemented: ONNX asset packaging, Android OpenCV DNN runtime, five-landmark alignment/inference, checksum verification, device performance/accuracy validation, child-age false-match evaluation, presentation-attack resistance, and teacher-confirmed attendance write.
+- Guardian consent and withdrawal remain mandatory; Admin authorization does not substitute for guardian consent. Uncertain/ambiguous matches must never create attendance.
+- No paid API or subscription is introduced. Build and device testing remain postponed as requested.
