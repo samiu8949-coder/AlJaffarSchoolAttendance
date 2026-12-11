@@ -1801,6 +1801,8 @@ fun SchoolApp(initialDb: SchoolDb) {
                                             val trustedTeacher=tokenTask.isSuccessful &&
                                                 claims["role"]=="teacher" &&
                                                 claims["cloudSyncEnabled"]==true &&
+                                                claims["studentCloudSyncEnabled"]==true &&
+                                                claims["biometricSyncEnabled"]==true &&
                                                 schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}")) &&
                                                 localTeacher!=null &&
                                                 localTeacher.grade.trim() in classIds
@@ -1819,6 +1821,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                                                 loggedIn=true
                                                 sessionPrefs.edit().putBoolean("session_active",true).remove("backgrounded_at").apply()
                                                 db.recordSessionActivity("LOGIN","Teacher",localTeacher.loginUsername,"Trusted Firebase teacher sign-in")
+                                                requestSchoolCloudSync(context)
                                                 error=""
                                             }
                                         }
