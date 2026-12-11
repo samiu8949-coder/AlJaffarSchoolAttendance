@@ -4,7 +4,7 @@
 
 **Status: Release candidate under development; not yet approved for live school records.**
 
-Latest verified CI run: GitHub Actions run **48747674806** (run 535), commit `d610a580df498c0c4ac3bf533c710fa82db314d2`.
+Latest verified CI run recorded in this document: GitHub Actions run **48747674806** (run 535), commit `d610a580df498c0c4ac3bf533c710fa82db314d2`. Later cloud-sync changes are awaiting their own CI result; do not treat this older successful build as verification of the latest source.
 - Android debug build completed successfully and both debug and unsigned release APK artifacts were uploaded.
 - The run verifies compilation after correcting an extra top-level closing brace in `MainActivity.kt`.
 - Earlier security-emulator checks passed in run **48745670251**: Firestore rules tests passed. The current build still uses placeholder Firebase configuration and does not validate the real school's Firebase project, real accounts, production deployment, signed APK, or physical devices.
@@ -38,7 +38,7 @@ Latest verified CI run: GitHub Actions run **48747674806** (run 535), commit `d6
 ### Privacy, camera and cloud foundations
 - Guardian face-consent/withdrawal and encrypted local template storage foundations. Group-photo workflow is staff-reviewed; ML Kit face detection is not identity recognition. Automatic face identity matching and automatic face attendance remain disabled.
 - RTSP playback foundation and LAN ONVIF discovery/media-profile retrieval for compatible devices. ONVIF control currently requires HTTPS endpoints. Proprietary V380 P2P is not implemented; no exact school camera/NVR has been verified.
-- Firebase Auth and trusted custom-claim checks, local attendance outbox, WorkManager upload/retry, class-scoped teacher roster/current-day and historical attendance reads, minimized teacher profile mirror (stale profiles are removed after teacher unlink/deletion), shared attendance conflict queue/review and Admin opt-in student-directory mirror.
+- Firebase Auth and trusted custom-claim checks, local attendance outbox, WorkManager upload/retry, class-scoped teacher roster/current-day and historical attendance reads, minimized teacher profile mirror (stale profiles are removed after teacher unlink/deletion), shared attendance conflict queue/review and Admin opt-in student-directory mirror. Local student/teacher edits, attendance marks, automatic cutoff marking and historical corrections enqueue cloud reconciliation; concurrent sync requests are chained rather than silently discarded.
 - Student directory cloud mirroring is separately gated by the trusted `studentCloudSyncEnabled` claim and defaults off. Sensitive student identifiers, parent contacts, photos and face templates are excluded from the minimized student mirror.
 - Root `firebase.json` targets root `firestore.rules`, `firestore.indexes.json` and `storage.rules`. Admins can delete stored school photos for privacy cleanup; teachers cannot. Emulator tests cover school/class access restrictions, student mirror opt-in, teacher-profile cleanup permissions and photo storage rules. Production deployment has not occurred.
 
@@ -47,14 +47,14 @@ Latest verified CI run: GitHub Actions run **48747674806** (run 535), commit `d6
 - Automated SMS gateway delivery and delivery receipts are not implemented.
 - Face identity recognition is not integrated or enabled.
 - CCTV compatibility is not guaranteed; it depends on exact model, firmware, credentials, network and exposed RTSP/ONVIF services.
-- Cloud source code and emulator tests do not prove live Firebase deployment or multi-device production sync.
+- Cloud source code and emulator tests do not prove live Firebase deployment or multi-device production sync. Admin live snapshot reconciliation is not yet implemented; teacher listeners are limited to authorized assigned classes.
 - Secondary branch Firebase cloud sync is not implemented; secondary branch records remain isolated and local on each device until branch-specific claims/rules are deployed.
 - CI build uses placeholder Firebase configuration and outputs an **unsigned** release APK. It is not a store-ready or production-signed release.
 - No school Android device acceptance test has been completed.
 
 ## Remaining release gates
 
-1. Complete the remaining source review and expand regression tests for database migrations, attendance cutoff/idempotency, cloud retry/conflict handling and backup/restore safety. Latest CI currently passes on commit `ff256b8`.
+1. Resume regression and device testing when the postponed testing phase is authorized; cover database migrations, attendance cutoff/idempotency, cloud retry/conflict handling and backup/restore safety. Latest source changes are awaiting CI; the last verified build is the run recorded above.
 3. Test fresh install and supported database upgrades using synthetic data; verify Admin/Teacher permissions at every sensitive operation.
 4. Test CSV/XLSX import preview, duplicate handling, malformed/oversized files and monthly PDF/Excel export accuracy on Android devices.
 4a. Test branch creation, switching, data isolation, branch-specific backup/restore, interrupted restore recovery and cutoff on at least two Android devices. Secondary branch cloud sync must remain disabled until its claims/rules are implemented and tested.
