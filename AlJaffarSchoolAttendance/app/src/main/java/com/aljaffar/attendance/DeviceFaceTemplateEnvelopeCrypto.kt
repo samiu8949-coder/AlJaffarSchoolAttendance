@@ -10,7 +10,6 @@ import java.security.KeyStore
 import java.security.spec.MGF1ParameterSpec
 import java.security.spec.X509EncodedKeySpec
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.OAEPParameterSpec
 import javax.crypto.spec.PSource
@@ -62,7 +61,7 @@ object DeviceFaceTemplateEnvelopeCrypto {
         val aesKey = ByteArray(32).also(random::nextBytes)
         val iv = ByteArray(12).also(random::nextBytes)
         val plain = ByteBuffer.allocate(4 + embedding.size * 4).putInt(embedding.size).apply {
-            embedding.forEach(::putFloat)
+            embedding.forEach { putFloat(it) }
         }.array()
         val aes = Cipher.getInstance("AES/GCM/NoPadding")
         aes.init(Cipher.ENCRYPT_MODE, SecretKeySpec(aesKey, "AES"), GCMParameterSpec(128, iv))
