@@ -21,21 +21,25 @@ fun FaceModelFoundationPage() {
         Card {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Recognition is currently DISABLED", color = Color(0xFFB45309), fontWeight = FontWeight.Bold)
-                Text("Selected model: None")
-                Text("Model status: Licence and technical validation required")
+                Text("Selected model: OpenCV Zoo YuNet + SFace")
+                Text("YuNet detector: ${FaceRecognitionModelStatus.DETECTOR_MODEL_FILE} (MIT)")
+                Text("SFace recognizer: ${FaceRecognitionModelStatus.RECOGNIZER_MODEL_FILE} (Apache-2.0)")
+                Text("SFace embedding: ${FaceRecognitionModelStatus.RECOGNIZER_EMBEDDING_DIMENSION} dimensions")
+                Text("Model assets bundled: ${if (FaceRecognitionModelStatus.MODEL_ASSETS_BUNDLED) "Yes" else "No"}")
+                Text("Model status: Selected; Android integration and validation pending")
                 Text("No student identity is inferred and no attendance is marked by face matching.")
             }
         }
-        Text("Integration foundation", fontWeight = FontWeight.Bold)
-        Text("A model adapter contract has been added. A future approved model must produce a real identity embedding from an aligned face crop. ML Kit face boxes, landmarks and tracking IDs cannot be used as identity embeddings.")
-        Text("Model selection checklist", fontWeight = FontWeight.Bold)
+        Text("Integration checklist", fontWeight = FontWeight.Bold)
         listOf(
-            "Written permission for the exact pretrained weights and intended school use",
-            "Android-compatible runtime and documented input preprocessing",
-            "Verified output dimension and model/version identifier",
-            "On-device speed, memory and battery measurements on target phones",
-            "Accuracy and false-match testing across lighting, pose and student groups",
-            "Liveness / spoofing review and teacher confirmation workflow"
+            "Bundle the exact ONNX files and preserve each model's own licence and notices",
+            "Add a verified Android-compatible OpenCV DNN runtime",
+            "Implement YuNet five-landmark alignment and SFace embedding extraction",
+            "Verify model checksums, input preprocessing and 128-value output",
+            "Validate speed, memory and battery on the school's target Android phones",
+            "Measure false matches on an appropriately consented, representative validation set",
+            "Review presentation-attack / spoof resistance; face matching alone is not liveness",
+            "Require a teacher confirmation step before any attendance write"
         ).forEach { item ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = Color(0xFF64748B))
@@ -43,7 +47,9 @@ fun FaceModelFoundationPage() {
             }
         }
         HorizontalDivider()
+        Text("Child biometric privacy", fontWeight = FontWeight.Bold)
+        Text("Guardian consent and withdrawal remain mandatory. No enrollment or recognition is allowed without recorded guardian consent. Admin permission does not replace guardian consent.")
         Text("Current safe operation", fontWeight = FontWeight.Bold)
-        Text("Face detection and photo quality screening remain available. Identity recognition, automatic face enrollment and face-based attendance remain off until a licensed model is integrated and validated. Manual attendance continues to work.")
+        Text("Face detection and photo quality screening remain available. Identity recognition, automatic face enrollment and face-based attendance remain off until the real model files and runtime are integrated and validated. Manual attendance continues to work.")
     }
 }
