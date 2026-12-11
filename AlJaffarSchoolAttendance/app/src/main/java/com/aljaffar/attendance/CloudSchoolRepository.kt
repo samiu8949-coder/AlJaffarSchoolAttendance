@@ -275,6 +275,71 @@ class CloudSchoolRepository(
         return output
     }
 
+    /**
+     * Guardian consent mirror. Admin is the only writer; teachers may read only
+     * consent documents for their trusted assigned classes. Biometric templates
+     * are deliberately not included in this collection.
+     */
+    suspend fun syncFaceConsents(schoolId: String, records: List<Map<String, Any>>): Int {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before consent sync.")
+        val claims = user.getIdToken(true).await().claims
+        require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
+            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            "Only an opted-in trusted Admin can publish guardian consent status."
+        }
+        var written = 0
+        for (record in records.take(20000)) {
+            val registration = record["registrationNumber"] as? String ?: continue
+            val className = record["className"] as? String ?: continue
+            val guardian = record["guardianName"] as? String ?: continue
+            val relationship = record["relationship"] as? String ?: continue
+            val status = record["consentStatus"] as? String ?: continue
+            val recordedAt = record["recordedAt"] as? String ?: continue
+            require(registration.matches(Regex("[A-Za-z0-9_-]{1,100}")) &&
+                className.isNotBlank() && className.length <= 80 &&
+                guardian.isNotBlank() && guardian.length <= 200 &&
+                relationship.isNotBlank() && relationship.length <= 80 &&
+                status in setOf("CONSENTED", "WITHDRAWN") &&
+                recordedAt.matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}"))) {
+                "A guardian consent record contains invalid fields."
+            }
+            val documentId = "consent-${registration.trim().uppercase(Locale.US)}"
+            val data = hashMapOf<String, Any>(
+                "registrationNumber" to registration.trim().uppercase(Locale.US),
+                "className" to className.trim(),
+                "guardianName" to guardian.trim(),
+                "relationship" to relationship.trim(),
+                "consentStatus" to status,
+                "recordedAt" to recordedAt,
+                "updatedBy" to user.uid,
+                "schemaVersion" to 1
+            )
+            schoolDocument(schoolId).collection("faceConsents")
+                .document(documentId).set(data, SetOptions.merge()).await()
+            written++
+        }
+        return written
+    }
+
+    suspend fun fetchFaceConsentsForTeacher(
+        schoolId: String,
+        assignedClassIds: List<String>
+    ): List<Map<String, Any>> {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before consent sync.")
+        val claims = user.getIdToken(true).await().claims
+        val classes = assignedClassIds.map(String::trim).filter(String::isNotEmpty).distinct()
+        require(claims["role"] == "teacher" && claims["cloudSyncEnabled"] == true &&
+            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId &&
+            classes.isNotEmpty() && classes.size <= 30) {
+            "This teacher account is not authorized for guardian-consent synchronization."
+        }
+        val snapshot = schoolDocument(schoolId).collection("faceConsents")
+            .whereIn("className", classes).get().await()
+        return snapshot.documents.mapNotNull { it.data }
+    }
+
     suspend fun fetchStudentsForTeacher(
         schoolId: String,
         assignedClassIds: List<String>
