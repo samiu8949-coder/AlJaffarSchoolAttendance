@@ -133,7 +133,8 @@ service cloud.firestore {
 
       match /students/{studentId} {
         allow read: if schoolAdmin(schoolId)
-          || (resource.data.className is string
+          || (request.auth.token.studentCloudSyncEnabled == true
+              && resource.data.className is string
               && assignedTeacher(schoolId, resource.data.className));
         // The student directory mirror is a separate privacy opt-in. A trusted
         // Admin role alone must not enable student data uploads.
