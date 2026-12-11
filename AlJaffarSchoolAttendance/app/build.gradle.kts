@@ -57,6 +57,8 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-view:1.4.1")
     implementation("com.google.mlkit:face-detection:16.1.7")
+    // OpenCV DNN runtime: YuNet detection + SFace identity embeddings, fully on-device.
+    implementation("org.opencv:opencv:4.10.0")
     implementation("androidx.media3:media3-common:1.5.1")
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-exoplayer-rtsp:1.5.1")
@@ -66,3 +68,66 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
+
+
+// Download the exact upstream OpenCV Zoo ONNX weights at build time and package
+// them as APK assets. Runtime inference is offline; checksums prevent model substitution.
+val faceModelAssetsDir = layout.buildDirectory.dir("generated/faceModels/assets")
+val prepareFaceModelAssets by tasks.registering {
+    outputs.dir(faceModelAssetsDir)
+    doLast {
+        val modelDir = faceModelAssetsDir.get().asFile.resolve("face_models")
+        modelDir.mkdirs()
+
+        fun fetchVerified(fileName: String, expectedSha256: String, upstreamPath: String) {
+            val destination = modelDir.resolve(fileName)
+            fun sha256(file: java.io.File): String {
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                return digest.digest().joinToString("") { "%02x".format(it) }
+            }
+            if (destination.isFile && sha256(destination) == expectedSha256) return
+            destination.delete()
+            val pinnedCommit = "48b10fa505aeb51fbd127fc60a5c660040e823b7"
+            val url = java.net.URL(
+                "https://media.githubusercontent.com/media/opencv/opencv_zoo/$pinnedCommit/$upstreamPath"
+            )
+            val connection = url.openConnection().apply {
+                connectTimeout = 30_000
+                readTimeout = 180_000
+                setRequestProperty("User-Agent", "AlJaffarSchoolAttendance-ModelSetup")
+            }
+            connection.getInputStream().use { input ->
+                destination.outputStream().use { output -> input.copyTo(output) }
+            }
+            val actual = sha256(destination)
+            if (actual != expectedSha256) {
+                destination.delete()
+                throw GradleException(
+                    "Face model checksum mismatch for $fileName. Expected $expectedSha256 but received $actual."
+                )
+            }
+        }
+
+        fetchVerified(
+            "face_detection_yunet_2023mar.onnx",
+            "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+            "models/face_detection_yunet/face_detection_yunet_2023mar.onnx"
+        )
+        fetchVerified(
+            "face_recognition_sface_2021dec.onnx",
+            "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
+            "models/face_recognition_sface/face_recognition_sface_2021dec.onnx"
+        )
+    }
+}
+
+android.sourceSets.getByName("main").assets.srcDir(faceModelAssetsDir)
+tasks.named("preBuild").configure { dependsOn(prepareFaceModelAssets) }
