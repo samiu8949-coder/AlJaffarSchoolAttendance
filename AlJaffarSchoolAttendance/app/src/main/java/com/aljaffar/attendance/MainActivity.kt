@@ -2599,9 +2599,28 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
 
 
 @Composable fun AdminActionAuditPage(db:SchoolDb) {
+    val context=LocalContext.current
     var search by remember { mutableStateOf("") }
     var refreshKey by remember { mutableIntStateOf(0) }
     val actions=remember(refreshKey) { db.recentAdminActions(500) }
+    val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if(uri!=null) runCatching {
+            val header=listOf("Changed At","Action","Target Type","Target ID","Detail")
+            fun csvCell(raw:String):String {
+                val safe=if(raw.trimStart().startsWith("=") || raw.trimStart().startsWith("+") || raw.trimStart().startsWith("-") || raw.trimStart().startsWith("@")) "'" + raw else raw
+                return "\"" + safe.replace("\"","\"\"") + "\""
+            }
+            val csv=(listOf(header)+actions.map { row ->
+                val parts=row.split(" • ",limit=5)
+                (0..4).map { parts.getOrElse(it){""} }
+            }).joinToString("\r\n") { row -> row.joinToString(",") { csvCell(it) } }+"\r\n"
+            context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) } ?: error("Unable to save CSV file.")
+        }.onSuccess {
+            db.recordSessionActivity("ADMIN_ACTION_AUDIT_EXPORTED","Admin","Admin","branch=${db.branchId}; rows=${actions.size}; format=CSV")
+            Toast.makeText(context,"Admin action audit CSV exported.",Toast.LENGTH_LONG).show()
+            refreshKey++
+        }.onFailure { Toast.makeText(context,"Export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+    }
     val filtered=remember(actions,search) { if(search.isBlank()) actions else actions.filter { it.contains(search.trim(),ignoreCase=true) } }
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("Admin Action Audit",fontSize=22.sp,fontWeight=FontWeight.Bold)
@@ -2610,6 +2629,7 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("Showing ${filtered.size} of ${actions.size}",modifier=Modifier.weight(1f),fontSize=12.sp,color=Color.Gray)
             OutlinedButton(onClick={refreshKey++}) { Icon(Icons.Default.Refresh,null);Text("Refresh") }
+            OutlinedButton(onClick={exportLauncher.launch("AL_JAFFAR_admin_action_audit.csv")}) { Text("Export CSV") }
         }
         if(filtered.isEmpty()) {
             Text(if(actions.isEmpty()) "No Admin actions have been recorded yet." else "No matching audit entries found.",color=Color.Gray,modifier=Modifier.padding(12.dp))
