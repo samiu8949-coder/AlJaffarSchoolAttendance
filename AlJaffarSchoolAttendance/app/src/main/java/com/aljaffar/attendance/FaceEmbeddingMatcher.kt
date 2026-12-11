@@ -5,10 +5,10 @@ import kotlin.math.sqrt
 /**
  * Compares face embeddings produced by a real face-embedding model.
  *
- * Important: ML Kit Face Detection only locates faces; it does not produce identity
- * embeddings. Do not pass landmarks, bounding boxes, or raw pixels as embeddings.
- * A vetted on-device embedding model and consent-gated enrollment pipeline must be
- * integrated before this matcher can identify students.
+ * ML Kit Face Detection only locates faces; it does not produce identity embeddings.
+ * This matcher consumes real SFace vectors from the on-device YuNet/SFace adapter.
+ * Similarity thresholds are provisional and are not validated for child-age accuracy.
+ * A human must confirm every suggested identity.
  */
 data class FaceTemplate(
     val studentId: Long,
