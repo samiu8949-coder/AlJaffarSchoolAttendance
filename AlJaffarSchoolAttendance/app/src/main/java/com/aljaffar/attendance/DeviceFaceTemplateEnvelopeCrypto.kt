@@ -58,6 +58,10 @@ object DeviceFaceTemplateEnvelopeCrypto {
         }
         val encodedPublicKey = Base64.decode(publicKeyBase64, Base64.NO_WRAP)
         val publicKey = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(encodedPublicKey))
+        require(publicKey is java.security.interfaces.RSAPublicKey &&
+            publicKey.modulus.bitLength() in 3072..4096) {
+            "Teacher device RSA public key is not strong enough for biometric data."
+        }
         val aesKey = ByteArray(32).also(random::nextBytes)
         val iv = ByteArray(12).also(random::nextBytes)
         val plain = ByteBuffer.allocate(4 + embedding.size * 4).putInt(embedding.size).apply {
