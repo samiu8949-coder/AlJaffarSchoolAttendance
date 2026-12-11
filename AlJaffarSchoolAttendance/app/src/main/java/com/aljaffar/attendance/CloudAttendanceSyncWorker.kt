@@ -233,6 +233,52 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             return Result.retry()
         }
 
+        // Guardian consent is the gate for face matching on every phone.
+        // Admin is the sole publisher; teachers only download their assigned classes.
+        if (claims["biometricSyncEnabled"] == true) {
+            try {
+                if (role == "admin") {
+                    val consentRecords = db.faceConsentSyncRecords()
+                    if (consentRecords.isNotEmpty()) {
+                        repository.syncFaceConsents(schoolId, consentRecords)
+                    }
+                } else {
+                    val consentRecords = repository.fetchFaceConsentsForTeacher(
+                        schoolId, assignedClasses.toList()
+                    )
+                    for (record in consentRecords) {
+                        val registration = record["registrationNumber"] as? String ?: continue
+                        val guardian = record["guardianName"] as? String ?: continue
+                        val relationship = record["relationship"] as? String ?: continue
+                        val status = record["consentStatus"] as? String ?: continue
+                        val recordedAt = record["recordedAt"] as? String ?: continue
+                        if (status !in setOf("CONSENTED", "WITHDRAWN")) continue
+                        if (!db.applyCloudFaceConsent(
+                            registration, guardian, relationship, status, recordedAt
+                        )) {
+                            // A withdrawn consent for an absent/inactive local student
+                            // is harmless; malformed records fail closed and retry.
+                            if (status == "CONSENTED") return Result.retry()
+                        }
+                    }
+                }
+                applicationContext.getSharedPreferences(
+                    "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
+                ).edit()
+                    .putLong("consent_last_success_epoch_ms", System.currentTimeMillis())
+                    .putString("consent_last_result", "SUCCESS")
+                    .apply()
+            } catch (error: Exception) {
+                applicationContext.getSharedPreferences(
+                    "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
+                ).edit()
+                    .putString("consent_last_result", "FAILED")
+                    .putString("consent_last_error", error.localizedMessage.orEmpty().take(300))
+                    .apply()
+                return Result.retry()
+            }
+        }
+
         val database = db.writableDatabase
         val queue = mutableListOf<QueueItem>()
         val queueSql: String
