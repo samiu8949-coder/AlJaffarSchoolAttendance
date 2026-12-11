@@ -46,8 +46,15 @@ object DeviceFaceTemplateEnvelopeCrypto {
         return sha256(encoded)
     }
 
-    fun fingerprintLocalCiphertext(iv: ByteArray, ciphertext: ByteArray): String =
-        sha256(iv + ciphertext)
+    fun fingerprintLocalCiphertext(
+        iv: ByteArray,
+        ciphertext: ByteArray,
+        targetUid: String,
+        targetKeyFingerprint: String
+    ): String = sha256(
+        iv + ciphertext + targetUid.toByteArray(Charsets.UTF_8) +
+            targetKeyFingerprint.toByteArray(Charsets.UTF_8)
+    )
 
     private fun sha256(bytes: ByteArray): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
