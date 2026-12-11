@@ -33,6 +33,8 @@ Teacher account claims:
 
 Teacher accounts also need `studentCloudSyncEnabled=true` to download and reconcile assigned student rosters. If that opt-in is false, the app preserves the existing local roster rather than treating an empty cloud result as an archive instruction.
 
+For each teacher, create the Firebase Auth account through the trusted school process, then enter that account's Firebase UID in the Admin app's Teachers record. The teacher signs in with the separate **Teacher Cloud Login** option (or reconnects from Account). The UID must match the Admin-linked local teacher record; the app does not let a teacher claim another local account.
+
 Preserve any other existing claims when updating a user. The Admin's biometric claim authorizes guardian-consent publishing, central policy updates, device-key listing, and encrypted template distribution. A teacher's claim authorizes only that teacher's own device-key registration and assigned-class reads.
 
 ## Firestore rules
