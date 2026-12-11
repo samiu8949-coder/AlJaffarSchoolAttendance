@@ -18,6 +18,7 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - Teacher account screen, password change, first-login password change flow and Admin-controlled account/permission management.
 - Present, Late and Absent statuses; date/class-filtered history, student reports, monthly calendar, attendance percentages and low-attendance indicator.
 - Configurable automatic absence cutoff, default **9:00 AM**. Foreground and WorkManager paths use transactional marking to avoid duplicate absence entries. WorkManager timing is inexact and Android may delay execution.
+- School notification settings now show whether Android app notifications, the runtime permission and the reminder channel currently allow notifications; users can refresh that status. Reminder enable/disable actions report scheduling errors and warn when notifications are blocked. The daily reminder remains an inexact 24-hour WorkManager task, not an exact alarm.
 - Attendance audit history now resolves and displays the linked teacher's name from the stored teacher ID; teacher-wise activity summaries and manual attendance correction are available. The audit search can match student, actor role, or teacher name.
 - Parent SMS communication center stores a separate draft per parent, supports search/history, opens each message in the phone's SMS composer, and allows staff to manually mark a draft as sent after confirmation. The app labels this as staff-confirmed only; it does not claim carrier delivery.
 
