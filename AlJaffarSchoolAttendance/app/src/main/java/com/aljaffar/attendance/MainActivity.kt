@@ -67,6 +67,26 @@ private val Green = Color(0xFF20A96B)
 private val Orange = Color(0xFFFF9F1C)
 private val Purple = Color(0xFF7954E8)
 
+/**
+ * Request an immediate, network-constrained cloud reconciliation after a local
+ * school-data change. The worker re-checks Firebase claims and branch policy;
+ * this request never bypasses cloud opt-in or tenant authorization.
+ */
+private fun requestSchoolCloudSync(context: Context) {
+    val constraints = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
+    val request = OneTimeWorkRequestBuilder<CloudAttendanceSyncWorker>()
+        .setConstraints(constraints)
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+        .build()
+    WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+        "aljaffar_cloud_attendance_sync_now",
+        androidx.work.ExistingWorkPolicy.KEEP,
+        request
+    )
+}
+
 private fun recoverInterruptedSchoolRestore(context: android.content.Context, databaseName:String="aljaffar_school.db", photoDirectoryName:String="school_photos", recoveryFolder:String="restore_recovery") {
     val cache=context.cacheDir
     val recoveryDir=java.io.File(context.filesDir,recoveryFolder)
@@ -1977,19 +1997,19 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             parsed.scheme=="file" && parsed.path?.let { java.io.File(it).isFile && java.io.File(it).length()>0L }==true
         }.getOrDefault(false)) feedback="Student photo file nahi mil rahi. Photo dobara select karein."
         else if(editingId==-1L) {
-            if(db.addStudent(reg,name,father,bform,grade,phone,photoUri)){feedback="Student added successfully.";clearForm();onChange()}
+            if(db.addStudent(reg,name,father,bform,grade,phone,photoUri)){requestSchoolCloudSync(context);feedback="Student added successfully.";clearForm();onChange()}
             else feedback=db.studentNumberExists(reg,bform) ?: "Student could not be saved. Please check details and try again."
         } else {
             val error=db.updateStudent(editingId,reg,name,father,bform,grade,phone,photoUri)
-            if(error==null){feedback="Student updated successfully.";clearForm();onChange()} else feedback=error
+            if(error==null){requestSchoolCloudSync(context);feedback="Student updated successfully.";clearForm();onChange()} else feedback=error
         }
     }) { Text("Save") }},dismissButton={TextButton(onClick={clearForm()}){Text("Cancel")}})
     if(archivingId!=-1L) AlertDialog(onDismissRequest={archivingId=-1L},title={Text("Archive student?")},
         text={Text("This student will be hidden from the active list. Existing attendance history will be retained.")},
-        confirmButton={TextButton(onClick={val ok=db.archiveStudent(archivingId);archivingId=-1L;feedback=if(ok) "Student archived successfully." else "Archive failed.";onChange()}){Text("Archive")}},
+        confirmButton={TextButton(onClick={val ok=db.archiveStudent(archivingId);if(ok) requestSchoolCloudSync(context);archivingId=-1L;feedback=if(ok) "Student archived successfully." else "Archive failed.";onChange()}){Text("Archive")}},
         dismissButton={TextButton(onClick={archivingId=-1L}){Text("Cancel")}})
 }
-@Composable fun TeachersPage(db:SchoolDb,role:String,teacherId:Long,onChange:()->Unit) {
+@Composable fun TeachersPage(db:SchoolDb,role:String,teacherId:Long,onChange:()->Unit) {\n    val context=LocalContext.current
     var show by remember { mutableStateOf(false) }
     var editingId by remember { mutableLongStateOf(-1L) }
     var deletingId by remember { mutableLongStateOf(-1L) }
@@ -2041,7 +2061,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                         var enabled by remember(t.id,key) { mutableStateOf(db.permission(t.id,key)) }
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                             Text(label,modifier=Modifier.weight(1f))
-                            Switch(checked=enabled,onCheckedChange={value -> enabled=value;db.setPermission(t.id,key,value);onChange()})
+                            Switch(checked=enabled,onCheckedChange={value -> enabled=value;db.setPermission(t.id,key,value);requestSchoolCloudSync(context);onChange()})
                         }
                     }
                 }
@@ -2108,7 +2128,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         onDismissRequest={deletingId=-1L},
         title={Text("Delete teacher?")},
         text={Text("This permanently removes this teacher login and permissions from this device. Attendance history is retained.")},
-        confirmButton={TextButton(onClick={db.deleteTeacher(deletingId);deletingId=-1L;feedback="Teacher deleted.";onChange()}) { Text("Delete") }},
+        confirmButton={TextButton(onClick={db.deleteTeacher(deletingId);requestSchoolCloudSync(context);deletingId=-1L;feedback="Teacher deleted.";onChange()}) { Text("Delete") }},
         dismissButton={TextButton(onClick={deletingId=-1L}) { Text("Cancel") }}
     )
 }
