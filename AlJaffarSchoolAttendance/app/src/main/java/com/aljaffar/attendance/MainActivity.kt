@@ -2051,7 +2051,10 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     var pendingStudentImport by remember { mutableStateOf<StudentImportReview?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if(uri!=null) runCatching { context.contentResolver.openOutputStream(uri)?.use { StudentCsv.write(scopedStudents,it) } }
-            .onSuccess { Toast.makeText(context,"Student CSV exported.",Toast.LENGTH_SHORT).show() }
+            .onSuccess {
+                db.recordSessionActivity("STUDENT_CSV_EXPORTED",role,detail="branch=${db.branchId}; rows=${scopedStudents.size}")
+                Toast.makeText(context,"Student CSV exported.",Toast.LENGTH_SHORT).show()
+            }
             .onFailure { Toast.makeText(context,"Export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -2067,7 +2070,10 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         if(uri!=null) runCatching {
             val stream=context.contentResolver.openOutputStream(uri) ?: error("Unable to open selected file.")
             stream.use { StudentXlsx.write(scopedStudents,it) }
-        }.onSuccess { Toast.makeText(context,"Excel workbook exported successfully.",Toast.LENGTH_LONG).show() }
+        }.onSuccess {
+            db.recordSessionActivity("STUDENT_XLSX_EXPORTED",role,detail="branch=${db.branchId}; rows=${scopedStudents.size}")
+            Toast.makeText(context,"Excel workbook exported successfully.",Toast.LENGTH_LONG).show()
+        }
          .onFailure { Toast.makeText(context,"Excel export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
     }
     val xlsxImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
