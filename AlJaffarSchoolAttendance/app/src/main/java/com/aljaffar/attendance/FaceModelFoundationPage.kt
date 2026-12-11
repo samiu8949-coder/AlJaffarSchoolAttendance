@@ -50,6 +50,6 @@ fun FaceModelFoundationPage() {
         Text("Child biometric privacy", fontWeight = FontWeight.Bold)
         Text("Guardian consent and withdrawal remain mandatory. Admin permission does not replace guardian consent. No face enrollment or identity matching is permitted without recorded guardian consent.")
         Text("Current safe operation", fontWeight = FontWeight.Bold)
-        Text("YuNet + SFace now create encrypted local templates and suggest identities in combined photos. Every suggestion requires teacher review and confirmation. Templates are device-bound and are not synced to other phones; each phone needs its own consented enrollment. Manual attendance continues to work.")
+        Text("YuNet + SFace create encrypted local templates and suggest identities in combined photos. Admin can distribute each consented template to trusted teacher phones using per-device hybrid encryption; each phone retains its own private key and local encrypted copy. Teacher matching requires fresh guardian-consent and central Admin-policy sync. Every suggestion requires teacher review and confirmation. Manual attendance continues to work. This new multi-device flow still requires build, phone and security validation.")
     }
 }
