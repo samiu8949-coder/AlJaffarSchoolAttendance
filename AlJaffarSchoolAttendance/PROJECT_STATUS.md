@@ -34,6 +34,8 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - Password-protected encrypted backup archive uses PBKDF2-HMAC-SHA256 and AES-256-GCM; includes database and private student/teacher photos, excludes device-bound face templates, validates archive paths and size limits, and stages rollback copies.
 - Restore photo URI rebasing is implemented for app-private photo files. SQLite `PRAGMA integrity_check` now validates the source database before archive creation and validates the sanitized staged database before restore can replace live records. A recent source fix preserves recovery copies if automatic rollback itself fails; integrity validation and interrupted-restore behavior still require the postponed regression/device testing.
 
+- Admin Settings > Database Integrity runs a read-only SQLite `PRAGMA quick_check` for the selected local branch on an IO thread, displays the returned status/details and check time, and supports manual re-check. It does not repair data or verify photos, encrypted backup archives, or cloud consistency; this source change still requires the postponed regression/device testing.
+
 ### Multi-branch operation
 - Admin can register branches and select the active branch before login.
 - Each branch uses a separate SQLite database and a separate private photo directory; students, teachers, attendance, calendar, corrections, academic sessions, message drafts, and reports are isolated by branch.
