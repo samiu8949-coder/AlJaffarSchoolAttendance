@@ -124,6 +124,7 @@ fun FaceCameraScreen(
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     var faceCount by remember { mutableIntStateOf(0) }
+    var useFrontCamera by remember { mutableStateOf(false) }
     var photoStatus by remember { mutableStateOf("No photo selected.") }
     var cameraError by remember { mutableStateOf("") }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
@@ -194,6 +195,10 @@ fun FaceCameraScreen(
             return@Column
         }
         Text("Live camera detects faces only. It does not identify students or automatically mark attendance.")
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick={useFrontCamera=false},modifier=Modifier.weight(1f),enabled=useFrontCamera) { Text("Back Camera") }
+            OutlinedButton(onClick={useFrontCamera=true},modifier=Modifier.weight(1f),enabled=!useFrontCamera) { Text("Front Camera") }
+        }
         Text("School-authorized staff may manually match detected faces to students. Face detection is temporary; no photo or face template is saved.")
         Button(
             onClick = { photoPicker.launch("image/*") },
@@ -340,7 +345,7 @@ fun FaceCameraScreen(
         Spacer(Modifier.height(4.dp))
     }
 
-    DisposableEffect(faceEnabled, hasPermission, previewView, lifecycleOwner) {
+    DisposableEffect(faceEnabled, hasPermission, previewView, lifecycleOwner, useFrontCamera) {
         var executor: ExecutorService? = null
         var detector: FaceDetector? = null
         var provider: ProcessCameraProvider? = null
@@ -377,7 +382,7 @@ fun FaceCameraScreen(
                         }
                     }
                     cameraProvider.unbindAll()
-                    cameraProvider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_FRONT_CAMERA, preview, analysis)
+                    cameraProvider.bindToLifecycle(lifecycleOwner, if(useFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
                 } catch (error: Exception) {
                     cameraError = error.localizedMessage ?: "Unable to start camera."
                 }
