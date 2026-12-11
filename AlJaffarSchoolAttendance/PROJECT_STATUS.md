@@ -139,3 +139,13 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - Not yet implemented: ONNX asset packaging, Android OpenCV DNN runtime, five-landmark alignment/inference, checksum verification, device performance/accuracy validation, child-age false-match evaluation, presentation-attack resistance, and teacher-confirmed attendance write.
 - Guardian consent and withdrawal remain mandatory; Admin authorization does not substitute for guardian consent. Uncertain/ambiguous matches must never create attendance.
 - No paid API or subscription is introduced. Build and device testing remain postponed as requested.
+
+
+### Offline YuNet + SFace implementation (source added; verification pending)
+- Added OpenCV Android dependency `org.opencv:opencv:4.10.0` and a Gradle model-asset task. It fetches both ONNX files from pinned OpenCV Zoo revision `48b10fa505aeb51fbd127fc60a5c660040e823b7`, verifies SHA-256, and packages them into generated APK assets. Model files are not committed as Git LFS binaries; the APK build fetches them if not cached. Runtime inference does not need internet.
+- YuNet detector: `face_detection_yunet_2023mar.onnx`, SHA-256 `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`, MIT.
+- SFace recognizer: `face_recognition_sface_2021dec.onnx`, SHA-256 `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79`, Apache-2.0.
+- Added `OpenCvYuNetSFaceEmbeddingModel` source adapter. It loads checksum-verified APK assets, detects a single face with YuNet, passes the five landmarks to SFace alignment, and returns a finite 128-dimensional embedding. Missing assets, initialization/inference errors, invalid input, or zero/multiple detected faces fail closed with no embedding.
+- This adapter is not connected to student enrollment, matcher, Admin setting, or attendance writes. Recognition remains disabled. Existing guardian-consent/withdrawal safeguards remain mandatory.
+- Not completed: successful APK build/asset-packaging verification, physical-device inference, child-age false-match evaluation, calibrated thresholds, presentation-attack/liveness controls, consent-gated template enrollment, secure Admin-to-teacher template distribution, and teacher-confirmed attendance integration.
+- Build and testing remain postponed as requested; no build or tests were run for this update.
