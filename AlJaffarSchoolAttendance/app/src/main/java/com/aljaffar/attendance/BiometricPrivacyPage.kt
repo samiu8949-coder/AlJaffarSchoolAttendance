@@ -67,6 +67,7 @@ fun BiometricPrivacyPage(db: SchoolDb) {
             onClick = {
                 val removed = db.deleteAllFaceTemplates()
                 SecureFaceTemplateCrypto.deleteKey()
+                DeviceFaceTemplateEnvelopeCrypto.deleteThisDeviceKey()
                 refresh++
                 message = "Deleted $removed biometric template record(s) and removed the device encryption key."
             },
