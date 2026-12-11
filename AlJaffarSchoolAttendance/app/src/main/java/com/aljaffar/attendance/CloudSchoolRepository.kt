@@ -467,9 +467,19 @@ class CloudSchoolRepository(
             deviceId.matches(Regex("[A-Za-z0-9_-]{16,80}"))) {
             "This teacher device is not authorized to download face templates."
         }
-        return schoolDocument(schoolId).collection("faceTemplateEnvelopes")
-            .whereEqualTo("targetUid", user.uid).get().await().documents
-            .mapNotNull { it.data }.filter { it["deviceId"] == deviceId }.take(500)
+        val collection = schoolDocument(schoolId).collection("faceTemplateEnvelopes")
+        var query = collection.whereEqualTo("targetUid", user.uid).limit(400)
+        val output = mutableListOf<Map<String, Any>>()
+        while (true) {
+            val snapshot = query.get().await()
+            val documents = snapshot.documents
+            output.addAll(documents.mapNotNull { it.data }.filter { it["deviceId"] == deviceId })
+            require(output.size <= 20000) { "Too many face-template envelopes for this teacher account." }
+            if (documents.size < 400) break
+            query = collection.whereEqualTo("targetUid", user.uid)
+                .startAfter(documents.last()).limit(400)
+        }
+        return output
     }
 
     suspend fun fetchFaceConsentsForTeacher(
