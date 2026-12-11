@@ -2130,6 +2130,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                 TextButton(onClick={
                     runCatching { db.importStudents(review.validRows) }
                         .onSuccess { imported ->
+                            db.recordSessionActivity("STUDENT_IMPORT_COMPLETED",role,detail="branch=${db.branchId}; imported=$imported; valid_rows=${review.validRows.size}; skipped_or_invalid=${review.invalidRows.size}")
                             onChange()
                             Toast.makeText(context,"Student import complete: $imported students added.",Toast.LENGTH_LONG).show()
                         }
