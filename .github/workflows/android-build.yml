@@ -44,8 +44,33 @@ jobs:
             and any(.client[]; .client_info.android_client_info.package_name == "com.aljaffar.attendance")
             and any(.client[]; .api_key[0].current_key | type == "string" and length > 20)
           ' AlJaffarSchoolAttendance/app/google-services.json > /dev/null
+      - name: Configure optional stable debug signing
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+          ANDROID_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_DEBUG_KEYSTORE_PASSWORD }}
+          ANDROID_DEBUG_KEY_ALIAS: ${{ secrets.ANDROID_DEBUG_KEY_ALIAS }}
+          ANDROID_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_DEBUG_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ANDROID_DEBUG_KEYSTORE_BASE64:-}" ]; then
+            for name in ANDROID_DEBUG_KEYSTORE_PASSWORD ANDROID_DEBUG_KEY_ALIAS ANDROID_DEBUG_KEY_PASSWORD; do
+              if [ -z "${!name:-}" ]; then echo "::error::Missing Actions secret $name"; exit 1; fi
+            done
+            mkdir -p "$RUNNER_TEMP/aljaffar-signing"
+            printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/aljaffar-signing/debug.keystore"
+            keytool -list -keystore "$RUNNER_TEMP/aljaffar-signing/debug.keystore" -storepass "$ANDROID_DEBUG_KEYSTORE_PASSWORD" -alias "$ANDROID_DEBUG_KEY_ALIAS" >/dev/null
+            echo "ANDROID_DEBUG_KEYSTORE_PATH=$RUNNER_TEMP/aljaffar-signing/debug.keystore" >> "$GITHUB_ENV"
+            echo "Stable CI debug signing configured."
+          else
+            echo "::warning::Stable debug signing is not configured. This build will use a temporary CI debug key; add the four ANDROID_DEBUG_* repository secrets to allow in-place APK updates."
+          fi
       - name: Assemble debug APK
         working-directory: AlJaffarSchoolAttendance
+        env:
+          ANDROID_DEBUG_KEYSTORE_PATH: ${{ env.ANDROID_DEBUG_KEYSTORE_PATH }}
+          ANDROID_DEBUG_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_DEBUG_KEYSTORE_PASSWORD }}
+          ANDROID_DEBUG_KEY_ALIAS: ${{ secrets.ANDROID_DEBUG_KEY_ALIAS }}
+          ANDROID_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_DEBUG_KEY_PASSWORD }}
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease
