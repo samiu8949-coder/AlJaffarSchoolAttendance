@@ -1024,7 +1024,25 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         return (1..16).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
     }
 
+    private fun teacherValidationError(name:String,father:String,cnic:String,qualification:String,grade:String):String? {
+        val normalizedCnic=cnic.trim().replace("-","").replace(" ","")
+        if(name.isBlank()) return "Teacher name is required."
+        if(name.trim().length>200 || father.trim().length>200) return "Teacher and father names must be 200 characters or fewer."
+        if(normalizedCnic.length!=13 || !normalizedCnic.all { it.isDigit() }) return "Enter a valid 13-digit CNIC."
+        if(qualification.trim().length>120) return "Qualification must be 120 characters or fewer."
+        if(grade.trim().length>80) return "Class/grade must be 80 characters or fewer."
+        return null
+    }
+    private fun teacherIdentityExists(cnic:String,excludeId:Long=-1L):Boolean {
+        val normalized=cnic.trim().replace("-","").replace(" ","")
+        if(normalized.isBlank()) return true
+        return readableDatabase.rawQuery(
+            "SELECT 1 FROM teachers WHERE id<>? AND (replace(replace(trim(cnic),'-',''),' ','')=? OR replace(replace(trim(username),'-',''),' ','')=?) LIMIT 1",
+            arrayOf(excludeId.toString(),normalized,normalized)
+        ).use { it.moveToFirst() }
+    }
     fun addTeacher(name:String,father:String,cnic:String,qualification:String,grade:String,photoUri:String):Boolean {
+        if(teacherValidationError(name,father,cnic,qualification,grade)!=null || teacherIdentityExists(cnic)) { lastTemporaryTeacherPassword=""; cleanupPhotoIfUnreferenced(photoUri); return false }
         lastTemporaryTeacherPassword = generateTemporaryTeacherPassword()
         val v=ContentValues().apply { put("name",name.trim());put("father",father.trim());put("cnic",cnic.trim());put("qualification",qualification.trim());put("grade",grade.trim());put("photo_uri",photoUri);put("username",cnic.trim());put("password",TeacherPassword.hash(lastTemporaryTeacherPassword));put("password_change_required",1) }
         val id=writableDatabase.insertWithOnConflict("teachers",null,v,SQLiteDatabase.CONFLICT_IGNORE)
@@ -1033,7 +1051,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         return true
     }
     fun updateTeacher(id:Long,name:String,father:String,cnic:String,qualification:String,grade:String,photoUri:String):Boolean {
-        if(name.isBlank() || cnic.isBlank()) { cleanupPhotoIfUnreferenced(photoUri); return false }
+        if(teacherValidationError(name,father,cnic,qualification,grade)!=null || teacherIdentityExists(cnic,id)) { cleanupPhotoIfUnreferenced(photoUri); return false }
         val old=readableDatabase.rawQuery("SELECT photo_uri FROM teachers WHERE id=?",arrayOf(id.toString())).use {
             if(it.moveToFirst()) it.getString(0) ?: "" else ""
         }
@@ -1041,7 +1059,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
             put("name",name.trim());put("father",father.trim());put("cnic",cnic.trim())
             put("qualification",qualification.trim());put("grade",grade.trim());put("photo_uri",photoUri)
         }
-        val updated=writableDatabase.update("teachers",values,"id=?",arrayOf(id.toString())) > 0
+        val updated=try { writableDatabase.update("teachers",values,"id=?",arrayOf(id.toString())) > 0 } catch (_:android.database.sqlite.SQLiteConstraintException) { false }
         if(updated && old.isNotBlank() && old!=photoUri) cleanupPhotoIfUnreferenced(old)
         if(!updated) cleanupPhotoIfUnreferenced(photoUri)
         return updated
