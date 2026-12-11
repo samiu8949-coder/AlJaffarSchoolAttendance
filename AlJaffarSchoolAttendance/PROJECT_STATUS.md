@@ -23,7 +23,7 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - Parent SMS communication center stores a separate draft per parent, supports search/history, opens each message in the phone's SMS composer, and allows staff to manually mark a draft as sent after confirmation. The app labels this as staff-confirmed only; it does not claim carrier delivery.
 
 ### Import, export and backup
-- Student CSV import/export and native XLSX workbook read/write utilities.
+- Student CSV import/export and native XLSX workbook read/write utilities. Student CSV exports now prefix spreadsheet-formula-leading text with an apostrophe to reduce CSV formula-injection risk; student and class-summary XLSX exports remove XML 1.0-illegal control code points while preserving valid Unicode supplementary characters.
 - XLSX import review supports header mapping, row-level validation, school-existing and file-internal duplicate checks, and Admin confirmation of valid rows.
 - Student and class attendance XLSX report exports.
 - Monthly student attendance report export to both Excel (.xlsx) and printable multi-page PDF, with current-month/previous-month shortcuts, class and student filters, totals, attendance-rate calculation, and branch name in the report header.
