@@ -123,3 +123,11 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - CSV fields are quoted and formula-leading values neutralized. Successful exports are recorded in Session Activity with branch and exported row count.
 - Export remains Admin-only through the existing Login Security route guard.
 - Android build/device testing remains postponed as requested; implementation is not yet runtime-verified.
+
+
+### Teacher Access Overview
+- Added an Admin-only, read-only overview of each local teacher account's effective Attendance, Students, Reports, SMS and Manage Teachers permissions.
+- Displays assigned class and username, supports search by teacher/class/username, refresh, and CSV export of the filtered list.
+- CSV cells are quoted and formula-leading values neutralized. Successful exports are logged in Session Activity with branch and teacher count.
+- Permission changes remain in the existing Teachers screen; this overview does not modify access settings.
+- Android build/device testing remains postponed as requested; implementation is not yet runtime-verified.
