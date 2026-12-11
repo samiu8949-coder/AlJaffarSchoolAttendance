@@ -181,7 +181,14 @@ fun FaceCameraScreen(
                         val consentSyncAt = consentSyncPrefs.getLong("consent_last_success_epoch_ms", 0L)
                         val consentFresh = consentSyncEnabled && consentSyncAt > 0L &&
                             System.currentTimeMillis() - consentSyncAt <= 30L * 60L * 1000L
-                        val teacherRecognitionAllowed = role != "Teacher" || consentFresh
+                        val policyAt = consentSyncPrefs.getLong("biometric_policy_last_success_epoch_ms", 0L)
+                        val policyFresh = policyAt > 0L &&
+                            System.currentTimeMillis() - policyAt <= 30L * 60L * 1000L
+                        val centralPolicyEnabled = consentSyncPrefs.getBoolean("biometric_policy_enabled", false) &&
+                            context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE)
+                                .getBoolean("face_recognition_enabled", false)
+                        val teacherRecognitionAllowed = role != "Teacher" ||
+                            (consentFresh && policyFresh && centralPolicyEnabled)
                         if (!teacherRecognitionAllowed) {
                             photoAssignments.clear()
                             recognitionStatus = "Recognition paused: this teacher phone has no recent trusted guardian-consent sync. Connect to the school network and sync before identifying students."
@@ -366,9 +373,14 @@ fun FaceCameraScreen(
                             "school_sync_metadata_main", android.content.Context.MODE_PRIVATE
                         )
                         val consentAt = consentPrefs.getLong("consent_last_success_epoch_ms", 0L)
+                        val policyAt = consentPrefs.getLong("biometric_policy_last_success_epoch_ms", 0L)
                         check(consentPrefs.getBoolean("biometric_sync_enabled", false) &&
-                            consentAt > 0L && System.currentTimeMillis() - consentAt <= 30L * 60L * 1000L) {
-                            "Guardian-consent synchronization is stale. Connect and sync before confirming attendance."
+                            consentAt > 0L && System.currentTimeMillis() - consentAt <= 30L * 60L * 1000L &&
+                            policyAt > 0L && System.currentTimeMillis() - policyAt <= 30L * 60L * 1000L &&
+                            consentPrefs.getBoolean("biometric_policy_enabled", false) &&
+                            context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE)
+                                .getBoolean("face_recognition_enabled", false)) {
+                            "The Admin policy or guardian-consent sync is disabled or stale. Sync before confirming attendance."
                         }
                     }
                     check(selectedIds.isNotEmpty() && selectedIds.distinct().size == selectedIds.size) {
