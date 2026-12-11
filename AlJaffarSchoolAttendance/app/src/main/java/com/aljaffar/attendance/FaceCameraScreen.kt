@@ -141,8 +141,10 @@ fun FaceCameraScreen(
         hasPermission = it
         if (!it) cameraError = "Camera permission is required to start the live preview."
     }
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            // Keep gallery/document-provider read access while the image is decoded.
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             photoRequestId++
             val requestId=photoRequestId
             photoBusy = true
@@ -173,7 +175,7 @@ fun FaceCameraScreen(
                     }
                 } catch (error: Exception) {
                     if(requestId==photoRequestId) {
-                        photoStatus = error.localizedMessage ?: "Could not analyze this photo."
+                        photoStatus = "Image could not be opened/analyzed: ${error.localizedMessage ?: error.javaClass.simpleName}. Choose a JPG/PNG from Gallery or Files."
                     }
                 } finally {
                     detector.close()
@@ -201,7 +203,7 @@ fun FaceCameraScreen(
         }
         Text("School-authorized staff may manually match detected faces to students. Face detection is temporary; no photo or face template is saved.")
         Button(
-            onClick = { photoPicker.launch("image/*") },
+            onClick = { photoPicker.launch(arrayOf("image/*")) },
             enabled = !photoBusy && !marking,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Select Group Photo for Manual Review") }
