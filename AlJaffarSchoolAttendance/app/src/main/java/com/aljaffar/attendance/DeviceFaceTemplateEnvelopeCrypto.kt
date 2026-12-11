@@ -41,6 +41,18 @@ object DeviceFaceTemplateEnvelopeCrypto {
         return Base64.encodeToString(pair.public.encoded, Base64.NO_WRAP)
     }
 
+    fun fingerprintPublicKey(publicKeyBase64: String): String {
+        val encoded = Base64.decode(publicKeyBase64, Base64.NO_WRAP)
+        return sha256(encoded)
+    }
+
+    fun fingerprintLocalCiphertext(iv: ByteArray, ciphertext: ByteArray): String =
+        sha256(iv + ciphertext)
+
+    private fun sha256(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
     fun encryptForDevice(
         publicKeyBase64: String,
         registrationNumber: String,
