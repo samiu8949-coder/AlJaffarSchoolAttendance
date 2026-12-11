@@ -4,12 +4,11 @@
 
 **Status: Release candidate under development; not yet approved for live school records.**
 
-Latest verified CI run: GitHub Actions run **48575778527** (run 466), commit `ff256b8fce00db6602daf54f9fd45b8a3156129a`.
-- Android `testDebugUnitTest`, `assembleDebug`, and `assembleRelease` completed successfully (`BUILD SUCCESSFUL`).
-- Debug APK and unsigned release candidate APK artifacts were uploaded.
-- Firestore emulator security checks: **19 passed**. Firebase Storage emulator security checks: **9 passed**.
-- The verified source includes restore rollback recovery-copy preservation, stale teacher-profile cleanup, Admin-only school-photo deletion, and deletion of legacy lowercase student mirror documents when the Admin revokes student-directory opt-in.
-- CI uses a placeholder Firebase configuration solely to compile. It does not validate the real school's Firebase project, real accounts, production deployment, signed APK, or physical devices.
+Latest verified CI run: GitHub Actions run **48747674806** (run 535), commit `d610a580df498c0c4ac3bf533c710fa82db314d2`.
+- Android debug build completed successfully and both debug and unsigned release APK artifacts were uploaded.
+- The run verifies compilation after correcting an extra top-level closing brace in `MainActivity.kt`.
+- Earlier security-emulator checks passed in run **48745670251**: Firestore rules tests passed. The current build still uses placeholder Firebase configuration and does not validate the real school's Firebase project, real accounts, production deployment, signed APK, or physical devices.
+- Recent dashboard/navigation and compact attendance-row redesign is included in the branch.
 
 ## Implemented in source
 
