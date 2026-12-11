@@ -1600,7 +1600,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                                             val adminAttempts=loginSecurityPrefs.getInt("admin_login_attempts",0)+1
                                             loginSecurityPrefs.edit().putInt("admin_login_attempts",adminAttempts).apply()
                                             db.recordSessionActivity("FAILED_LOGIN","Admin",email,"Trusted Admin claims missing or invalid; attempt $adminAttempts")
-                                            if(adminAttempts>=3) db.recordSessionActivity("SUSPICIOUS_LOGIN","Admin",email,"Repeated failed Admin sign-ins: $adminAttempts consecutive attempts")
+                                            if(adminAttempts==3) db.recordSessionActivity("SUSPICIOUS_LOGIN","Admin",email,"Repeated failed Admin sign-ins: $adminAttempts consecutive attempts")
                                             FirebaseAuth.getInstance().signOut()
                                             error = "Admin Firebase account is not provisioned with trusted school Admin claims. Ask the project administrator to configure schoolId, role=admin and cloudSyncEnabled."
                                         }
@@ -1652,7 +1652,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                             val attempts = loginSecurityPrefs.getInt(lockKey + "_attempts", 0) + 1
                             db.recordSessionActivity("FAILED_LOGIN","Teacher",username.trim(),"Invalid local teacher credentials; consecutive attempt $attempts")
                             val edit = loginSecurityPrefs.edit()
-                            if (attempts >= 3) db.recordSessionActivity("SUSPICIOUS_LOGIN","Teacher",username.trim(),"Repeated failed sign-ins: $attempts consecutive attempts")
+                            if (attempts == 3) db.recordSessionActivity("SUSPICIOUS_LOGIN","Teacher",username.trim(),"Repeated failed sign-ins: $attempts consecutive attempts")
                             if (attempts >= 5) {
                                 edit.putInt(lockKey + "_attempts", 0)
                                 edit.putLong(lockKey + "_locked_until", now + 5 * 60_000L)
