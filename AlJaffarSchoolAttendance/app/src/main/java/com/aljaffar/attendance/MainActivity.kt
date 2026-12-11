@@ -272,7 +272,7 @@ data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val mar
 data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int,val late:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else (present+late)*100.0/markedDays }
 
-class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=if(branchId=="main") "aljaffar_school.db" else "aljaffar_branch_$branchId.db") : SQLiteOpenHelper(ctx.applicationContext, dbFileName, null, 17) {
+class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=if(branchId=="main") "aljaffar_school.db" else "aljaffar_branch_$branchId.db") : SQLiteOpenHelper(ctx.applicationContext, dbFileName, null, 18) {
     private val context: Context = ctx.applicationContext
     val photoDirectoryName:String = if(branchId=="main") "school_photos" else "school_photos_$branchId"
     override fun onConfigure(db: SQLiteDatabase) {
@@ -299,6 +299,18 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         db.execSQL("CREATE TABLE attendance_conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, day TEXT NOT NULL, local_status TEXT NOT NULL, local_marked_at TEXT NOT NULL, cloud_status TEXT NOT NULL, cloud_marked_at TEXT NOT NULL, cloud_updated_by TEXT NOT NULL DEFAULT '', detected_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', resolution TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '', resolved_by TEXT NOT NULL DEFAULT '', cloud_published INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_conflict_pending ON attendance_conflicts(student_id,day) WHERE state='PENDING'")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
+        createSchoolPerformanceIndexes(db)
+    }
+    private fun createSchoolPerformanceIndexes(db: SQLiteDatabase) {
+        // Active roster and class-filtered directory ordering.
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_students_active_name ON students(active,name COLLATE NOCASE)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_students_active_grade_name ON students(active,grade COLLATE NOCASE,name COLLATE NOCASE)")
+        // Date/status dashboard counts and date-range audit/report queries.
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_attendance_day_status ON attendance(day,status)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_attendance_audit_day_changed ON attendance_audit(day,changed_at)")
+        // Background sync and conflict review queues.
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_sync_outbox_state_day ON sync_outbox(state,day)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_attendance_conflicts_state_published_day ON attendance_conflicts(state,cloud_published,day)")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
@@ -324,6 +336,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         }
         if (oldVersion < 17) db.execSQL("ALTER TABLE attendance_conflicts ADD COLUMN cloud_published INTEGER NOT NULL DEFAULT 0")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
+        createSchoolPerformanceIndexes(db)
     }
 
     fun saveFaceConsent(studentId:Long, guardian:String, relationship:String, consent:Boolean):Boolean {
