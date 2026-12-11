@@ -176,10 +176,10 @@ fun FaceCameraScreen(
                         photoStatus = "No faces detected. Try a clearer, well-lit group photo."
                     } else {
                         photoStatus = "${detectedRects.size} face(s) detected. Running offline YuNet + SFace matching on this phone."
-                        val enrolledTemplates = students.mapNotNull { student ->
+                        val enrolledTemplates = withContext(Dispatchers.IO) { students.mapNotNull { student ->
                             if (db.faceConsent(student.id)?.get(2) != "CONSENTED") null
                             else db.loadFaceEmbedding(student.id)?.let { FaceTemplate(student.id, it, true) }
-                        }
+                        } }
                         val matcher = FaceEmbeddingMatcher()
                         val model = OpenCvYuNetSFaceEmbeddingModel(context)
                         val matches = detectedRects.mapIndexedNotNull { faceIndex, faceRect ->
@@ -191,7 +191,7 @@ fun FaceCameraScreen(
                             )
                             if (!cropRect.intersect(0, 0, bitmap.width, bitmap.height) ||
                                 cropRect.width() < 40 || cropRect.height() < 40) {
-                                return@mapIndexedNotNull faceIndex to FaceMatchResult(null, 0f, MatchStatus.INVALID_EMBEDDING)
+                                return@mapIndexedNotNull (faceIndex to FaceMatchResult(null, 0f, MatchStatus.INVALID_EMBEDDING))
                             }
                             val crop = Bitmap.createBitmap(bitmap, cropRect.left, cropRect.top, cropRect.width(), cropRect.height())
                             val embedding = try { model.createEmbedding(crop) } finally { crop.recycle() }
@@ -204,7 +204,7 @@ fun FaceCameraScreen(
                         }
                         val uniqueMatches = matchedIds.groupingBy { it }.eachCount().filterValues { it == 1 }.keys
                         matches.forEach { (faceIndex, result) ->
-                            if (result.status == MatchStatus.MATCHED && result.studentId in uniqueMatches) {
+                            if (result.status == MatchStatus.MATCHED && result.studentId != null && result.studentId in uniqueMatches) {
                                 photoAssignments[faceIndex] = result.studentId!!
                             }
                         }
