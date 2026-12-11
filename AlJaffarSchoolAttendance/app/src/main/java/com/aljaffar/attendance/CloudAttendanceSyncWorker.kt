@@ -186,7 +186,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         if (role == "teacher") {
             val classes = assignedClasses.toList()
             val placeholders = classes.joinToString(",") { "?" }
-            queueSql = "SELECT o.id,o.student_id,o.day,o.status,o.marked_at,o.attempts FROM sync_outbox o INNER JOIN students s ON s.id=o.student_id WHERE o.state='PENDING' AND s.active=1 AND trim(s.grade) IN ($placeholders) ORDER BY o.id LIMIT 50"
+            queueSql = "SELECT o.id,o.student_id,o.day,o.status,o.marked_at,o.attempts FROM sync_outbox o INNER JOIN students s ON s.id=o.student_id WHERE o.state='PENDING' AND trim(s.grade) IN ($placeholders) ORDER BY o.id LIMIT 50"
             queueArgs = classes.toTypedArray()
         } else {
             queueSql = "SELECT id,student_id,day,status,marked_at,attempts FROM sync_outbox WHERE state='PENDING' ORDER BY id LIMIT 50"
