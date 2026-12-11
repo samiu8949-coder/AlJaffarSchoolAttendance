@@ -1433,21 +1433,16 @@ fun SchoolApp(initialDb: SchoolDb) {
                 val backgroundedAt=sessionPrefs.getLong("backgrounded_at",0L)
                 val timeoutMs=sessionPrefs.getLong("timeout_ms",5L*60L*1000L).coerceIn(60_000L,60L*60L*1000L)
                 if(backgroundedAt>0L && System.currentTimeMillis()-backgroundedAt>=timeoutMs) {
-                    sessionPrefs.edit().putBoolean("force_logout",true).remove("backgrounded_at").apply()
+                    sessionPrefs.edit().putBoolean("session_active",false).remove("backgrounded_at").remove("force_logout").apply()
+                    FirebaseAuth.getInstance().signOut()
+                    loggedIn=false;role="Admin";teacherId=-1L;username="";password=""
+                    mustChangeTeacherPassword=false;page="Home";pageHistory.clear();moreMenuExpanded=false
+                    error="Your session expired after being in the background. Please sign in again."
                 } else sessionPrefs.edit().remove("backgrounded_at").apply()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    LaunchedEffect(Unit) {
-        if(sessionPrefs.getBoolean("force_logout",false)) {
-            sessionPrefs.edit().putBoolean("force_logout",false).putBoolean("session_active",false).remove("backgrounded_at").apply()
-            FirebaseAuth.getInstance().signOut()
-            loggedIn=false;role="Admin";teacherId=-1L;username="";password=""
-            mustChangeTeacherPassword=false;page="Home";pageHistory.clear();moreMenuExpanded=false
-            error="Your session expired after being in the background. Please sign in again."
-        }
     }
     var selectedBranchId by remember { mutableStateOf(startupBranchId) }
     var branchMenuExpanded by remember { mutableStateOf(false) }
