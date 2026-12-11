@@ -19,7 +19,7 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - Present, Late and Absent statuses; date/class-filtered history, student reports, monthly calendar, attendance percentages and low-attendance indicator.
 - Configurable automatic absence cutoff, default **9:00 AM**. Foreground and WorkManager paths use transactional marking to avoid duplicate absence entries. WorkManager timing is inexact and Android may delay execution.
 - Attendance audit history now resolves and displays the linked teacher's name from the stored teacher ID; teacher-wise activity summaries and manual attendance correction are available. The audit search can match student, actor role, or teacher name.
-- Parent SMS action opens the phone's composer with a draft; staff must review and send it.
+- Parent SMS communication center stores a separate draft per parent, supports search/history, opens each message in the phone's SMS composer, and allows staff to manually mark a draft as sent after confirmation. The app labels this as staff-confirmed only; it does not claim carrier delivery.
 
 ### Import, export and backup
 - Student CSV import/export and native XLSX workbook read/write utilities.
@@ -45,7 +45,7 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 
 ## Known limitations — do not describe these as completed
 
-- Automated SMS gateway delivery and delivery receipts are not implemented.
+- Automated SMS gateway delivery and carrier delivery receipts are not implemented. The message history's `SENT_CONFIRMED` state is a manual staff confirmation, not a verified network delivery receipt.
 - Face identity recognition is not integrated or enabled.
 - CCTV compatibility is not guaranteed; it depends on exact model, firmware, credentials, network and exposed RTSP/ONVIF services.
 - Cloud source code and emulator tests do not prove live Firebase deployment or multi-device production sync. Admin live snapshot reconciliation is not yet implemented; teacher listeners are limited to authorized assigned classes.
