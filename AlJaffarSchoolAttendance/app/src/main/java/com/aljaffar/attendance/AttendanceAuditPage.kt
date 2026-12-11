@@ -46,7 +46,7 @@ fun AttendanceAuditPage(db: SchoolDb) {
                         Text(record.studentName,fontWeight=FontWeight.Bold)
                         Text("Date: ${record.day}")
                         Text("${record.oldStatus}  →  ${record.newStatus}",fontWeight=FontWeight.SemiBold)
-                        Text("Changed by: ${record.actorRole}")
+                        Text("Changed by: ${record.actorRole}${if (record.teacherName.isNotBlank()) " — ${record.teacherName}" else ""}")
                         Text("Time: ${record.changedAt}",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
