@@ -44,6 +44,16 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
         else java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
             .format(java.util.Date(lastRosterSync))
     }
+    val consentSyncState = remember(refresh) {
+        val prefs = context.getSharedPreferences("school_sync_metadata_${db.branchId}", android.content.Context.MODE_PRIVATE)
+        val enabled = prefs.getBoolean("biometric_sync_enabled", false)
+        val syncedAt = prefs.getLong("consent_last_success_epoch_ms", 0L)
+        val result = prefs.getString("consent_last_result", "NOT_RUN")
+        val date = if (syncedAt > 0L) java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
+            .format(java.util.Date(syncedAt)) else "Never"
+        Triple(enabled, result ?: "NOT_RUN", date)
+    }
+
 
     val linkedTeacherProfiles = remember(refresh) { if (role == "Admin") db.teachers().count { it.firebaseUid.isNotBlank() } else 0 }
 
@@ -141,6 +151,9 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                 Text("Pending sync records: $pending")
                 Text("Failed sync records: $failed")
                 Text("Last student roster download: $lastRosterSyncText")
+                Text("Guardian consent sync: ${if(consentSyncState.first) consentSyncState.second else "Not authorized by Firebase Admin policy"}")
+                Text("Last consent sync: ${consentSyncState.third}")
+                Text("Teacher face recognition requires a successful guardian-consent sync within the last 30 minutes. Face templates are not transferred between phones.")
                 Text("Firebase account: $authEmail")
                 Text(claimStatus, color = if (claimsReady) Color(0xFF16834A) else Color(0xFFB45309))
                 Text(
