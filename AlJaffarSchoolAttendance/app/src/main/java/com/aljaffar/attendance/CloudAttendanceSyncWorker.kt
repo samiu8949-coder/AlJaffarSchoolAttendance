@@ -407,6 +407,15 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         }
                     }
                 }
+                if (facePolicyEnabled) {
+                    applicationContext.getSharedPreferences(
+                        "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
+                    ).edit()
+                        .putLong("face_template_last_success_epoch_ms", System.currentTimeMillis())
+                        .putString("face_template_last_result", "SUCCESS")
+                        .apply()
+                }
+
                 applicationContext.getSharedPreferences(
                     "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
                 ).edit()
