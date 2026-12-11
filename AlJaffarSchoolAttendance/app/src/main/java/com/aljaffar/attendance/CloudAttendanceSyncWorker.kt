@@ -210,15 +210,16 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             val roster = if (role == "admin") {
                 if (studentSyncEnabled) repository.fetchStudentsForAdmin(schoolId) else emptyList()
             } else {
-                repository.fetchStudentsForTeacher(schoolId, assignedClasses.toList())
+                if (studentSyncEnabled) repository.fetchStudentsForTeacher(schoolId, assignedClasses.toList())
+                else emptyList()
             }
-            if (roster.isNotEmpty()) {
-                val allowed = if (role == "admin") {
-                    roster.mapNotNull { it["className"] as? String }.toSet()
-                } else assignedClasses
-                db.mergeCloudStudents(roster, allowed, reconcileMissing = role == "teacher" && roster.isNotEmpty())
+            if (role == "admin" && roster.isNotEmpty()) {
+                val allowed = roster.mapNotNull { it["className"] as? String }.toSet()
+                db.mergeCloudStudents(roster, allowed)
+            } else if (role == "teacher" && studentSyncEnabled) {
+                db.mergeCloudStudents(roster, assignedClasses, reconcileMissing = true)
             }
-            if (role == "teacher" || studentSyncEnabled) {
+            if (studentSyncEnabled) {
                 applicationContext.getSharedPreferences(
                     "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
                 ).edit()
