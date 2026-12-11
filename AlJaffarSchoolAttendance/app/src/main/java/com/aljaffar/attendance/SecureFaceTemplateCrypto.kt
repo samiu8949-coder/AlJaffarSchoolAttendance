@@ -11,7 +11,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Encrypts model-generated face embeddings using a non-exportable Android Keystore AES key.
- * This class does not create embeddings; a vetted on-device recognition model is still required.
+ * SFace creates the embedding; this class encrypts it with a device-bound Android Keystore key.
+ * Ciphertext cannot be copied to another phone because each device has its own key.
  */
 object SecureFaceTemplateCrypto {
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
