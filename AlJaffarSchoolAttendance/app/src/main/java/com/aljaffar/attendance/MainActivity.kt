@@ -1053,7 +1053,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     }
     fun changeTeacherCredentials(id:Long,newUsername:String,oldPassword:String,newPassword:String):String? {
         if(newUsername.isBlank()) return "Username cannot be blank."
-        if(newPassword.length<8) return "New password must be at least 8 characters."
+        TeacherPassword.validateNewPassword(newPassword)?.let { return it }
         val stored = readableDatabase.rawQuery("SELECT password FROM teachers WHERE id=?",arrayOf(id.toString())).use {
             if(it.moveToFirst()) it.getString(0) ?: "" else return "Teacher account not found."
         }
