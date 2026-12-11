@@ -3005,10 +3005,10 @@ fun BackupRestorePage(db: SchoolDb) {
             val csv=(listOf(header)+rows).joinToString("\r\n") { row -> row.joinToString(",") { securityCsvCell(it) } }+"\r\n"
             context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) } ?: error("Unable to save CSV file.")
         }.onSuccess {
-            db.recordSessionActivity("LOGIN_SECURITY_EXPORTED","Admin","Admin","branch=\${db.branchId}; rows=\${filtered.size}; format=CSV")
+            db.recordSessionActivity("LOGIN_SECURITY_EXPORTED","Admin","Admin","branch=${db.branchId}; rows=${filtered.size}; format=CSV")
             Toast.makeText(context,"Login security CSV exported.",Toast.LENGTH_LONG).show()
             refreshKey++
-        }.onFailure { Toast.makeText(context,"Export failed: \${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+        }.onFailure { Toast.makeText(context,"Export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
     }
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("Login Security",fontSize=22.sp,fontWeight=FontWeight.Bold)
