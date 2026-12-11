@@ -56,9 +56,6 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - Admin's local recognition switch is mirrored as a central Firestore policy. Teacher phones apply it during background sync. Teacher face matching and confirmation fail closed unless both trusted consent and Admin-policy sync succeeded within the previous 30 minutes.
 - Firebase `biometricSyncEnabled` is a server-managed custom claim and must be provisioned alongside `cloudSyncEnabled`, `schoolId`, `role`, and (for teachers) `classIds`. Local app settings cannot grant this permission.
 - Hybrid crypto, cloud rules and synchronization are source-implemented but not build/device/security verified. RSA-OAEP provider compatibility, child false-match rates, spoof/liveness, key rotation, revoked-device cleanup and real-world multi-phone behavior remain release gates.
-- Guardian consent metadata (never face vectors/photos) now has an Admin-only Firestore mirror under `faceConsents`. Admin publishes only with trusted `biometricSyncEnabled=true`; teachers download only their assigned classes. Withdrawals are applied locally with timestamp ordering and immediately delete the local face template.
-- Teacher face matching fails closed unless trusted biometric consent sync is enabled and a successful consent sync occurred within the previous 30 minutes. Offline teachers cannot use face recognition after this freshness window expires.
-- Firebase `biometricSyncEnabled` is a server-managed custom claim and must be provisioned alongside `cloudSyncEnabled`, `schoolId`, `role`, and (for teachers) `classIds`. Local app settings cannot grant this permission.
 - No raw face photos are uploaded or placed in Gallery by the enrollment/matching flow. Enrollment reads one selected photo temporarily and stores only its encrypted embedding in the phone's private database.
 
 ### Multi-branch operation
