@@ -366,19 +366,19 @@ class CloudSchoolRepository(
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in before device registration.")
         val claims = user.getIdToken(true).await().claims
         val classes = assignedClasses.map(String::trim).filter(String::isNotEmpty).distinct()
+        val trustedClasses = (claims["classIds"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
         require(claims["role"] == "teacher" && claims["cloudSyncEnabled"] == true &&
             claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId &&
             classes.isNotEmpty() && classes.size <= 30 && classes.all { it.length <= 80 } &&
-            deviceId.matches(Regex("[A-Za-z0-9_-]{16,80}")) && publicKey.length in 300..3000) {
+            deviceId.matches(Regex("[A-Za-z0-9_-]{16,80}")) && publicKey.length in 300..3000 &&
+            trustedClasses.toSet() == classes.toSet() && trustedClasses.size == classes.size) {
             "This phone is not authorized to register for face-template synchronization."
         }
-        val claimClasses = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
-        require(classes.toSet() == claimClasses) { "Device classes do not match trusted teacher claims." }
         val data = hashMapOf<String, Any>(
             "uid" to user.uid,
             "deviceId" to deviceId,
             "publicKey" to publicKey,
-            "classIds" to classes,
+            "classIds" to trustedClasses,
             "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
             "active" to true,
             "schemaVersion" to 1
