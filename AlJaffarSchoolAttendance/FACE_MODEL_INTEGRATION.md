@@ -12,9 +12,20 @@
   - Upstream: https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface
 - These are separate model directories with separate licence terms. Do not describe YuNet as Apache-2.0 or apply SFace's licence to YuNet.
 
-## Android runtime direction
+## Android runtime and asset packaging — added to source
 
-OpenCV's official Android AAR is available from Maven Central starting with OpenCV 4.9.0. The official OpenCV Android guide documents the Maven dependency route and local native-library initialization. Candidate dependency for implementation review: `org.opencv:opencv:4.10.0`.
+- Android dependency: `org.opencv:opencv:4.10.0`.
+- Gradle's `prepareFaceModelAssets` task downloads both ONNX files from pinned OpenCV Zoo commit `48b10fa505aeb51fbd127fc60a5c660040e823b7` and checks SHA-256 before packaging them under APK assets at `face_models/`.
+- YuNet SHA-256: `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4` (232,589 bytes).
+- SFace SHA-256: `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79` (38,696,353 bytes).
+- The app copies the packaged assets into its private files directory and verifies the same hashes again before loading. Inference itself is local/offline; an internet connection is needed only when building the APK if Gradle has not cached the models.
+- Added `OpenCvYuNetSFaceEmbeddingModel`: converts the input Bitmap to BGR, runs YuNet, requires exactly one detected face, uses the five-landmark row for SFace alignment, and returns a finite 128-dimensional embedding. Errors, invalid images, missing models and zero/multiple faces return no embedding.
+- This is an inference adapter only. It is deliberately not connected to student enrollment, the matcher, teacher attendance, or automatic attendance writes.
+
+Official references:
+- https://opencv.org/opencv4android-usage-models/
+- https://docs.opencv.org/4.x/d5/df8/tutorial_dev_with_OCV_on_Android.html
+- https://central.sonatype.com/artifact/org.opencv/opencv/4.10.0
 
 Official references:
 - https://opencv.org/opencv4android-usage-models/
@@ -37,9 +48,9 @@ Official references:
 ## Current implementation state
 
 - Model pair selection is recorded in `FaceEmbeddingModel.kt` and the Admin-facing foundation screen.
-- The model files are **not yet bundled**.
-- The OpenCV Android dependency and inference implementation are **not yet added**.
-- Face identity matching remains disabled. No face-based attendance writes are enabled.
+- The ONNX files are fetched by a pinned Gradle task, SHA-256 verified, and added to generated APK assets at build time; this has not yet been confirmed by a build because build/testing are postponed.
+- The OpenCV Android dependency and a YuNet + SFace embedding adapter are present in source. Runtime execution has not been compiled or device-verified.
+- Face identity matching remains disabled and is not connected to enrollment or attendance. No face-based attendance writes are enabled.
 - Guardian consent and withdrawal remain mandatory.
 - Model integration, child false-match assessment, spoof resistance, device performance validation, and two-device template distribution remain open.
 - Android build, tests, and physical-device verification remain postponed as requested.
