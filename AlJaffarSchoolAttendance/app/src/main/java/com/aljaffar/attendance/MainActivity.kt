@@ -1572,6 +1572,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                 if (role=="Admin") {
                     val email = username.trim()
                     if (email.lowercase(Locale.ROOT) != "samiu8949@gmail.com") {
+                        db.recordSessionActivity("FAILED_LOGIN","Admin",email,"Unrecognized Admin email entered")
                         error = "Please use the registered school Admin email."
                     } else if (password.isBlank()) {
                         error = "Please enter your password."
@@ -1595,6 +1596,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                                             db.recordSessionActivity("LOGIN","Admin",signedInUser?.email ?: username,"Trusted Firebase Admin sign-in")
                                             error = ""
                                         } else {
+                                            db.recordSessionActivity("FAILED_LOGIN","Admin",email,"Firebase sign-in succeeded but trusted Admin claims were missing or invalid")
                                             FirebaseAuth.getInstance().signOut()
                                             error = "Admin Firebase account is not provisioned with trusted school Admin claims. Ask the project administrator to configure schoolId, role=admin and cloudSyncEnabled."
                                         }
@@ -1605,6 +1607,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                                     }
                                 } else {
                                     isLoading = false
+                                    db.recordSessionActivity("FAILED_LOGIN","Admin",email,"Firebase authentication failed")
                                     FirebaseAuth.getInstance().signOut()
                                     val authFailure = task.exception
                                     val authCode = (authFailure as? com.google.firebase.auth.FirebaseAuthException)?.errorCode
@@ -1623,6 +1626,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     val now = System.currentTimeMillis()
                     val lockedUntil = loginSecurityPrefs.getLong(lockKey + "_locked_until", 0L)
                     if (lockedUntil > now) {
+                        db.recordSessionActivity("FAILED_LOGIN","Teacher",username.trim(),"Login attempted while account lockout was active")
                         val remainingMinutes = ((lockedUntil - now + 59_999L) / 60_000L).coerceAtLeast(1L)
                         error = "Too many failed attempts. Try again in " + remainingMinutes + " minute(s)."
                     } else {
@@ -1639,10 +1643,13 @@ fun SchoolApp(initialDb: SchoolDb) {
                             error = ""
                         } else {
                             val attempts = loginSecurityPrefs.getInt(lockKey + "_attempts", 0) + 1
+                            db.recordSessionActivity("FAILED_LOGIN","Teacher",username.trim(),"Invalid local teacher credentials; consecutive attempt $attempts")
                             val edit = loginSecurityPrefs.edit()
+                            if (attempts >= 3) db.recordSessionActivity("SUSPICIOUS_LOGIN","Teacher",username.trim(),"Repeated failed sign-ins: $attempts consecutive attempts")
                             if (attempts >= 5) {
                                 edit.putInt(lockKey + "_attempts", 0)
                                 edit.putLong(lockKey + "_locked_until", now + 5 * 60_000L)
+                                db.recordSessionActivity("LOGIN_LOCKOUT","Teacher",username.trim(),"Five consecutive failures; locked for 5 minutes")
                                 error = "Too many failed attempts. Teacher login is locked for 5 minutes."
                             } else {
                                 edit.putInt(lockKey + "_attempts", attempts)
@@ -1797,6 +1804,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Attendance Audit" -> if(role=="Admin") AttendanceAuditPage(db) else AccessDenied()
                     "Admin Action Audit" -> if(role=="Admin") AdminActionAuditPage(db) else AccessDenied()
                     "Session Activity" -> if(role=="Admin") SessionActivityPage(db) else AccessDenied()
+                    "Login Security" -> if(role=="Admin") LoginSecurityPage(db) else AccessDenied()
                     "Class Summary" -> if(role=="Admin" || db.permission(teacherId,"reports")) ClassAttendanceSummaryPage(db,role,teacherId,refresh) else AccessDenied()
                     "Attendance Analytics" -> if(role=="Admin" || db.permission(teacherId,"reports")) AttendanceAnalyticsPage(db) else AccessDenied()
                     "Student Profiles" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentProfilesPage(db) else AccessDenied()
@@ -1856,6 +1864,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             "Parent Notifications" to "Parent communication settings"
         ),
         "Backup & Security" to listOf(
+            "Login Security" to "Review failed sign-ins and suspicious login patterns",
             "Session Activity" to "Review recent sign-ins, logouts and session expirations",
             "Session Security" to "Configure automatic logout after app inactivity",
             "Backup" to "Create or restore an encrypted school backup",
@@ -1908,6 +1917,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                                     "Attendance Timing"->Icons.Default.Schedule
                                     "Camera Configuration"->Icons.Default.Videocam
                                     "Notifications","Parent Notifications"->Icons.Default.Notifications
+                                    "Login Security"->Icons.Default.Warning
                                     "Session Activity"->Icons.Default.History
                                     "Session Security"->Icons.Default.Lock
                                     "Backup"->Icons.Default.Backup
@@ -2872,6 +2882,38 @@ fun BackupRestorePage(db: SchoolDb) {
                 val parts=entry.split(" • ",limit=5)
                 Card { Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                     Text(parts.getOrElse(1){"Session event"}.replace('_',' '),fontWeight=FontWeight.Bold)
+                    Text("${parts.getOrElse(2){""}} • ${parts.getOrElse(3){""}}",fontSize=12.sp)
+                    Text(parts.getOrElse(4){""},fontSize=12.sp,color=Color.Gray)
+                    Text(parts.getOrElse(0){""},fontSize=11.sp,color=Color.Gray)
+                } }
+            }
+        }
+    }
+}
+
+@Composable fun LoginSecurityPage(db:SchoolDb) {
+    var search by remember { mutableStateOf("") }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    val entries=remember(refreshKey) { db.recentSessionActivity(500).filter { row -> row.split(" • ").getOrNull(1) in setOf("FAILED_LOGIN","SUSPICIOUS_LOGIN","LOGIN_LOCKOUT") } }
+    val filtered=remember(entries,search) { if(search.isBlank()) entries else entries.filter { it.contains(search.trim(),ignoreCase=true) } }
+    Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text("Login Security",fontSize=22.sp,fontWeight=FontWeight.Bold)
+        Text("Failed sign-ins, repeated attempts and teacher account lockouts. Suspicious alert is raised after 3 consecutive failed local Teacher attempts; lockout applies after 5.",fontSize=12.sp,color=Color.Gray)
+        OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth(),label={Text("Search username, role or event")},singleLine=true)
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Showing ${filtered.size} events",modifier=Modifier.weight(1f),fontSize=12.sp,color=Color.Gray)
+            OutlinedButton(onClick={refreshKey++}) { Icon(Icons.Default.Refresh,null);Text("Refresh") }
+        }
+        if(filtered.isEmpty()) Text("No failed or suspicious login events recorded in the latest activity records.",color=Color.Gray,modifier=Modifier.padding(12.dp))
+        else LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            items(filtered) { entry ->
+                val parts=entry.split(" • ",limit=5)
+                val alert=parts.getOrElse(1){""}=="SUSPICIOUS_LOGIN" || parts.getOrElse(1){""}=="LOGIN_LOCKOUT"
+                Card { Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text(parts.getOrElse(1){"Login event"}.replace('_',' '),fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                        if(alert) Text("ALERT",color=Color.Red,fontWeight=FontWeight.Bold,fontSize=11.sp)
+                    }
                     Text("${parts.getOrElse(2){""}} • ${parts.getOrElse(3){""}}",fontSize=12.sp)
                     Text(parts.getOrElse(4){""},fontSize=12.sp,color=Color.Gray)
                     Text(parts.getOrElse(0){""},fontSize=11.sp,color=Color.Gray)
