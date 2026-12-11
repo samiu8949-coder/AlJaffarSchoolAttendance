@@ -322,6 +322,123 @@ class CloudSchoolRepository(
         return written
     }
 
+    /** Register the signed-in teacher phone's public key. Private keys never leave Android Keystore. */
+    suspend fun registerBiometricDevice(
+        schoolId: String,
+        deviceId: String,
+        publicKey: String,
+        assignedClasses: List<String>
+    ) {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before device registration.")
+        val claims = user.getIdToken(true).await().claims
+        val classes = assignedClasses.map(String::trim).filter(String::isNotEmpty).distinct()
+        require(claims["role"] == "teacher" && claims["cloudSyncEnabled"] == true &&
+            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId &&
+            classes.isNotEmpty() && classes.size <= 30 && classes.all { it.length <= 80 } &&
+            deviceId.matches(Regex("[A-Za-z0-9_-]{16,80}")) && publicKey.length in 300..3000) {
+            "This phone is not authorized to register for face-template synchronization."
+        }
+        val claimClasses = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
+        require(classes.toSet() == claimClasses) { "Device classes do not match trusted teacher claims." }
+        val data = hashMapOf<String, Any>(
+            "uid" to user.uid,
+            "deviceId" to deviceId,
+            "publicKey" to publicKey,
+            "classIds" to classes,
+            "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+            "active" to true,
+            "schemaVersion" to 1
+        )
+        schoolDocument(schoolId).collection("biometricDevices")
+            .document("${user.uid}_$deviceId").set(data, SetOptions.merge()).await()
+    }
+
+    /** Admin reads the public keys of currently active teacher devices. */
+    suspend fun fetchBiometricDevicesForAdmin(schoolId: String): List<Map<String, Any>> {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before device sync.")
+        val claims = user.getIdToken(true).await().claims
+        require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
+            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            "Only the opted-in trusted Admin can distribute face templates."
+        }
+        return schoolDocument(schoolId).collection("biometricDevices")
+            .limit(200).get().await().documents.mapNotNull { it.data }
+    }
+
+    /** Admin writes a separate hybrid-encrypted envelope for each authorized phone. */
+    suspend fun uploadFaceTemplateEnvelopes(
+        schoolId: String,
+        envelopes: List<Map<String, Any>>
+    ): Int {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before template sync.")
+        val claims = user.getIdToken(true).await().claims
+        require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
+            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            "Only the opted-in trusted Admin can distribute face templates."
+        }
+        var written = 0
+        for (item in envelopes.take(500)) {
+            val uid = item["targetUid"] as? String ?: continue
+            val deviceId = item["deviceId"] as? String ?: continue
+            val registration = item["registrationNumber"] as? String ?: continue
+            val className = item["className"] as? String ?: continue
+            val consentAt = item["consentRecordedAt"] as? String ?: continue
+            val iv = item["iv"] as? String ?: continue
+            val wrappedKey = item["wrappedKey"] as? String ?: continue
+            val ciphertext = item["ciphertext"] as? String ?: continue
+            require(uid.isNotBlank() && uid.length <= 128 &&
+                deviceId.matches(Regex("[A-Za-z0-9_-]{16,80}")) &&
+                registration.matches(Regex("[A-Za-z0-9_-]{1,100}")) &&
+                className.isNotBlank() && className.length <= 80 &&
+                consentAt.matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")) &&
+                iv.length <= 64 && wrappedKey.length <= 2048 && ciphertext.length <= 8192) {
+                "A face-template envelope contains invalid fields."
+            }
+            val canonical = listOf(uid, deviceId, registration.uppercase(Locale.US)).joinToString("|")
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(canonical.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            val data = hashMapOf<String, Any>(
+                "targetUid" to uid,
+                "deviceId" to deviceId,
+                "registrationNumber" to registration.uppercase(Locale.US),
+                "className" to className,
+                "consentRecordedAt" to consentAt,
+                "iv" to iv,
+                "wrappedKey" to wrappedKey,
+                "ciphertext" to ciphertext,
+                "updatedBy" to user.uid,
+                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                "schemaVersion" to 1
+            )
+            schoolDocument(schoolId).collection("faceTemplateEnvelopes")
+                .document("envelope_$digest").set(data, SetOptions.merge()).await()
+            written++
+        }
+        return written
+    }
+
+    /** Teacher can fetch only envelopes addressed to the signed-in UID. */
+    suspend fun fetchFaceTemplateEnvelopesForDevice(
+        schoolId: String,
+        deviceId: String
+    ): List<Map<String, Any>> {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before template download.")
+        val claims = user.getIdToken(true).await().claims
+        require(claims["role"] == "teacher" && claims["cloudSyncEnabled"] == true &&
+            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId &&
+            deviceId.matches(Regex("[A-Za-z0-9_-]{16,80}"))) {
+            "This teacher device is not authorized to download face templates."
+        }
+        return schoolDocument(schoolId).collection("faceTemplateEnvelopes")
+            .whereEqualTo("targetUid", user.uid).get().await().documents
+            .mapNotNull { it.data }.filter { it["deviceId"] == deviceId }.take(500)
+    }
+
     suspend fun fetchFaceConsentsForTeacher(
         schoolId: String,
         assignedClassIds: List<String>
