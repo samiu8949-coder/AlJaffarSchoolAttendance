@@ -1048,6 +1048,17 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
             return if(it.moveToFirst()) Teacher(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "",it.getString(7) ?: "",it.getString(8) ?: "") else null
         }
     }
+    /** Apply only the minimized trusted cloud fields to the already linked local teacher. */
+    fun updateTeacherCloudProfile(uid:String, name:String, qualification:String, grade:String):Boolean {
+        if(uid.isBlank() || uid.length>128 || name.isBlank() || name.length>200 ||
+            qualification.length>160 || grade.isBlank() || grade.length>80) return false
+        val values=ContentValues().apply {
+            put("name",name.trim())
+            put("qualification",qualification.trim())
+            put("grade",grade.trim())
+        }
+        return writableDatabase.update("teachers",values,"firebase_uid=?",arrayOf(uid))>0
+    }
     fun linkTeacherFirebaseUid(teacherId:Long, uid:String):String? {
         if(teacherId<=0L || uid.length>128) return "Invalid teacher or Firebase UID."
         val normalized=uid.trim()
