@@ -20,7 +20,7 @@
 - SFace SHA-256: `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79` (38,696,353 bytes).
 - The app copies the packaged assets into its private files directory and verifies the same hashes again before loading. Inference itself is local/offline; an internet connection is needed only when building the APK if Gradle has not cached the models.
 - Added `OpenCvYuNetSFaceEmbeddingModel`: converts the input Bitmap to BGR, runs YuNet, requires exactly one detected face, uses the five-landmark row for SFace alignment, and returns a finite 128-dimensional embedding. Errors, invalid images, missing models and zero/multiple faces return no embedding.
-- This is an inference adapter only. It is deliberately not connected to student enrollment, the matcher, teacher attendance, or automatic attendance writes.
+- The adapter is connected to consent-gated Admin enrollment and combined-photo matching. Enrollment stores only the encrypted 128-value embedding in the phone's private database; the selected source photo is decoded temporarily and is not copied into Gallery or uploaded. Group-photo matches are suggestions only and require teacher confirmation before attendance is written.
 
 Official references:
 - https://opencv.org/opencv4android-usage-models/
@@ -49,8 +49,9 @@ Official references:
 
 - Model pair selection is recorded in `FaceEmbeddingModel.kt` and the Admin-facing foundation screen.
 - The ONNX files are fetched by a pinned Gradle task, SHA-256 verified, and added to generated APK assets at build time; this has not yet been confirmed by a build because build/testing are postponed.
-- The OpenCV Android dependency and a YuNet + SFace embedding adapter are present in source. Runtime execution has not been compiled or device-verified.
-- Face identity matching remains disabled and is not connected to enrollment or attendance. No face-based attendance writes are enabled.
-- Guardian consent and withdrawal remain mandatory.
-- Model integration, child false-match assessment, spoof resistance, device performance validation, and two-device template distribution remain open.
+- The OpenCV Android dependency and YuNet + SFace adapter are connected in source to the Admin enrollment screen and combined-photo matcher. Runtime execution has not been compiled or device-verified.
+- Recognition preference is Admin-controlled per device and defaults on. The group-photo workflow creates identity suggestions only; a teacher must verify every name and explicitly confirm attendance. No automatic attendance writes occur.
+- Guardian consent and withdrawal are checked before enrollment and matching. Withdrawal deletes that student's local template.
+- Templates are encrypted with a device-bound Android Keystore key. They are not synced to other phones. Every phone currently needs its own guardian-consented Admin enrollment; secure per-device key envelopes and remote Admin policy distribution are not implemented.
+- Existing cosine thresholds remain provisional. Child false-match assessment, spoof/liveness resistance, device performance validation, and two-device biometric distribution remain open release gates.
 - Android build, tests, and physical-device verification remain postponed as requested.
