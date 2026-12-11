@@ -835,7 +835,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     }
 
     /** Merge only trusted class-scoped student documents into this device's local IDs. */
-    fun mergeCloudStudents(records:List<Map<String,Any>>, allowedClasses:Set<String>):Int {
+    fun mergeCloudStudents(records:List<Map<String,Any>>, allowedClasses:Set<String>, reconcileMissing:Boolean=false):Int {
         if(allowedClasses.isEmpty()) return 0
         val database=writableDatabase
         var changed=0
@@ -863,6 +863,29 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
                     if(database.insert("students",null,values)!=-1L) changed++
                 } else {
                     if(database.update("students",values,"id=?",arrayOf(existingId.toString()))>0) changed++
+                }
+            }
+            // A successful non-empty teacher roster is authoritative for its assigned
+            // classes. Archive stale local copies (e.g. students removed by Admin) and
+            // remove their local biometric templates so old identities cannot linger.
+            if(reconcileMissing && records.isNotEmpty()) {
+                val cloudRegistrations=records.mapNotNull {
+                    (it["registrationNumber"] as? String)?.trim()?.uppercase(Locale.US)
+                }.toSet()
+                val stale=mutableListOf<Long>()
+                database.rawQuery(
+                    "SELECT id,reg FROM students WHERE active=1 AND trim(grade) IN (${allowedClasses.joinToString(",") { "?" }})",
+                    allowedClasses.toTypedArray()
+                ).use { cursor ->
+                    while(cursor.moveToNext()) {
+                        val registration=(cursor.getString(1) ?: "").trim().uppercase(Locale.US)
+                        if(registration !in cloudRegistrations) stale += cursor.getLong(0)
+                    }
+                }
+                stale.forEach { id ->
+                    val values=ContentValues().apply { put("active",0) }
+                    if(database.update("students",values,"id=?",arrayOf(id.toString()))>0) changed++
+                    database.delete("face_templates","student_id=?",arrayOf(id.toString()))
                 }
             }
             database.setTransactionSuccessful()
