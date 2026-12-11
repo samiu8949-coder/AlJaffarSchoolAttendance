@@ -299,10 +299,12 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         devicePrefs.edit().putString(deviceIdKey, it).apply()
                     }
                 if (role == "teacher" && facePolicyEnabled) {
+                    val devicePublicKey = DeviceFaceTemplateEnvelopeCrypto.publicKeyBase64()
+                    val localKeyFingerprint = DeviceFaceTemplateEnvelopeCrypto.fingerprintPublicKey(devicePublicKey)
                     repository.registerBiometricDevice(
                         schoolId,
                         deviceId,
-                        DeviceFaceTemplateEnvelopeCrypto.publicKeyBase64(),
+                        devicePublicKey,
                         assignedClasses.toList()
                     )
                     val envelopes = repository.fetchFaceTemplateEnvelopesForDevice(schoolId, deviceId)
@@ -311,6 +313,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         val registration = (record["registrationNumber"] as? String)?.uppercase() ?: continue
                         val className = record["className"] as? String ?: continue
                         val consentAt = record["consentRecordedAt"] as? String ?: continue
+                        if (record["targetKeyFingerprint"] != localKeyFingerprint) continue
                         val student = localStudents[registration] ?: continue
                         if (className !in assignedClasses || student.grade.trim() != className) continue
                         val consent = db.faceConsent(student.id) ?: continue
