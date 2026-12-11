@@ -35,6 +35,10 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         if (!enabled || role !in setOf("admin", "teacher") ||
             !schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}"))) return Result.success()
 
+        applicationContext.getSharedPreferences(
+            "school_sync_metadata_main", Context.MODE_PRIVATE
+        ).edit().putBoolean("biometric_sync_enabled", claims["biometricSyncEnabled"] == true).apply()
+
         val assignedClasses = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()
             ?.map { it.trim() }?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
         if (role == "teacher" && (assignedClasses.isEmpty() || assignedClasses.size > 30)) {
