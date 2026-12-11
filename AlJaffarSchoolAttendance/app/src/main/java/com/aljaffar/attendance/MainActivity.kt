@@ -1571,14 +1571,12 @@ fun SchoolApp(initialDb: SchoolDb) {
             add("Account")
         }
         val bottomItems = if (mustChangeTeacherPassword) listOf("Account")
-            else if (role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports")
+            else if (role=="Admin") listOf("Home","Attendance","Reports")
             else buildList {
                 add("Home")
-                if (db.permission(teacherId,"students")) add("Students")
-                if (db.permission(teacherId,"teacher_manage")) add("Teachers")
                 if (db.permission(teacherId,"attendance")) add("Attendance")
                 if (db.permission(teacherId,"reports")) add("Reports")
-                if (size < 5) add("Account")
+                if (size < 4) add("Account")
             }.take(5)
         BackHandler(enabled = !mustChangeTeacherPassword && page != "Home") { navigateBack() }
         Scaffold(topBar={
@@ -1615,7 +1613,7 @@ fun SchoolApp(initialDb: SchoolDb) {
         }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize().background(Color(0xFFF6F8FD)).padding(14.dp)) {
                 when(page) {
-                    "Home" -> HomePage(db,role,teacherId,refresh,{navigateTo("Face Scan")})
+                    "Home" -> HomePage(db,role,teacherId,refresh,{navigateTo("Face Scan")},{ destination -> navigateTo(destination); refresh++ })
                     "Students" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentsPage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Teachers" -> if(role=="Admin" || db.permission(teacherId,"teacher_manage")) TeachersPage(db,role,teacherId,{refresh++}) else AccessDenied()
                     "Attendance" -> if(role=="Admin" || db.permission(teacherId,"attendance")) AttendancePage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
@@ -1808,28 +1806,35 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     )
 }
 
-@Composable fun HomePage(db:SchoolDb,role:String,teacherId:Long,refreshKey:Int,onScan:()->Unit) {
+@Composable fun HomePage(db:SchoolDb,role:String,teacherId:Long,refreshKey:Int,onScan:()->Unit,onNavigate:(String)->Unit) {
     val visibleStudents=remember(refreshKey,role,teacherId) { if(role=="Teacher") db.studentsForTeacher(teacherId) else db.students() }
     val total=visibleStudents.size
     val present=visibleStudents.count { db.status(it.id)=="Present" }
     val late=visibleStudents.count { db.status(it.id)=="Late" }
     val absent=visibleStudents.count { db.status(it.id)=="Absent" }
-    Text("Welcome, $role",fontSize=22.sp,fontWeight=FontWeight.Bold)
-    Spacer(Modifier.height(12.dp))
-    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-        StatCard("Total Students",total.toString(),Blue,Modifier.weight(1f))
-        StatCard("Present",present.toString(),Green,Modifier.weight(1f))
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text("Welcome, $role",fontSize=22.sp,fontWeight=FontWeight.Bold)
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            StatCard("Students",total.toString(),Blue,Modifier.weight(1f))
+            StatCard("Present",present.toString(),Green,Modifier.weight(1f))
+            StatCard("Absent",absent.toString(),Orange,Modifier.weight(1f))
+            StatCard("Late",late.toString(),Color(0xFFB26A00),Modifier.weight(1f))
+        }
+        Text("Quick Access",fontSize=17.sp,fontWeight=FontWeight.Bold)
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            if(role=="Admin" || db.permission(teacherId,"students")) Button(onClick={onNavigate("Students")},modifier=Modifier.weight(1f)) { Icon(Icons.Default.People,null);Text(" Students") }
+            if(role=="Admin" || db.permission(teacherId,"teacher_manage")) Button(onClick={onNavigate("Teachers")},modifier=Modifier.weight(1f)) { Icon(Icons.Default.School,null);Text(" Teachers") }
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Button(onClick={onNavigate("Attendance")},modifier=Modifier.weight(1f)) { Icon(Icons.Default.CheckCircle,null);Text(" Attendance") }
+            if(role=="Admin" || db.permission(teacherId,"reports")) OutlinedButton(onClick={onNavigate("Reports")},modifier=Modifier.weight(1f)) { Icon(Icons.Default.Assessment,null);Text(" Reports") }
+        }
+        Button(onClick=onScan,modifier=Modifier.fillMaxWidth().height(50.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue)) { Icon(Icons.Default.Face,null);Spacer(Modifier.width(10.dp));Text("FACE SCAN / MARK ATTENDANCE") }
+        Card { Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Text("Today's Attendance Summary",fontWeight=FontWeight.Bold)
+            Text("Attendance: ${if(total==0) "0%" else "${((present+late)*100/total)}%"}  •  Present $present  •  Absent $absent  •  Late $late",fontSize=13.sp)
+        } }
     }
-    Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        StatCard("Absent",absent.toString(),Orange,Modifier.weight(1f))
-        StatCard("Late",late.toString(),Color(0xFFB26A00),Modifier.weight(1f))
-        StatCard("Attendance",if(total==0) "0%" else "${((present+late)*100/total)}%",Purple,Modifier.weight(1f))
-    }
-    Spacer(Modifier.height(18.dp))
-    Button(onClick=onScan,modifier=Modifier.fillMaxWidth().height(58.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue)) { Icon(Icons.Default.Face,null);Spacer(Modifier.width(10.dp));Text("FACE SCAN / MARK ATTENDANCE") }
-    Spacer(Modifier.height(12.dp))
-    Card { Column(Modifier.padding(16.dp)) { Text("Quick note",fontWeight=FontWeight.Bold);Text("Daily attendance is stored on this device. Set up a secure cloud backend before using multiple phones.") } }
 }
 
 @Composable fun StatCard(title:String,value:String,color:Color,modifier:Modifier=Modifier) {
@@ -2143,23 +2148,23 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     if(!attendanceWindowOpen) Text("Attendance marking is available only between the Admin-set start and stop times.",color=Orange,fontSize=12.sp)
     if(autoMarked>0) Text("$autoMarked unmarked students were automatically marked absent after the configured cut-off time.",color=Orange,fontSize=12.sp)
     Text(SimpleDateFormat("EEEE, dd MMM yyyy",Locale.getDefault()).format(Date()),color=Color.Gray)
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
         var classExpanded by remember { mutableStateOf(false) }
-        ExposedDropdownMenuBox(expanded=classExpanded,onExpandedChange={classExpanded=!classExpanded},modifier=Modifier.weight(1f)) {
-            OutlinedTextField(value=selectedClass,onValueChange={},readOnly=true,label={Text("Class")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true,trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=classExpanded)})
+        ExposedDropdownMenuBox(expanded=classExpanded,onExpandedChange={classExpanded=!classExpanded},modifier=Modifier.weight(0.82f)) {
+            OutlinedTextField(value=selectedClass,onValueChange={},readOnly=true,label={Text("Class",fontSize=10.sp)},modifier=Modifier.menuAnchor().fillMaxWidth().height(58.dp),singleLine=true,textStyle=MaterialTheme.typography.bodySmall,trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=classExpanded)})
             ExposedDropdownMenu(expanded=classExpanded,onDismissRequest={classExpanded=false}) {
                 classOptions.forEach { option -> DropdownMenuItem(text={Text(option)},onClick={selectedClass=option;classExpanded=false}) }
             }
         }
         var searchExpanded by remember { mutableStateOf(false) }
-        ExposedDropdownMenuBox(expanded=searchExpanded,onExpandedChange={searchExpanded=!searchExpanded},modifier=Modifier.weight(1f)) {
-            OutlinedTextField(value=searchMode,onValueChange={},readOnly=true,label={Text("Search by")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true,trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=searchExpanded)})
+        ExposedDropdownMenuBox(expanded=searchExpanded,onExpandedChange={searchExpanded=!searchExpanded},modifier=Modifier.weight(0.82f)) {
+            OutlinedTextField(value=searchMode,onValueChange={},readOnly=true,label={Text("Search",fontSize=10.sp)},modifier=Modifier.menuAnchor().fillMaxWidth().height(58.dp),singleLine=true,textStyle=MaterialTheme.typography.bodySmall,trailingIcon={ExposedDropdownMenuDefaults.TrailingIcon(expanded=searchExpanded)})
             ExposedDropdownMenu(expanded=searchExpanded,onDismissRequest={searchExpanded=false}) {
                 listOf("Name","Registration No.","B-Form No.").forEach { option -> DropdownMenuItem(text={Text(option)},onClick={searchMode=option;q="";searchExpanded=false}) }
             }
         }
+        OutlinedTextField(q,{q=it},modifier=Modifier.weight(1.35f).height(58.dp),singleLine=true,textStyle=MaterialTheme.typography.bodySmall,label={Text("Find",fontSize=10.sp)},leadingIcon={Icon(Icons.Default.Search,null,Modifier.size(16.dp))})
     }
-    OutlinedTextField(q,{q=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search $searchMode")},leadingIcon={Icon(Icons.Default.Search,null)})
     if(role=="Admin") {
         OutlinedButton(
             onClick={
@@ -2179,15 +2184,16 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(visibleStudents,key={it.id}) { s ->
             val currentStatus = statusById[s.id] ?: "Not marked"
-            Card { Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=10.dp)) {
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(s.name,fontWeight=FontWeight.Bold);Text("${s.grade} • ${s.reg}");Text(currentStatus,color=when(currentStatus){"Present"->Green;"Absent"->Color.Red;"Late"->Color(0xFFB26A00);else->Color.Gray},fontSize=12.sp) }
-                    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                        FilledTonalButton(onClick={db.mark(s.id,"Present",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=LightBlue,contentColor=Green)){ Text("Present",fontSize=11.sp) }
-                        FilledTonalButton(onClick={db.mark(s.id,"Absent",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFEEEE),contentColor=Color.Red)){ Text("Absent",fontSize=11.sp) }
-                        FilledTonalButton(onClick={db.mark(s.id,"Late",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=9.dp,vertical=4.dp),modifier=Modifier.height(34.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFF0D6),contentColor=Color(0xFF9A5B00))){ Text("Late",fontSize=11.sp) }
-                    }
+            Card { Row(Modifier.fillMaxWidth().padding(horizontal=7.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    Text(s.name,fontWeight=FontWeight.Bold,fontSize=13.sp,maxLines=1)
+                    Text("${s.grade} • ${s.reg}",fontSize=10.sp,color=Color.Gray,maxLines=1)
+                    Text(currentStatus,color=when(currentStatus){"Present"->Green;"Absent"->Color.Red;"Late"->Color(0xFFB26A00);else->Color.Gray},fontSize=10.sp)
                 }
+                FilledTonalButton(onClick={db.mark(s.id,"Present",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=5.dp,vertical=0.dp),modifier=Modifier.width(68.dp).height(32.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=LightBlue,contentColor=Green)){ Text("Present",fontSize=9.sp,maxLines=1) }
+                FilledTonalButton(onClick={db.mark(s.id,"Absent",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=5.dp,vertical=0.dp),modifier=Modifier.width(64.dp).height(32.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFEEEE),contentColor=Color.Red)){ Text("Absent",fontSize=9.sp,maxLines=1) }
+                FilledTonalButton(onClick={db.mark(s.id,"Late",role,if(role=="Teacher") teacherId else null);onChange()},contentPadding=PaddingValues(horizontal=5.dp,vertical=0.dp),modifier=Modifier.width(54.dp).height(32.dp),enabled=attendanceWindowOpen,colors=ButtonDefaults.filledTonalButtonColors(containerColor=Color(0xFFFFF0D6),contentColor=Color(0xFF9A5B00))){ Text("Late",fontSize=9.sp,maxLines=1) }
+            }
                 if(role=="Admin" && s.phone.isNotBlank()) {
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick={
