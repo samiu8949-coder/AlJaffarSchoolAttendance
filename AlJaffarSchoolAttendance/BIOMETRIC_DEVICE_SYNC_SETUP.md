@@ -1,0 +1,76 @@
+# Biometric device synchronization setup
+
+This document describes the source implementation. It is not proof that Firebase rules, Android build, or device cryptography have been deployed or validated.
+
+## Required Firebase custom claims
+
+The trusted claims must be assigned by a trusted server using Firebase Admin SDK. Never put a service-account private key in the Android app.
+
+Admin account claims:
+
+```json
+{
+  "schoolId": "aljaffar-main",
+  "role": "admin",
+  "cloudSyncEnabled": true,
+  "studentCloudSyncEnabled": true,
+  "biometricSyncEnabled": true
+}
+```
+
+Teacher account claims:
+
+```json
+{
+  "schoolId": "aljaffar-main",
+  "role": "teacher",
+  "cloudSyncEnabled": true,
+  "biometricSyncEnabled": true,
+  "classIds": ["Class 1", "Class 2"]
+}
+```
+
+Preserve any other existing claims when updating a user. The Admin's biometric claim authorizes guardian-consent publishing, central policy updates, device-key listing, and encrypted template distribution. A teacher's claim authorizes only that teacher's own device-key registration and assigned-class reads.
+
+## Firestore rules
+
+Deploy the repository's root `firestore.rules` to the matching Firebase project before enabling cloud biometric sync:
+
+```bash
+firebase deploy --only firestore:rules
+```
+
+The rules restrict:
+- Consent metadata writes to the trusted Admin; teacher reads are assigned-class scoped.
+- Device public-key registration to the signed-in teacher and the exact trusted class claims.
+- Face-template envelope writes/deletes to the trusted Admin.
+- Envelope reads to the Firebase UID named as the target.
+- Central face-recognition policy writes to the trusted Admin.
+
+## Per-phone key flow
+
+1. A teacher phone creates an RSA-3072 key pair in Android Keystore. The private key is non-exportable.
+2. The teacher phone registers only its public key, Firebase UID, device ID, and trusted class list.
+3. The Admin phone reads its own consented SFace embeddings from its local encrypted database.
+4. For each authorized teacher device, the Admin creates a fresh AES-256-GCM key, encrypts the 128-value embedding, and wraps the AES key to that device's RSA public key using RSA-OAEP/SHA-256.
+5. The teacher phone unwraps the AES key with its own private key, decrypts the embedding in memory, and re-encrypts it under that phone's local Android Keystore AES key.
+6. The app never uploads the original student reference photo or a plaintext embedding.
+
+## Consent and Admin policy
+
+- The Admin mirrors guardian consent/withdrawal metadata to `schools/{schoolId}/faceConsents`.
+- Teacher devices download only their assigned-class consent records. A newer withdrawal deletes the local encrypted template.
+- The Admin's face-recognition switch is mirrored to `biometricPolicy/current`. Teacher phones apply it during background sync.
+- The Admin removes cloud envelopes when a student has withdrawn consent or when the central face-recognition switch is disabled.
+- Teacher recognition and confirmation require both consent and Admin-policy synchronization within the previous 30 minutes. If offline or stale, recognition fails closed.
+- Background WorkManager scheduling is inexact; the 15-minute periodic interval is not an exact update guarantee.
+
+## Important release gates
+
+- Run Android build and instrumented tests; neither has been run for this source change.
+- Verify RSA-OAEP/SHA-256 support on the minimum supported Android devices and validate encrypt/decrypt round trips.
+- Test two or more physical phones with different teacher accounts and class assignments.
+- Test consent withdrawal, teacher class reassignment, account revocation, phone reinstall/key loss, Admin disable/re-enable, and offline expiry.
+- Add formal device revocation/key rotation and cleanup for stale device registrations.
+- Assess false-match rates on a representative, appropriately consented child-age dataset and implement spoof/liveness safeguards before production attendance use.
+- Teacher first-install sign-in/profile bootstrap remains separate work: current teacher cloud sync still expects an Admin-linked local teacher record.
