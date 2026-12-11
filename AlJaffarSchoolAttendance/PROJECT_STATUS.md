@@ -18,7 +18,7 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - Teacher account screen, password change, first-login password change flow and Admin-controlled account/permission management.
 - Present, Late and Absent statuses; date/class-filtered history, student reports, monthly calendar, attendance percentages and low-attendance indicator.
 - Configurable automatic absence cutoff, default **9:00 AM**. Foreground and WorkManager paths use transactional marking to avoid duplicate absence entries. WorkManager timing is inexact and Android may delay execution.
-- Attendance audit history, teacher activity summary, and manual attendance correction support.
+- Attendance audit history now resolves and displays the linked teacher's name from the stored teacher ID; teacher-wise activity summaries and manual attendance correction are available. The audit search can match student, actor role, or teacher name.
 - Parent SMS action opens the phone's composer with a draft; staff must review and send it.
 
 ### Import, export and backup
@@ -50,6 +50,7 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - Cloud source code and emulator tests do not prove live Firebase deployment or multi-device production sync. Admin live snapshot reconciliation is not yet implemented; teacher listeners are limited to authorized assigned classes.
 - Secondary branch Firebase cloud sync is not implemented; secondary branch records remain isolated and local on each device until branch-specific claims/rules are deployed.
 - CI build uses placeholder Firebase configuration and outputs an **unsigned** release APK. It is not a store-ready or production-signed release.
+- Audit entries created before teacher attribution was active may have no teacher ID; the app does not guess or retroactively assign those historical actions.
 - No school Android device acceptance test has been completed.
 
 ## Remaining release gates
