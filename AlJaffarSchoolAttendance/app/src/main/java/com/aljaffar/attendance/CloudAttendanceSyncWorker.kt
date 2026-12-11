@@ -394,6 +394,8 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                     }
                     if (outgoing.isNotEmpty()) {
                         repository.uploadFaceTemplateEnvelopes(schoolId, outgoing)
+                    }
+                    if (candidates.isNotEmpty()) {
                         devicePrefs.edit().putInt(cursorKey, (start + batch.size) % candidates.size).apply()
                     }
                     // Retain a withdrawal tombstone in Firestore and purge every
