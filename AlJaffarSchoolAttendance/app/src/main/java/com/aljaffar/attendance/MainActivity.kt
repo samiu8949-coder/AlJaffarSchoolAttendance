@@ -1139,6 +1139,50 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         }
         return writableDatabase.update("teachers",values,"firebase_uid=?",arrayOf(uid))>0
     }
+    /**
+     * First-install bootstrap for a Firebase-authenticated teacher. The cloud profile
+     * contains only name, qualification and assigned class; no CNIC, father name,
+     * local password or photo is downloaded. The Firebase UID is the unique link.
+     */
+    fun bootstrapTeacherFromCloud(uid:String, name:String, qualification:String, grade:String):Teacher? {
+        if(uid.isBlank() || uid.length>128 || name.isBlank() || name.length>200 ||
+            qualification.length>160 || grade.isBlank() || grade.length>80) return null
+        teacherByFirebaseUid(uid)?.let { existing ->
+            updateTeacherCloudProfile(uid,name,qualification,grade)
+            return teacherByFirebaseUid(uid) ?: existing
+        }
+        val suffix=java.security.MessageDigest.getInstance("SHA-256")
+            .digest(uid.toByteArray(Charsets.UTF_8))
+            .take(8).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val generatedUsername="cloud_$suffix"
+        val generatedPassword=java.util.UUID.randomUUID().toString()
+        val values=ContentValues().apply {
+            put("name",name.trim())
+            put("father","")
+            putNull("cnic")
+            put("qualification",qualification.trim())
+            put("grade",grade.trim())
+            put("username",generatedUsername)
+            put("password",TeacherPassword.hash(generatedPassword))
+            put("password_change_required",0)
+            put("firebase_uid",uid)
+            put("photo_uri","")
+        }
+        val id=try {
+            writableDatabase.insertOrThrow("teachers",null,values)
+        } catch (_:Exception) {
+            return teacherByFirebaseUid(uid)
+        }
+        if(id<=0L) return null
+        writableDatabase.execSQL(
+            "INSERT OR IGNORE INTO teacher_permissions(teacher_id) VALUES(?)",
+            arrayOf(id)
+        )
+        recordSessionActivity("TEACHER_CLOUD_BOOTSTRAP","Teacher",generatedUsername,
+            "Minimal teacher profile created from trusted Firebase profile; no private identity fields downloaded")
+        return Teacher(id,name.trim(),"","",qualification.trim(),grade.trim(),"",uid,generatedUsername)
+    }
+
     fun linkTeacherFirebaseUid(teacherId:Long, uid:String):String? {
         if(teacherId<=0L || uid.length>128) return "Invalid teacher or Firebase UID."
         val normalized=uid.trim()
