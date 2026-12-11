@@ -100,10 +100,9 @@ private fun loadOrientedPreviewBitmap(context: android.content.Context, uri: and
 }
 
 /**
- * Live face detection plus teacher/admin-reviewed group-photo attendance.
- * Face detection never identifies a student. Every photo-to-student assignment is
- * selected manually by an authorized staff member before attendance is written.
- * Selected images and face crops are not persisted and no biometric template is made.
+ * Live detection plus offline YuNet/SFace identity suggestions for combined photos.
+ * Only consented, locally enrolled students can be suggested. A teacher reviews and
+ * confirms every assignment before attendance is written. Group photos are temporary.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
