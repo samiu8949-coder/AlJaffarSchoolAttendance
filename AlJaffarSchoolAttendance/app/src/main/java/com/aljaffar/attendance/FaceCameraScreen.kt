@@ -356,7 +356,27 @@ fun FaceCameraScreen(
                 if (!canMark) return@Button
                 marking = true
                 try {
+                    val adminSwitch = context.getSharedPreferences(
+                        "school_biometric_settings", android.content.Context.MODE_PRIVATE
+                    ).getBoolean("face_recognition_enabled", false)
+                    check(adminSwitch) { "School Admin has disabled face recognition on this device." }
                     val selectedIds=photoAssignments.toSortedMap().values.toList()
+                    if (role == "Teacher") {
+                        val consentPrefs = context.getSharedPreferences(
+                            "school_sync_metadata_main", android.content.Context.MODE_PRIVATE
+                        )
+                        val consentAt = consentPrefs.getLong("consent_last_success_epoch_ms", 0L)
+                        check(consentPrefs.getBoolean("biometric_sync_enabled", false) &&
+                            consentAt > 0L && System.currentTimeMillis() - consentAt <= 30L * 60L * 1000L) {
+                            "Guardian-consent synchronization is stale. Connect and sync before confirming attendance."
+                        }
+                    }
+                    check(selectedIds.isNotEmpty() && selectedIds.distinct().size == selectedIds.size) {
+                        "No unique student identity suggestions are selected."
+                    }
+                    check(selectedIds.all { id -> db.faceConsent(id)?.get(2) == "CONSENTED" }) {
+                        "A selected student no longer has active guardian consent. Refresh recognition before marking attendance."
+                    }
                     val count=db.markGroupPhotoAttendance(
                         selectedIds,role,if(role=="Teacher") teacherId else null
                     )
