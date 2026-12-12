@@ -67,11 +67,13 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                 } else if (!db.updateTeacherCloudProfile(user.uid, name, qualification, className)) {
                     return Result.retry()
                 }
-                if (!db.permission(linkedTeacher.id, "attendance")) return Result.success()
+                val activeTeacher = linkedTeacher ?: return Result.retry()
+                if (!db.permission(activeTeacher.id, "attendance")) return Result.success()
             } catch (_: Exception) {
                 return Result.retry()
             }
         }
+        val activeTeacher = linkedTeacher
         val students = db.students().associateBy { it.id }
 
         // Admin publishes the minimized teacher directory mirror. The repository
@@ -96,8 +98,8 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                 db.unpublishedAttendanceConflicts()
             } else {
                 val assigned = assignedClasses
-                if (linkedTeacher != null && linkedTeacher.grade.trim() in assigned) {
-                    db.unpublishedAttendanceConflicts(linkedTeacher.grade)
+                if (activeTeacher != null && activeTeacher.grade.trim() in assigned) {
+                    db.unpublishedAttendanceConflicts(activeTeacher.grade)
                 } else emptyList()
             }.take(100)
             if (conflictsToPublish.isNotEmpty()) {
