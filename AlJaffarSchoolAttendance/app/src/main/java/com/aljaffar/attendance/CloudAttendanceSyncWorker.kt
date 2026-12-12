@@ -46,16 +46,12 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         }
         val db = SchoolDb(applicationContext)
         try {
-        val linkedTeacher = if (role == "teacher") db.teacherByFirebaseUid(user.uid) else null
-        if (role == "teacher" &&
-            (linkedTeacher == null || !db.permission(linkedTeacher.id, "attendance"))) {
-            return Result.success()
-        }
-        val students = db.students().associateBy { it.id }
+        var linkedTeacher = if (role == "teacher") db.teacherByFirebaseUid(user.uid) else null
         val repository = CloudSchoolRepository()
 
-        // A teacher downloads only their own minimized cloud profile. Never overwrite
-        // local CNIC, father name, username, password, permissions or photo fields.
+        // On a new teacher phone, create only a minimized local profile after the
+        // server explicitly grants attendance access and the class matches its claims.
+        // No local password, CNIC, father name, photo or elevated permissions are copied.
         if (role == "teacher") {
             try {
                 val profile = repository.fetchTeacherProfile(schoolId, user.uid)
@@ -63,13 +59,20 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                 val name = profile["name"] as? String ?: return Result.success()
                 val qualification = profile["qualification"] as? String ?: ""
                 val className = profile["className"] as? String ?: return Result.success()
-                if (!db.updateTeacherCloudProfile(user.uid, name, qualification, className)) {
+                if (className !in assignedClasses) return Result.success()
+                if (linkedTeacher == null) {
+                    if (claims["attendanceEnabled"] != true) return Result.success()
+                    linkedTeacher = db.bootstrapTeacherFromCloud(user.uid, name, qualification, className)
+                        ?: return Result.retry()
+                } else if (!db.updateTeacherCloudProfile(user.uid, name, qualification, className)) {
                     return Result.retry()
                 }
+                if (!db.permission(linkedTeacher.id, "attendance")) return Result.success()
             } catch (_: Exception) {
                 return Result.retry()
             }
         }
+        val students = db.students().associateBy { it.id }
 
         // Admin publishes the minimized teacher directory mirror. The repository
         // compares fields before writing, so unchanged profiles do not create writes.
