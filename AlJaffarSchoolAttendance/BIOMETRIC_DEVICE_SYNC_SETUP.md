@@ -27,9 +27,12 @@ Teacher account claims:
   "cloudSyncEnabled": true,
   "studentCloudSyncEnabled": true,
   "biometricSyncEnabled": true,
+  "attendanceEnabled": true,
   "classIds": ["Class 1", "Class 2"]
 }
 ```
+
+The `attendanceEnabled=true` teacher claim is required before a fresh phone may create the minimal local teacher record. This grants only the attendance permission; other local permissions remain off until separately granted. The claim must reflect the school's current Admin-approved teacher permission.
 
 Teacher accounts also need `studentCloudSyncEnabled=true` to download and reconcile assigned student rosters. If that opt-in is false, the app preserves the existing local roster rather than treating an empty cloud result as an archive instruction.
 
