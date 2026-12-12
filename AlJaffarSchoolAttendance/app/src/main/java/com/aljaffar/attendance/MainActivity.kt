@@ -1847,6 +1847,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                                                 claims["cloudSyncEnabled"]==true &&
                                                 claims["studentCloudSyncEnabled"]==true &&
                                                 claims["biometricSyncEnabled"]==true &&
+                                                claims["attendanceEnabled"]==true &&
                                                 schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}")) &&
                                                 localTeacher!=null &&
                                                 localTeacher.grade.trim() in classIds
@@ -2905,6 +2906,7 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
                                         claims["cloudSyncEnabled"]==true &&
                                         claims["studentCloudSyncEnabled"]==true &&
                                         claims["biometricSyncEnabled"]==true &&
+                                                claims["attendanceEnabled"]==true &&
                                         (claims["schoolId"] as? String)?.matches(Regex("[A-Za-z0-9_-]{3,64}"))==true &&
                                         localTeacher.grade.trim() in classes
                                     if(!authorized || signedIn==null) {
