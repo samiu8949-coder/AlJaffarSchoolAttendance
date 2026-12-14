@@ -115,6 +115,10 @@ if (role === "teacher") {
   delete nextClaims.attendanceEnabled;
 }
 
+if (Buffer.byteLength(JSON.stringify(nextClaims), "utf8") > 950) {
+  throw new Error("The resulting custom claims exceed the safe 950-byte limit. Reduce assigned classes or secondary branches.");
+}
+
 await auth.setCustomUserClaims(uid, nextClaims);
 console.log(`Updated trusted claims for UID ${uid} in project ${projectId}.`);
 console.log(`Role: ${role}; schoolId: ${schoolId}; cloudSyncEnabled: true`);
