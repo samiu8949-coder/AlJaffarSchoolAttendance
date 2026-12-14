@@ -2298,6 +2298,9 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     var father by remember { mutableStateOf("") }; var bform by remember { mutableStateOf("") }
     var grade by remember { mutableStateOf("Nursery") }; var phone by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf("") }
+    var showCredentialDialog by remember { mutableStateOf(false) }
+    var credentialUsername by remember { mutableStateOf("") }
+    var credentialPassword by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf("") }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) { photoUri=runCatching { copyPhotoToAppStorage(context,uri,db.branchId) }.getOrElse { feedback="Photo copy failed: ${it.localizedMessage}"; photoUri } }
@@ -2499,13 +2502,16 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                 val ok=if(creating) db.addTeacher(name,father,cnic,qual,grade,photoUri)
                     else db.updateTeacher(editingId,name,father,cnic,qual,grade,photoUri)
                 if(ok) {
+                    val issuedPassword=if(creating) db.lastTemporaryTeacherPassword else ""
+                    val issuedUsername=cnic.trim()
                     val linkedTeacherId=if(creating) db.teachers().firstOrNull { it.cnic==cnic.trim() }?.id else editingId
                     if(linkedTeacherId==null) {
                         feedback="Teacher profile saved, but its local record could not be found for Firebase linking."
                     } else {
                         val linkError=db.linkTeacherFirebaseUid(linkedTeacherId,firebaseUid)
                         if(linkError==null) {
-                            feedback=if(creating) "Teacher added. Username: $cnic • One-time temporary password: ${db.lastTemporaryTeacherPassword}" else "Teacher profile and Firebase link updated."
+                            feedback=if(creating) "Teacher added. Login details are shown in the secure credential window." else "Teacher profile and Firebase link updated."
+                            if(creating) { credentialUsername=issuedUsername;credentialPassword=issuedPassword;showCredentialDialog=issuedPassword.isNotBlank() }
                             clearForm()
                         } else feedback="Teacher profile saved, but Firebase link was not saved: $linkError"
                     }
@@ -2515,6 +2521,22 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             }
         }) { Text("Save") }},
         dismissButton={TextButton(onClick={clearForm()}) { Text("Cancel") }}
+    )
+    if(showCredentialDialog) AlertDialog(
+        onDismissRequest={showCredentialDialog=false;credentialPassword=""},
+        title={Text("Teacher login details")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Save these details and share them privately with the teacher. The temporary password will not be shown again after closing this window.")
+            Text("Username: $credentialUsername",fontWeight=FontWeight.SemiBold)
+            Text("Temporary password: $credentialPassword",fontWeight=FontWeight.Bold,color=Blue)
+            Text("The teacher must change this password after the first login.",fontSize=12.sp,color=Color.Gray)
+        }},
+        confirmButton={TextButton(onClick={
+            val clip=android.content.ClipData.newPlainText("Teacher login details","Username: $credentialUsername\\nPassword: $credentialPassword")
+            (context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
+            Toast.makeText(context,"Teacher login details copied",Toast.LENGTH_LONG).show()
+        }) { Text("Copy details") }},
+        dismissButton={TextButton(onClick={showCredentialDialog=false;credentialPassword=""}) { Text("Done") }}
     )
     if(deletingId!=-1L) AlertDialog(
         onDismissRequest={deletingId=-1L},
