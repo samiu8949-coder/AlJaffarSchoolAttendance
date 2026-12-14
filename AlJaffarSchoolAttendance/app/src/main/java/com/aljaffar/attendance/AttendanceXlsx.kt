@@ -24,9 +24,16 @@ object AttendanceXlsx {
                     append("<row r=\"").append(ri+1).append("\">")
                     row.forEachIndexed { ci, value ->
                         val ref = col(ci+1)+(ri+1)
-                        append("<c r=\"").append(ref).append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
-                        append(escape(value))
-                        append("</t></is></c>")
+                        val numericAttendanceCell = ri >= 5 && ci in 3..7 && value.toDoubleOrNull() != null
+                        if (numericAttendanceCell) {
+                            append("<c r=\"").append(ref).append("\" t=\"n\"><v>")
+                            append(value.toDoubleOrNull())
+                            append("</v></c>")
+                        } else {
+                            append("<c r=\"").append(ref).append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
+                            append(escape(value))
+                            append("</t></is></c>")
+                        }
                     }
                     append("</row>")
                 }
@@ -41,5 +48,5 @@ object AttendanceXlsx {
         while(n>0){val rem=(n-1)%26;out=('A'.code+rem).toChar()+out;n=(n-1)/26}
         return out
     }
-    private fun escape(value:String)=value.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&apos;")
+    private fun escape(value:String)=value.filter { it == '\\t' || it == '\\n' || it == '\\r' || it.code >= 0x20 }.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&apos;")
 }
