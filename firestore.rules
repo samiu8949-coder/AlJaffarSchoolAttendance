@@ -8,19 +8,24 @@ service cloud.firestore {
         && request.auth.token.cloudSyncEnabled == true;
     }
 
+    function hasSchoolIdsClaim() {
+      return request.auth.token.keys().hasAny(['schoolIds'])
+        && request.auth.token.schoolIds is list;
+    }
+
     function schoolMember(schoolId) {
       return signedIn()
         && request.auth.token.role in ['admin', 'teacher']
         && (
           (request.auth.token.role == 'admin'
             && (request.auth.token.schoolId == schoolId
-                || (request.auth.token.schoolIds is list
+                || (hasSchoolIdsClaim()
                     && schoolId in request.auth.token.schoolIds)))
           ||
           (request.auth.token.role == 'teacher'
-            && ((request.auth.token.schoolIds is list
+            && ((hasSchoolIdsClaim()
                   && schoolId in request.auth.token.schoolIds)
-                || (!(request.auth.token.schoolIds is list)
+                || (!hasSchoolIdsClaim()
                     && request.auth.token.schoolId == schoolId)))
         );
     }
