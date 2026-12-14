@@ -2298,9 +2298,6 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     var father by remember { mutableStateOf("") }; var bform by remember { mutableStateOf("") }
     var grade by remember { mutableStateOf("Nursery") }; var phone by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf("") }
-    var showCredentialDialog by remember { mutableStateOf(false) }
-    var credentialUsername by remember { mutableStateOf("") }
-    var credentialPassword by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf("") }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) { photoUri=runCatching { copyPhotoToAppStorage(context,uri,db.branchId) }.getOrElse { feedback="Photo copy failed: ${it.localizedMessage}"; photoUri } }
@@ -2406,6 +2403,9 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
 }
 @Composable fun TeachersPage(db:SchoolDb,role:String,teacherId:Long,onChange:()->Unit) {
     val context=LocalContext.current
+    var showCredentialDialog by remember { mutableStateOf(false) }
+    var credentialUsername by remember { mutableStateOf("") }
+    var credentialPassword by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
     var editingId by remember { mutableLongStateOf(-1L) }
     var deletingId by remember { mutableLongStateOf(-1L) }
