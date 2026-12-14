@@ -2955,7 +2955,7 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
                                             cloudBusy=false
                                             cloudLinked=true
                                             cloudPassword=""
-                                            cloudMessage=if(claims["biometricSyncEnabled"]==true) "Secure cloud account connected. Student roster, guardian consent and encrypted face templates will sync automatically when the phone is online." else "Secure cloud account connected. Student roster will sync automatically; face recognition remains disabled by the school policy."
+                                            cloudMessage=if(claims["biometricSyncEnabled"]==true) "Secure cloud account connected. Student roster syncs automatically; face templates sync only when the Admin face-recognition policy is enabled." else "Secure cloud account connected. Student roster will sync automatically; this account is not authorized for face-template sync."
                                             requestSchoolCloudSync(context)
                                         }
                                     }
