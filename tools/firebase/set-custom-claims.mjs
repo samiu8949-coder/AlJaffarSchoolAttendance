@@ -58,7 +58,7 @@ for (const [enable, disable] of [
     throw new Error(`Choose either ${enable} or ${disable}, not both.`);
   }
 }
-if (branchOption && (!branchIds || branchIds.length === 0 || branchIds.length > 20 || new Set(branchIds).size !== branchIds.length || branchIds.some(id => !/^[a-z0-9_-]{2,24}$/.test(id) || (schoolId + "-" + id).length > 64))) {
+if (branchOption && (!branchIds || branchIds.length === 0 || branchIds.length > 20 || new Set(branchIds).size !== branchIds.length || branchIds.some(id => !/^[a-z0-9_-]{2,24}$/.test(id) || (id !== "main" && (schoolId + "-" + id).length > 64)))) {
   throw new Error("--branches must contain 1-20 unique branch codes (2-24 lowercase letters/digits/_/-) whose derived tenant IDs do not exceed 64 characters.");
 }
 if (role === "admin" && rawClasses) {
@@ -101,7 +101,7 @@ const nextClaims = {
   )
 };
 
-if (branchIds) nextClaims.schoolIds = branchIds.map(id => schoolId + "-" + id);
+if (branchIds) nextClaims.schoolIds = branchIds.map(id => id === "main" ? schoolId : schoolId + "-" + id);
 else if (Array.isArray(existing.schoolIds)) nextClaims.schoolIds = existing.schoolIds;
 else delete nextClaims.schoolIds;
 
