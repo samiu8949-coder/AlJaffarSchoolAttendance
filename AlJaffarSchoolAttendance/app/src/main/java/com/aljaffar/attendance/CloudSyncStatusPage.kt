@@ -78,7 +78,6 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
             user.getIdToken(true).addOnCompleteListener { task ->
                 if (task.isSuccessful) {
                     val claims = task.result?.claims.orEmpty()
-                    val baseSchoolId = claims["schoolId"] as? String
                     val resolvedTenantId = resolveCloudSchoolId(claims, db.branchId)
                     val claimRole = claims["role"] as? String
                     val enabled = claims["cloudSyncEnabled"] as? Boolean == true
