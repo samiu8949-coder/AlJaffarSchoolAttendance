@@ -9,6 +9,7 @@
  * Usage:
  *   node set-custom-claims.mjs <uid> <schoolId> admin [flags]
  *   node set-custom-claims.mjs <uid> <schoolId> teacher <class1,class2> [flags]
+ *   Add --branches=branch-code1,branch-code2 to grant isolated secondary branches.
  *
  * Flags (explicit opt-in; omitted flags preserve an existing claim and default
  * to false for a newly provisioned account):
@@ -23,12 +24,15 @@ const args = process.argv.slice(2);
 const [uid, schoolId, role] = args;
 const rawClasses = role === "teacher" ? (args[3] ?? "") : "";
 const optionArgs = args.slice(role === "teacher" ? 4 : 3);
+const branchOptions = optionArgs.filter(value => value.startsWith("--branches="));
+const branchOption = branchOptions[0] ?? null;
+const branchIds = branchOption ? branchOption.slice("--branches=".length).split(",").map(value => value.trim()).filter(Boolean) : null;
 const allowedFlags = new Set([
   "--enable-student-sync", "--disable-student-sync",
   "--enable-biometric-sync", "--disable-biometric-sync",
   "--enable-attendance", "--disable-attendance"
 ]);
-const options = new Set(optionArgs);
+const options = new Set(optionArgs.filter(value => !value.startsWith("--branches=")));
 const projectId = process.env.FIREBASE_PROJECT_ID;
 
 if (!projectId) throw new Error("Set FIREBASE_PROJECT_ID to the Firebase project ID.");
@@ -41,10 +45,10 @@ if (!uid || !schoolId || !["admin", "teacher"].includes(role)) {
 if (!/^[A-Za-z0-9_-]{3,64}$/.test(schoolId)) {
   throw new Error("schoolId must be 3-64 characters: letters, digits, underscore or hyphen.");
 }
-if (optionArgs.some(flag => !allowedFlags.has(flag))) {
+if (optionArgs.some(flag => !allowedFlags.has(flag) && !flag.startsWith("--branches="))) {
   throw new Error("Unknown claim flag. Check the documented --enable/--disable options.");
 }
-if (options.size !== optionArgs.length) throw new Error("Do not repeat claim flags.");
+if (options.size !== optionArgs.filter(value => !value.startsWith("--branches=")).length || branchOptions.length > 1) throw new Error("Do not repeat claim flags.");
 for (const [enable, disable] of [
   ["--enable-student-sync", "--disable-student-sync"],
   ["--enable-biometric-sync", "--disable-biometric-sync"],
@@ -53,6 +57,9 @@ for (const [enable, disable] of [
   if (options.has(enable) && options.has(disable)) {
     throw new Error(`Choose either ${enable} or ${disable}, not both.`);
   }
+}
+if (branchOption && (!branchIds || branchIds.length === 0 || branchIds.length > 20 || new Set(branchIds).size !== branchIds.length || branchIds.some(id => !/^[a-z0-9_-]{2,24}$/.test(id) || (schoolId + "-" + id).length > 64))) {
+  throw new Error("--branches must contain 1-20 unique branch codes (2-24 lowercase letters/digits/_/-) whose derived tenant IDs do not exceed 64 characters.");
 }
 if (role === "admin" && rawClasses) {
   throw new Error("Do not pass class names for an admin account.");
@@ -94,6 +101,10 @@ const nextClaims = {
   )
 };
 
+if (branchIds) nextClaims.schoolIds = branchIds.map(id => schoolId + "-" + id);
+else if (Array.isArray(existing.schoolIds)) nextClaims.schoolIds = existing.schoolIds;
+else delete nextClaims.schoolIds;
+
 if (role === "teacher") {
   nextClaims.classIds = classIds;
   nextClaims.attendanceEnabled = optedIn(
@@ -107,6 +118,7 @@ if (role === "teacher") {
 await auth.setCustomUserClaims(uid, nextClaims);
 console.log(`Updated trusted claims for UID ${uid} in project ${projectId}.`);
 console.log(`Role: ${role}; schoolId: ${schoolId}; cloudSyncEnabled: true`);
+if (nextClaims.schoolIds?.length) console.log(`Secondary branch tenants: ${nextClaims.schoolIds.join(", ")}`);
 if (role === "teacher") console.log(`Assigned classes: ${classIds.join(", ")}`);
 console.log(`Student roster sync: ${nextClaims.studentCloudSyncEnabled ? "enabled" : "disabled"}`);
 console.log(`Biometric sync: ${nextClaims.biometricSyncEnabled ? "enabled" : "disabled"}`);
