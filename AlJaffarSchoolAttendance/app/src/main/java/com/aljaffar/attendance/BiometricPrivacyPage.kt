@@ -14,11 +14,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BiometricPrivacyPage(db: SchoolDb) {
+    val context = LocalContext.current
     val students = remember { db.students() }
     var selectedId by remember { mutableStateOf(students.firstOrNull()?.id ?: -1L) }
     var expanded by remember { mutableStateOf(false) }
@@ -68,8 +70,11 @@ fun BiometricPrivacyPage(db: SchoolDb) {
                 val removed = db.deleteAllFaceTemplates()
                 SecureFaceTemplateCrypto.deleteKey()
                 DeviceFaceTemplateEnvelopeCrypto.deleteThisDeviceKey()
+                context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE)
+                    .edit().putBoolean("face_recognition_enabled", false).apply()
+                requestSchoolCloudSync(context)
                 refresh++
-                message = "Deleted $removed biometric template record(s) and removed the device encryption key."
+                message = "Deleted $removed biometric template record(s), removed local encryption keys, and disabled central face recognition. Cloud envelopes and teacher-phone caches will be purged as devices sync."
             },
             enabled = count > 0,
             modifier = Modifier.fillMaxWidth()
