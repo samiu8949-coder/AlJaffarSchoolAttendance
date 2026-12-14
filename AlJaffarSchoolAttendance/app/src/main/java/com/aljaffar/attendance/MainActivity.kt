@@ -2637,6 +2637,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
 
 @Composable
 fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->Unit) {
+    val context = LocalContext.current
     val allStudents=remember(refreshKey) { db.students() }
     var correctionDay by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())) }
     var correctionSearch by remember { mutableStateOf("") }
