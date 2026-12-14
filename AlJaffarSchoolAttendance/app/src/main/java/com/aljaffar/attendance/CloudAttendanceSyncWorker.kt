@@ -82,6 +82,9 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                     return Result.retry()
                 }
                 val activeTeacher = linkedTeacher ?: return Result.retry()
+                val cloudPermissions = repository.fetchTeacherPermissions(schoolId, user.uid)
+                    ?: return Result.retry()
+                if (!db.applyCloudTeacherPermissions(activeTeacher.id, cloudPermissions)) return Result.retry()
                 if (!db.permission(activeTeacher.id, "attendance")) return Result.success()
             } catch (_: Exception) {
                 return Result.retry()
@@ -98,6 +101,17 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                 val localTeacherProfiles = db.teachers()
                 if (localTeacherProfiles.any { it.firebaseUid.isNotBlank() }) {
                     repository.syncTeacherProfiles(schoolId, localTeacherProfiles)
+                    val permissionRecords=localTeacherProfiles.filter { it.firebaseUid.isNotBlank() }.map { teacher ->
+                        mapOf<String,Any>(
+                            "teacherUid" to teacher.firebaseUid.trim(),
+                            "attendance" to db.permission(teacher.id,"attendance"),
+                            "students" to db.permission(teacher.id,"students"),
+                            "reports" to db.permission(teacher.id,"reports"),
+                            "sms" to db.permission(teacher.id,"sms"),
+                            "teacherManage" to db.permission(teacher.id,"teacher_manage")
+                        )
+                    }
+                    repository.syncTeacherPermissions(schoolId,permissionRecords)
                 }
             } catch (_: Exception) {
                 return Result.retry()
