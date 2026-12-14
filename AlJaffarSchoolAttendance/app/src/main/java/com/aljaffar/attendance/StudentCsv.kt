@@ -125,8 +125,8 @@ object StudentCsv {
 
     // CSV opened in spreadsheet apps must not interpret untrusted student text as a formula.
     private fun safeSpreadsheetText(value: String): String {
-        val firstMeaningful = value.firstOrNull { it != ' ' && it != '\\t' && it != '\\r' && it != '\\n' }
-        return if (value.firstOrNull() == '\\t' || value.firstOrNull() == '\\r' ||
+        val firstMeaningful = value.firstOrNull { it != ' ' && it != '\t' && it != '\r' && it != '\n' }
+        return if (value.firstOrNull() == '\t' || value.firstOrNull() == '\r' ||
             firstMeaningful == '=' || firstMeaningful == '+' || firstMeaningful == '-' || firstMeaningful == '@') {
             "'" + value
         } else value
