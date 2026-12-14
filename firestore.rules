@@ -123,6 +123,22 @@ service cloud.firestore {
         && data.schemaVersion == 1;
     }
 
+    function validTeacherPermissions(data, teacherUid) {
+      return data.keys().hasOnly([
+          'teacherUid', 'attendance', 'students', 'reports', 'sms',
+          'teacherManage', 'updatedBy', 'updatedAt', 'schemaVersion'
+        ])
+        && data.teacherUid == teacherUid
+        && data.attendance is bool
+        && data.students is bool
+        && data.reports is bool
+        && data.sms is bool
+        && data.teacherManage is bool
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp
+        && data.schemaVersion == 1;
+    }
+
     function validTeacherProfile(data, teacherUid) {
       return data.keys().hasOnly([
           'teacherUid', 'name', 'qualification', 'className',
@@ -263,6 +279,18 @@ service cloud.firestore {
           && request.auth.token.studentCloudSyncEnabled == true
           && validStudent(request.resource.data)
           && studentId == 'student-' + request.resource.data.registrationNumber;
+        allow delete: if schoolAdmin(schoolId);
+      }
+
+      match /teacherPermissions/{teacherUid} {
+        allow get: if schoolAdmin(schoolId)
+          || (schoolMember(schoolId)
+              && request.auth.token.role == 'teacher'
+              && request.auth.uid == teacherUid
+              && resource.data.teacherUid == request.auth.uid);
+        allow list: if schoolAdmin(schoolId);
+        allow create, update: if schoolAdmin(schoolId)
+          && validTeacherPermissions(request.resource.data, teacherUid);
         allow delete: if schoolAdmin(schoolId);
       }
 
