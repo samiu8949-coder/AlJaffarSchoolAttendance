@@ -2382,7 +2382,8 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         confirmButton={TextButton(onClick={val ok=db.archiveStudent(archivingId);if(ok) requestSchoolCloudSync(context);archivingId=-1L;feedback=if(ok) "Student archived successfully." else "Archive failed.";onChange()}){Text("Archive")}},
         dismissButton={TextButton(onClick={archivingId=-1L}){Text("Cancel")}})
 }
-@Composable fun TeachersPage(db:SchoolDb,role:String,teacherId:Long,onChange:()->Unit) {\n    val context=LocalContext.current
+@Composable fun TeachersPage(db:SchoolDb,role:String,teacherId:Long,onChange:()->Unit) {
+    val context=LocalContext.current
     var show by remember { mutableStateOf(false) }
     var editingId by remember { mutableLongStateOf(-1L) }
     var deletingId by remember { mutableLongStateOf(-1L) }
@@ -2396,7 +2397,6 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     var feedback by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf("") }
     var firebaseUid by remember { mutableStateOf("") }
-    val context=LocalContext.current
     val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if(uri!=null) { photoUri=runCatching { copyPhotoToAppStorage(context,uri,db.branchId) }.getOrElse { feedback="Photo copy failed: ${it.localizedMessage}"; photoUri } } }
     fun clearForm() {
         editingId=-1L;name="";father="";cnic="";qual="";grade="";photoUri="";firebaseUid="";show=false
@@ -3020,6 +3020,7 @@ fun BackupRestorePage(db: SchoolDb) {
                         db.writableDatabase
                     }
                     db.recordSessionActivity("BACKUP_CREATED","Admin","Admin","Encrypted backup export completed for branch ${db.branchId}")
+                    "Encrypted backup successfully saved. Password safe rakhein."
                         }.getOrElse { "Backup failed: ${it.localizedMessage}" }
                     } finally { lease.close() }
                 }
@@ -3275,22 +3276,22 @@ fun BackupRestorePage(db: SchoolDb) {
             }
             val header=listOf("Teacher ID","Teacher Name","Assigned Class","Username") + permissionKeys.map { it.second }
             val data=filtered.map { (teacher,perms) ->
-                listOf(teacher.id.toString(),teacher.name,teacher.grade,teacher.username) + perms.map { if(it.second) "Enabled" else "Disabled" }
+                listOf(teacher.id.toString(),teacher.name,teacher.grade,teacher.loginUsername) + perms.map { if(it.second) "Enabled" else "Disabled" }
             }
             val csv=(listOf(header)+data).joinToString("\r\n") { row -> row.joinToString(",") { cell(it) } }+"\r\n"
             context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) } ?: error("Unable to save CSV file.")
         }.onSuccess {
-            db.recordSessionActivity("TEACHER_ACCESS_OVERVIEW_EXPORTED","Admin","Admin","branch=\${db.branchId}; teachers=\${filtered.size}; format=CSV")
+            db.recordSessionActivity("TEACHER_ACCESS_OVERVIEW_EXPORTED","Admin","Admin","branch=${db.branchId}; teachers=${filtered.size}; format=CSV")
             Toast.makeText(context,"Teacher access report exported.",Toast.LENGTH_LONG).show()
             refreshKey++
-        }.onFailure { Toast.makeText(context,"Export failed: \${it.localizedMessage}",Toast.LENGTH_LONG).show() }
+        }.onFailure { Toast.makeText(context,"Export failed: ${it.localizedMessage}",Toast.LENGTH_LONG).show() }
     }
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("Teacher Access Overview",fontSize=22.sp,fontWeight=FontWeight.Bold)
-        Text("Current local permissions for each teacher in \${db.branchId}. This is a read-only review; change permissions from Teachers.",fontSize=12.sp,color=Color.Gray)
+        Text("Current local permissions for each teacher in ${db.branchId}. This is a read-only review; change permissions from Teachers.",fontSize=12.sp,color=Color.Gray)
         OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth(),label={Text("Search teacher, class or username")},singleLine=true)
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("Showing \${filtered.size} of \${teachers.size} teachers",modifier=Modifier.weight(1f),fontSize=12.sp,color=Color.Gray)
+            Text("Showing ${filtered.size} of ${teachers.size} teachers",modifier=Modifier.weight(1f),fontSize=12.sp,color=Color.Gray)
             OutlinedButton(onClick={refreshKey++}) { Icon(Icons.Default.Refresh,null);Text("Refresh") }
             OutlinedButton(onClick={exportLauncher.launch("AL_JAFFAR_teacher_access.csv")},enabled=filtered.isNotEmpty()) { Text("Export CSV") }
         }
@@ -3300,7 +3301,7 @@ fun BackupRestorePage(db: SchoolDb) {
                 Card {
                     Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                         Text(teacher.name,fontWeight=FontWeight.Bold)
-                        Text("Class: \${teacher.grade.ifBlank { "Not assigned" }} • Username: \${teacher.username}",fontSize=12.sp,color=Color.Gray)
+                        Text("Class: ${teacher.grade.ifBlank { "Not assigned" }} • Username: ${teacher.loginUsername}",fontSize=12.sp,color=Color.Gray)
                         perms.forEach { (label,enabled) ->
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                                 Text(label,modifier=Modifier.weight(1f),fontSize=13.sp)
