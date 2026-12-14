@@ -895,8 +895,8 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     }
 
     /** Apply cloud attendance without echoing it back into the local upload outbox. */
-    fun mergeCloudAttendance(records:List<Map<String,Any>>, teacherId:Long, allowedClasses:Set<String>):Int {
-        if(teacherId<=0L || allowedClasses.isEmpty()) return 0
+    fun mergeCloudAttendance(records:List<Map<String,Any>>, teacherId:Long, allowedClasses:Set<String>, actorRole:String="Cloud sync"):Int {
+        if((teacherId<=0L && actorRole!="Admin cloud sync") || allowedClasses.isEmpty()) return 0
         val database=writableDatabase
         var changed=0
         database.beginTransaction()
@@ -952,7 +952,8 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
                     val audit=ContentValues().apply {
                         put("student_id",studentId);put("student_name",studentName);put("day",day)
                         put("old_status",oldStatus);put("new_status",status);put("changed_at",markedAt)
-                        put("actor_role","Cloud sync");put("teacher_id",teacherId)
+                        put("actor_role",actorRole)
+                        if(teacherId>0L) put("teacher_id",teacherId) else putNull("teacher_id")
                     }
                     database.insert("attendance_audit",null,audit)
                 }
