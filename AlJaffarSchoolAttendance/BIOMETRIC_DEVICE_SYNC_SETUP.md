@@ -83,6 +83,16 @@ The rules restrict:
 - Teacher recognition and confirmation require both consent and Admin-policy synchronization within the previous 30 minutes. If offline or stale, recognition fails closed.
 - Background WorkManager scheduling is inexact; the 15-minute periodic interval is not an exact update guarantee.
 
+## School operating sequence
+
+1. On the Admin phone, add the student and record guardian consent before enrollment. A missing or withdrawn consent must never be bypassed.
+2. Open **Settings → Face Enroll** on the Admin phone, select the student, and choose one clear individual photo. The app creates and stores only the encrypted SFace embedding; it does not copy the selected source photo into the app's biometric store.
+3. In **Settings → Face Model**, confirm the YuNet + SFace engine is available. Keep the Admin face-recognition switch enabled only while the school is authorized to run the supervised pilot.
+4. In **Teachers**, link each teacher's Firebase Auth UID. Ensure the Admin cloud account has published the minimal teacher profile and that the teacher account has the required trusted claims.
+5. On a teacher phone, choose **Teacher Cloud Login**. The app downloads that teacher's minimal profile and assigned-class student roster. When biometric sync is authorized and the Admin policy is enabled, it registers that phone's public key and downloads only consented templates for the assigned classes.
+6. Open **Cloud Sync** and wait until roster, guardian-consent, Admin-policy and face-template sync timestamps show successful updates. The periodic worker is inexact; tap Sync Now when online if an immediate update is needed.
+7. Open **Student Face Scan**, select a combined class photo, review every suggested name, tick the explicit review confirmation, and then tap **Confirm Selected Students as Present**. Unknown/ambiguous faces remain unassigned and are never automatically marked present.
+
 ## Important release gates
 
 - Run Android build and instrumented tests; neither has been run for this source change.
