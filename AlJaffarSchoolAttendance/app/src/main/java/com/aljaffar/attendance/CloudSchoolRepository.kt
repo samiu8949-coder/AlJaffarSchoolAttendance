@@ -696,6 +696,66 @@ class CloudSchoolRepository(
         return uploaded to unchanged
     }
 
+    /** Admin mirrors branch-local teacher permission flags into this branch tenant. */
+    suspend fun syncTeacherPermissions(schoolId: String, records: List<Map<String, Any>>): Pair<Int,Int> {
+        validateSchoolId(schoolId)
+        val user=auth.currentUser ?: throw IllegalStateException("Please sign in before permission sync.")
+        val claims=user.getIdToken(true).await().claims
+        require(claims["role"]=="admin" && claims["cloudSyncEnabled"]==true && hasTrustedSchoolTenant(claims,schoolId)) {
+            "Only the trusted Admin can sync branch teacher permissions."
+        }
+        val collection=schoolDocument(schoolId).collection("teacherPermissions")
+        val linked=records.take(500)
+        val linkedUids=linked.mapNotNull { it["teacherUid"] as? String }.toSet()
+        require(linkedUids.size==linked.size && linkedUids.all { it.isNotBlank() && it.length<=128 }) {
+            "Teacher permission records contain duplicate or invalid UIDs."
+        }
+        val fields=listOf("attendance","students","reports","sms","teacherManage")
+        var uploaded=0
+        var unchanged=0
+        for(record in linked) {
+            val uid=record["teacherUid"] as String
+            require(fields.all { record[it] is Boolean }) { "A teacher permission flag is missing or invalid." }
+            val data=hashMapOf<String,Any>(
+                "teacherUid" to uid,
+                "attendance" to (record["attendance"] as Boolean),
+                "students" to (record["students"] as Boolean),
+                "reports" to (record["reports"] as Boolean),
+                "sms" to (record["sms"] as Boolean),
+                "teacherManage" to (record["teacherManage"] as Boolean),
+                "updatedBy" to user.uid,
+                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                "schemaVersion" to 1
+            )
+            val ref=collection.document(uid)
+            val old=ref.get().await().data
+            val same=old!=null && fields.all { old[it]==data[it] } && old["teacherUid"]==uid
+            if(same) unchanged++ else { ref.set(data).await();uploaded++ }
+        }
+        val existing=collection.get().await()
+        existing.documents.filter { it.id !in linkedUids }.forEach { it.reference.delete().await() }
+        return uploaded to unchanged
+    }
+
+    /** Teachers may download only their own branch-specific permission flags. */
+    suspend fun fetchTeacherPermissions(schoolId: String, teacherUid: String): Map<String,Boolean>? {
+        validateSchoolId(schoolId)
+        val user=auth.currentUser ?: throw IllegalStateException("Please sign in with the teacher cloud account.")
+        require(user.uid==teacherUid) { "A teacher may only fetch their own permission record." }
+        val claims=user.getIdToken(true).await().claims
+        require(claims["role"]=="teacher" && claims["cloudSyncEnabled"]==true && hasTrustedSchoolTenant(claims,schoolId)) {
+            "This teacher account is not authorized for this branch permission record."
+        }
+        val data=schoolDocument(schoolId).collection("teacherPermissions").document(teacherUid).get().await().data ?: return null
+        return mapOf(
+            "attendance" to (data["attendance"] as? Boolean ?: return null),
+            "students" to (data["students"] as? Boolean ?: return null),
+            "reports" to (data["reports"] as? Boolean ?: return null),
+            "sms" to (data["sms"] as? Boolean ?: return null),
+            "teacher_manage" to (data["teacherManage"] as? Boolean ?: return null)
+        )
+    }
+
     /** A teacher can fetch only their own profile document; Firestore rules enforce this too. */
     suspend fun deleteFaceTemplateEnvelopesForDevice(
         schoolId: String,
