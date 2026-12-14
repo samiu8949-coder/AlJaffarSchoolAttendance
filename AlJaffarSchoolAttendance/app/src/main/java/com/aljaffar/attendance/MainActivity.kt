@@ -2480,6 +2480,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                             clearForm()
                         } else feedback="Teacher profile saved, but Firebase link was not saved: $linkError"
                     }
+                    requestSchoolCloudSync(context)
                     onChange()
                 } else feedback="Could not save. Check required fields and duplicate CNIC."
             }
