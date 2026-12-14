@@ -46,6 +46,18 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         }
         val db = SchoolDb(applicationContext)
         try {
+        val biometricAuthorized = claims["biometricSyncEnabled"] == true && (role == "admin" || studentSyncEnabled)
+        if (role == "teacher" && !biometricAuthorized) {
+            db.deleteAllFaceTemplates()
+            SecureFaceTemplateCrypto.deleteKey()
+            DeviceFaceTemplateEnvelopeCrypto.deleteThisDeviceKey()
+            applicationContext.getSharedPreferences(
+                "school_biometric_template_versions", Context.MODE_PRIVATE
+            ).edit().clear().apply()
+        }
+        if (role == "teacher" && biometricAuthorized) {
+            db.deleteFaceTemplatesOutsideClasses(assignedClasses)
+        }
         var linkedTeacher = if (role == "teacher") db.teacherByFirebaseUid(user.uid) else null
         val repository = CloudSchoolRepository()
 
@@ -429,6 +441,13 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                             repository.deleteFaceTemplateEnvelopesForStudent(schoolId, registration)
                         }
                     }
+                }
+                if (role == "teacher" && !facePolicyEnabled) {
+                    db.deleteAllFaceTemplates()
+                    SecureFaceTemplateCrypto.deleteKey()
+                    applicationContext.getSharedPreferences(
+                        "school_biometric_template_versions", Context.MODE_PRIVATE
+                    ).edit().clear().apply()
                 }
                 if (facePolicyEnabled) {
                     applicationContext.getSharedPreferences(
