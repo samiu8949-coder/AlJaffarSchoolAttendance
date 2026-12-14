@@ -28,7 +28,7 @@ initializeApp({ credential: applicationDefault(), projectId });
 const auth = getAuth();
 const user = await auth.getUser(uid);
 const claims = { ...(user.customClaims ?? {}) };
-for (const key of ["schoolId", "role", "cloudSyncEnabled", "studentCloudSyncEnabled", "classIds"]) {
+for (const key of ["schoolId", "schoolIds", "role", "cloudSyncEnabled", "studentCloudSyncEnabled", "biometricSyncEnabled", "attendanceEnabled", "classIds"]) {
   delete claims[key];
 }
 await auth.setCustomUserClaims(uid, claims);
