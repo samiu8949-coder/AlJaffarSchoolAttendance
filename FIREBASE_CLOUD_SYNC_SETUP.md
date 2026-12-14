@@ -39,6 +39,7 @@ Never let the Android client or an ordinary user assign their own school, role o
 - `role`: `admin` or `teacher`
 - `cloudSyncEnabled`: boolean `true`
 - Teacher only: `classIds`, an array of 1–30 exact class names matching local student `grade` values; each class name is at most 80 characters and combined class-name length is at most 500 characters.
+- Optional explicit opt-ins: `studentCloudSyncEnabled`, `biometricSyncEnabled`; teacher bootstrap additionally requires `attendanceEnabled`. The provisioning utility preserves existing values when a flag is omitted and defaults new accounts to false.
 
 The repository utility `tools/firebase/set-custom-claims.mjs` uses Firebase Admin SDK from a trusted environment. Example:
 
@@ -50,9 +51,11 @@ export FIREBASE_PROJECT_ID=aljaffarschoolattendance
 
 # Use the Firebase Authentication UID, not an email address.
 node set-custom-claims.mjs <admin-uid> <schoolId> admin
-# Only after privacy approval; off by default:
-node set-custom-claims.mjs <admin-uid> <schoolId> admin --enable-student-sync
-node set-custom-claims.mjs <teacher-uid> <schoolId> teacher "Class 1,Class 2"
+# Enable only after school approval and privacy review:
+node set-custom-claims.mjs <admin-uid> <schoolId> admin --enable-student-sync --enable-biometric-sync
+node set-custom-claims.mjs <teacher-uid> <schoolId> teacher "Class 1,Class 2" --enable-student-sync --enable-biometric-sync --enable-attendance
+# Disable a permission explicitly when access is withdrawn:
+node set-custom-claims.mjs <teacher-uid> <schoolId> teacher "Class 1,Class 2" --disable-biometric-sync
 ```
 
 After changing claims, sign out/in or refresh the ID token. Revoke or disable claims when staff leave or lose access. Do not paste service-account credentials into chat or store them in the app/repository.
