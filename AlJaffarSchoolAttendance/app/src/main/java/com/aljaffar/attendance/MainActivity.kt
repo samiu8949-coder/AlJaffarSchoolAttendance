@@ -75,7 +75,7 @@ private val Purple = Color(0xFF7954E8)
  * school-data change. The worker re-checks Firebase claims and branch policy;
  * this request never bypasses cloud opt-in or tenant authorization.
  */
-private fun requestSchoolCloudSync(context: Context) {
+internal fun requestSchoolCloudSync(context: Context) {
     val constraints = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)
         .build()
