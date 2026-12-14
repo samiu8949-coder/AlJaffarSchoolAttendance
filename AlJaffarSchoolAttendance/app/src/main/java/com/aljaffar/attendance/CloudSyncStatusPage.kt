@@ -19,6 +19,7 @@ import com.google.firebase.auth.FirebaseAuth
 @Composable
 fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = -1L) {
     val context = LocalContext.current
+    val branchName = remember(db.branchId) { SchoolBranchRegistry.all(context).firstOrNull { it.id == db.branchId }?.name ?: db.branchId }
     val allowedGrade = remember(role, teacherId) { if (role == "Teacher") db.teacherAssignedGrade(teacherId) else null }
     var refresh by remember { mutableIntStateOf(0) }
     var authEmail by remember { mutableStateOf("Checking Firebase account…") }
@@ -69,11 +70,6 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
         studentSyncEnabled = false
         trustedSchoolId = ""
         liveSnapshotStatus = "Waiting for verified Admin cloud access."
-        if(db.branchId!="main") {
-            claimStatus="This branch is isolated locally. Firebase cloud sync is disabled until branch-specific claims and Firestore security rules are deployed."
-            authEmail=FirebaseAuth.getInstance().currentUser?.email ?: "No Firebase account signed in"
-            return@LaunchedEffect
-        }
         val user = FirebaseAuth.getInstance().currentUser
         authEmail = user?.email ?: "No Firebase account signed in"
         if (user == null) {
@@ -82,23 +78,24 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
             user.getIdToken(true).addOnCompleteListener { task ->
                 if (task.isSuccessful) {
                     val claims = task.result?.claims.orEmpty()
-                    val schoolId = claims["schoolId"] as? String
+                    val baseSchoolId = claims["schoolId"] as? String
+                    val resolvedTenantId = resolveCloudSchoolId(claims, db.branchId)
                     val claimRole = claims["role"] as? String
                     val enabled = claims["cloudSyncEnabled"] as? Boolean == true
                     val classes = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.map { it.trim() }?.toSet() ?: emptySet()
                     studentSyncEnabled = role == "Admin" && claims["studentCloudSyncEnabled"] as? Boolean == true && claimRole == "admin"
-                    val validSchool = schoolId?.matches(Regex("[A-Za-z0-9_-]{3,64}")) == true
+                    val validSchool = resolvedTenantId?.matches(Regex("[A-Za-z0-9_-]{3,64}")) == true
                     val linkedTeacher = if (role == "Teacher" && user != null) db.teacherByFirebaseUid(user.uid) else null
                     val roleMatches = if (role == "Admin") claimRole == "admin"
                         else claimRole == "teacher" && !allowedGrade.isNullOrBlank() &&
                             allowedGrade in classes && linkedTeacher?.id == teacherId &&
                             db.permission(teacherId, "attendance")
                     claimsReady = enabled && validSchool && roleMatches
-                    trustedSchoolId = if (claimsReady && role == "Admin") schoolId.orEmpty() else ""
+                    trustedSchoolId = if (claimsReady) resolvedTenantId.orEmpty() else ""
                     claimStatus = if (claimsReady) {
-                        "Trusted claims detected: $claimRole • school $schoolId. Student mirror: ${if (studentSyncEnabled) "enabled" else "off"}. Linked teacher profiles on this device: $linkedTeacherProfiles. Deployment and end-to-end access still need verification."
+                        "Trusted claims detected: $claimRole • branch $branchName • tenant $resolvedTenantId. Student mirror: ${if (studentSyncEnabled) "enabled" else "off"}. Linked teacher profiles on this device: $linkedTeacherProfiles. Deployment and end-to-end access still need verification."
                     } else {
-                        "Required trusted claims are missing or invalid. Ask the Firebase project administrator to provision schoolId, role and cloudSyncEnabled on the server."
+                        "This account is not authorized for $branchName. Ask the Firebase project administrator to provision the exact branch tenant in schoolIds, plus the required role and cloudSyncEnabled claims."
                     }
                 } else {
                     claimStatus = "Could not verify Firebase claims: ${task.exception?.localizedMessage ?: "unknown error"}"
@@ -110,10 +107,10 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
     DisposableEffect(claimsReady, trustedSchoolId, role, db.branchId) {
         var studentListener: com.google.firebase.firestore.ListenerRegistration? = null
         var attendanceListener: com.google.firebase.firestore.ListenerRegistration? = null
-        if (claimsReady && role == "Admin" && trustedSchoolId.isNotBlank() && db.branchId == "main") {
+        if (claimsReady && role == "Admin" && trustedSchoolId.isNotBlank()) {
             val repository = CloudSchoolRepository()
             val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-            liveSnapshotStatus = "Connecting to live Main Campus snapshots…"
+            liveSnapshotStatus = "Connecting to live $branchName snapshots…"
             runCatching {
                 studentListener = repository.observeStudents(
                     trustedSchoolId,
@@ -151,7 +148,6 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
 
     Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Offline & Cloud Sync", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        if(db.branchId!="main") Text("Secondary branch cloud sync is disabled to prevent cross-branch data exposure.",color=MaterialTheme.colorScheme.error,fontWeight=FontWeight.SemiBold)
         Card {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Local attendance: ACTIVE", color = Color(0xFF16834A), fontWeight = FontWeight.Bold)
@@ -173,10 +169,10 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                 )
             }
         }
-        if (role == "Admin" && db.branchId == "main") {
+        if (role == "Admin" && claimsReady && trustedSchoolId.isNotBlank()) {
             Card {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Live Main Campus Cloud Snapshot", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("Live $branchName Cloud Snapshot", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text(liveSnapshotStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) {
@@ -205,10 +201,11 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build()
                 val request = OneTimeWorkRequestBuilder<CloudAttendanceSyncWorker>()
+                    .setInputData(androidx.work.workDataOf("branch_id" to db.branchId))
                     .setConstraints(constraints)
                     .build()
                 WorkManager.getInstance(context).enqueueUniqueWork(
-                    "aljaffar_cloud_attendance_sync_manual",
+                    "aljaffar_cloud_attendance_sync_manual_" + db.branchId,
                     ExistingWorkPolicy.APPEND_OR_REPLACE,
                     request
                 )
@@ -226,10 +223,11 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                         .setRequiredNetworkType(NetworkType.CONNECTED)
                         .build()
                     val request = OneTimeWorkRequestBuilder<CloudAttendanceSyncWorker>()
+                        .setInputData(androidx.work.workDataOf("branch_id" to db.branchId))
                         .setConstraints(constraints)
                         .build()
                     WorkManager.getInstance(context).enqueueUniqueWork(
-                        "aljaffar_cloud_attendance_sync_retry_failed",
+                        "aljaffar_cloud_attendance_sync_retry_failed_" + db.branchId,
                         ExistingWorkPolicy.APPEND_OR_REPLACE,
                         request
                     )
@@ -249,11 +247,11 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
 
         Text("Offline protection", fontWeight = FontWeight.Bold)
         Text("Attendance continues to save in the phone's local SQLite database. Each attendance change is added to a local outbox. The background worker uploads queued attendance when a signed-in Firebase user has valid trusted claims.")
-        Text("Current cloud scope", fontWeight = FontWeight.Bold)
+        Text("Current cloud scope: $branchName (${db.branchId}) → $trustedSchoolId", fontWeight = FontWeight.Bold)
         Text("Attendance documents use the student registration number and date as their cloud key, so separate devices can target the same record when registration numbers match. Registration numbers must be unique and use only letters, digits, underscore or hyphen. If two devices have different statuses for the same student and date, the incoming version is held as a pending conflict instead of silently overwriting the local record. Admin and the assigned class teacher can review the two versions on the device where the conflict was detected. Keeping local queues it for upload; accepting cloud is audited locally.")
         if (role == "Admin") Text("The Admin worker mirrors linked teacher profiles to Firestore and skips unchanged profiles. Teachers can read only their own cloud profile; teacher profile fields are limited to name, qualification and assigned class. CNIC, father name, credentials, photos and permission flags are not uploaded. Student name/registration/class mirroring remains Admin-only and requires the separate studentCloudSyncEnabled claim; it is off by default.")
         else Text("This screen shows and retries only this teacher's assigned-class attendance queue. The teacher cannot upload another class or change Admin-only student-directory settings.")
-        Text("Firebase-authenticated teachers receive class-scoped live student and current-day attendance updates, and their report screens fetch assigned-class history for up to 366 days per request. Attendance conflicts are mirrored to a central Firestore queue after successful WorkManager sync. The queue is class-scoped for teachers and school-wide for Admin. Firebase rules/indexes deployment and multi-device behavior still require emulator/device verification.")
+        Text("Every registered branch has its own SQLite database and isolated Firestore tenant. Admin and Teacher sync jobs are branch-scoped; teachers receive only their trusted assigned classes. Teacher reports fetch assigned-class history for up to 366 days per request. Attendance conflicts are mirrored inside the same branch tenant. Reports are generated from the selected branch database and never combine records from other branches. Firebase deployment and multi-device behavior still require emulator/device verification.")
         Text("Privacy boundary", fontWeight = FontWeight.Bold)
         Text("Student photos, teacher photos, guardian consent records, biometric templates and face images are not included in this sync queue.")
         Text("Production setup still required", fontWeight = FontWeight.Bold)
