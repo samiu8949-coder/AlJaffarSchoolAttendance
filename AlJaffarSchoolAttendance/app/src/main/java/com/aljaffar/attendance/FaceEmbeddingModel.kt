@@ -114,7 +114,7 @@ class OpenCvYuNetSFaceEmbeddingModel(context: Context) : FaceEmbeddingModel {
             var normSquared = 0.0
             embedding.forEach { normSquared += it.toDouble() * it.toDouble() }
             if (!normSquared.isFinite() || normSquared <= 1e-12) return null
-            embedding
+            return embedding
         } finally {
             rgba.release()
             bgr.release()
