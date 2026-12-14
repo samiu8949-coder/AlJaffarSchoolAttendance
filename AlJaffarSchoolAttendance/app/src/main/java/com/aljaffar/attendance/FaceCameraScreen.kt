@@ -136,7 +136,7 @@ fun FaceCameraScreen(
     var marking by remember { mutableStateOf(false) }
     var reviewedAssignments by remember { mutableStateOf(false) }
     var recognitionStatus by remember { mutableStateOf("Recognition has not run yet.") }
-    val faceEnabled = remember { context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE).getBoolean("face_recognition_enabled",true) }
+    val faceEnabled = remember { context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE).getBoolean("face_recognition_enabled",true) }
     var photoRequestId by remember { mutableIntStateOf(0) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -178,7 +178,7 @@ fun FaceCameraScreen(
                     } else {
                         photoStatus = "${detectedRects.size} face(s) detected. Running offline YuNet + SFace matching on this phone."
                         val consentSyncPrefs = context.getSharedPreferences(
-                            "school_sync_metadata_main", android.content.Context.MODE_PRIVATE
+                            "school_sync_metadata_${db.branchId}", android.content.Context.MODE_PRIVATE
                         )
                         val consentSyncEnabled = consentSyncPrefs.getBoolean("biometric_sync_enabled", false)
                         val consentSyncAt = consentSyncPrefs.getLong("consent_last_success_epoch_ms", 0L)
@@ -188,7 +188,7 @@ fun FaceCameraScreen(
                         val policyFresh = policyAt > 0L &&
                             System.currentTimeMillis() - policyAt <= 30L * 60L * 1000L
                         val centralPolicyEnabled = consentSyncPrefs.getBoolean("biometric_policy_enabled", false) &&
-                            context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE)
+                            context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE)
                                 .getBoolean("face_recognition_enabled", false)
                         val teacherRecognitionAllowed = role != "Teacher" ||
                             (consentFresh && policyFresh && centralPolicyEnabled)
@@ -375,13 +375,13 @@ fun FaceCameraScreen(
                 marking = true
                 try {
                     val adminSwitch = context.getSharedPreferences(
-                        "school_biometric_settings", android.content.Context.MODE_PRIVATE
+                        "school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE
                     ).getBoolean("face_recognition_enabled", true)
                     check(adminSwitch) { "School Admin has disabled face recognition on this device." }
                     val selectedIds=photoAssignments.toSortedMap().values.toList()
                     if (role == "Teacher") {
                         val consentPrefs = context.getSharedPreferences(
-                            "school_sync_metadata_main", android.content.Context.MODE_PRIVATE
+                            "school_sync_metadata_${db.branchId}", android.content.Context.MODE_PRIVATE
                         )
                         val consentAt = consentPrefs.getLong("consent_last_success_epoch_ms", 0L)
                         val policyAt = consentPrefs.getLong("biometric_policy_last_success_epoch_ms", 0L)
@@ -389,7 +389,7 @@ fun FaceCameraScreen(
                             consentAt > 0L && System.currentTimeMillis() - consentAt <= 30L * 60L * 1000L &&
                             policyAt > 0L && System.currentTimeMillis() - policyAt <= 30L * 60L * 1000L &&
                             consentPrefs.getBoolean("biometric_policy_enabled", false) &&
-                            context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE)
+                            context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE)
                                 .getBoolean("face_recognition_enabled", false)) {
                             "The Admin policy or guardian-consent sync is disabled or stale. Sync before confirming attendance."
                         }
