@@ -10,7 +10,9 @@ service cloud.firestore {
 
     function schoolMember(schoolId) {
       return signedIn()
-        && request.auth.token.schoolId == schoolId
+        && (request.auth.token.schoolId == schoolId
+            || (request.auth.token.schoolIds is list
+                && schoolId in request.auth.token.schoolIds))
         && request.auth.token.role in ['admin', 'teacher'];
     }
 
