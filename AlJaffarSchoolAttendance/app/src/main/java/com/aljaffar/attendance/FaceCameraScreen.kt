@@ -136,7 +136,7 @@ fun FaceCameraScreen(
     var marking by remember { mutableStateOf(false) }
     var reviewedAssignments by remember { mutableStateOf(false) }
     var recognitionStatus by remember { mutableStateOf("Recognition has not run yet.") }
-    val faceEnabled = remember { context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE).getBoolean("face_recognition_enabled",true) }
+    val faceEnabled = remember(refreshKey,db.branchId) { context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE).getBoolean("face_recognition_enabled",true) }
     var photoRequestId by remember { mutableIntStateOf(0) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -266,6 +266,7 @@ fun FaceCameraScreen(
             OutlinedButton(onClick={useFrontCamera=true},modifier=Modifier.weight(1f),enabled=!useFrontCamera) { Text("Front Camera") }
         }
         Text("Only consented, locally enrolled students can be suggested. The selected group photo is temporary; it is not uploaded or saved as a biometric template.")
+        Text("This phone currently has ${students.size} active roster student(s) and ${db.faceTemplateCount()} locally stored face template(s). If the template count is zero, enroll consented students on this phone or complete the authorized template sync first.",fontSize=12.sp,color=Color.Gray)
         Button(
             onClick = { photoPicker.launch(arrayOf("image/*")) },
             enabled = !photoBusy && !marking,
