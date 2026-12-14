@@ -310,7 +310,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         db.execSQL("CREATE TABLE cloud_student_sync(student_id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, registration_number TEXT NOT NULL, synced_at TEXT NOT NULL)")
         db.execSQL("CREATE TABLE attendance_conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, day TEXT NOT NULL, local_status TEXT NOT NULL, local_marked_at TEXT NOT NULL, cloud_status TEXT NOT NULL, cloud_marked_at TEXT NOT NULL, cloud_updated_by TEXT NOT NULL DEFAULT '', detected_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', resolution TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '', resolved_by TEXT NOT NULL DEFAULT '', cloud_published INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_attendance_conflict_pending ON attendance_conflicts(student_id,day) WHERE state='PENDING'")
-        if (oldVersion < 20) db.execSQL("CREATE TABLE IF NOT EXISTS session_activity(id INTEGER PRIMARY KEY AUTOINCREMENT, event TEXT NOT NULL, actor_role TEXT NOT NULL, username TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', changed_at TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS session_activity(id INTEGER PRIMARY KEY AUTOINCREMENT, event TEXT NOT NULL, actor_role TEXT NOT NULL, username TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', changed_at TEXT NOT NULL)")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
         createSchoolPerformanceIndexes(db)
     }
@@ -3266,7 +3266,7 @@ fun BackupRestorePage(db: SchoolDb) {
             teacher to permissionKeys.map { (key,label) -> label to db.permission(teacher.id,key) }
         }
     }
-    val filtered=remember(rows,search) { if(search.isBlank()) rows else rows.filter { (teacher,perms) -> teacher.name.contains(search.trim(),true) || teacher.grade.contains(search.trim(),true) || teacher.username.contains(search.trim(),true) } }
+    val filtered=remember(rows,search) { if(search.isBlank()) rows else rows.filter { (teacher,perms) -> teacher.name.contains(search.trim(),true) || teacher.grade.contains(search.trim(),true) || teacher.loginUsername.contains(search.trim(),true) } }
     val exportLauncher=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if(uri!=null) runCatching {
             fun cell(raw:String):String {
