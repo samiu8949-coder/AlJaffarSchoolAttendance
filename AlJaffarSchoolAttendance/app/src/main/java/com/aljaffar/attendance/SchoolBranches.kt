@@ -15,6 +15,18 @@ import java.util.Locale
 
 data class SchoolBranch(val id:String,val name:String,val databaseName:String)
 
+/** Main Campus keeps the legacy tenant; secondary branches require explicit trusted schoolIds claims. */
+internal fun resolveCloudSchoolId(claims:Map<String,Any>, branchId:String):String? {
+    val base=claims["schoolId"] as? String ?: return null
+    if(!base.matches(Regex("[A-Za-z0-9_-]{3,64}"))) return null
+    if(branchId=="main") return base
+    if(!branchId.matches(Regex("[a-z0-9_-]{2,24}"))) return null
+    val tenant=base+"-"+branchId
+    if(tenant.length>64) return null
+    val allowed=(claims["schoolIds"] as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
+    return if(tenant in allowed) tenant else null
+}
+
 object SchoolBranchRegistry {
     private const val PREFS="school_branch_registry"
     private const val KEY="branches"
