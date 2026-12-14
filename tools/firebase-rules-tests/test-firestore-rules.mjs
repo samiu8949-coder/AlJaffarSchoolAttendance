@@ -107,8 +107,8 @@ try {
   await check("Admin and Teacher access is isolated to explicitly claimed branch tenant", async () => {
     await assertSucceeds(getDoc(doc(admin, "schools/" + SCHOOL + "-north/attendance/missing")));
     await assertFails(getDoc(doc(admin, "schools/" + SCHOOL + "-south/attendance/missing")));
-    await assertSucceeds(getDoc(doc(branchTeacher, "schools/" + SCHOOL + "-north/attendance/missing")));
-    await assertFails(getDoc(doc(branchTeacher, "schools/" + SCHOOL + "-south/attendance/missing")));
+    await assertSucceeds(setDoc(doc(branchTeacher, "schools/" + SCHOOL + "-north/attendance/BR-001_" + DAY), { ...attendance("branch-teacher"), registrationNumber: "BR-001", updatedBy: "branch-teacher" }));
+    await assertFails(setDoc(doc(branchTeacher, "schools/" + SCHOOL + "-south/attendance/BR-002_" + DAY), { ...attendance("branch-teacher"), registrationNumber: "BR-002", updatedBy: "branch-teacher" }));
   });
 
   await check("Unauthenticated users cannot read school attendance", async () => {
