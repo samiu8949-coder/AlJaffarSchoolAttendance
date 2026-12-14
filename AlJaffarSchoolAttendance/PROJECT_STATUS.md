@@ -1,3 +1,19 @@
+> **Superseding status update — 14 December 2026**
+>
+> This update supersedes older CI/build statements and the older Main-Campus-only cloud-sync limitation below. The latest branch head is [`361f09ae50973b766728acf36dd202afa6d1f862`](https://github.com/samiu8949-coder/AlJaffarSchoolAttendance/commit/361f09ae50973b766728acf36dd202afa6d1f862). GitHub Actions run [#818](https://github.com/samiu8949-coder/AlJaffarSchoolAttendance/actions/runs/49256248751) completed successfully: Android `testDebugUnitTest`, `assembleDebug`, `assembleRelease`, and Firestore/Storage emulator rules tests passed; debug and unsigned release artifacts were uploaded.
+>
+> **Current source implementation:** monthly PDF/XLSX reports; branch-isolated local databases and branch-aware cloud-sync paths/claims; configurable 9:00 AM default auto-absence; backup/restore safeguards; offline YuNet + SFace group-photo suggestions with encrypted per-device template distribution, consent/policy gates and teacher confirmation; Admin/Teacher roster and attendance sync paths. These are source/build-level claims, not proof of live Firebase or physical-device behavior.
+>
+> **Multi-branch clarification:** branch-specific sync code, branch tenant resolution, branch-specific Admin/Teacher access checks and branch rules/tests are now present in source. Live secondary-branch operation still requires correctly provisioned trusted `schoolIds` claims, deployed production rules/indexes, and real multi-device validation. Do not describe secondary-branch production sync as verified.
+>
+> **Still not verified / release gates:** live Firebase custom-claim provisioning and production rules deployment; real Admin/Teacher account sign-in and cloud sync; installation/runtime behavior on the Vivo V21e and other target phones; PDF/XLSX output against real sample records; multi-device branch isolation; face model performance, child-age false-match rates and spoof/liveness safeguards; school release signing. The earlier ADC 403 (`SERVICE_DISABLED` / quota-project error for `identitytoolkit.googleapis.com`) must be resolved by a Firebase/Google Cloud project administrator before trusted claims can be issued.
+>
+> **APK:** latest CI debug APK is a development/test build, not a production-signed release. Stable CI debug signing is optional and was not configured for this run; installing over an APK signed with a different key may require uninstalling the older app, which can erase local data. Back up school records first.
+>
+> **Scope exclusion:** Student Leave Management remains postponed and is not included in this completion scope.
+>
+> ---
+>
 # AL JAFFAR PUBLIC SCHOOL — Attendance App
 
 ## Release status
