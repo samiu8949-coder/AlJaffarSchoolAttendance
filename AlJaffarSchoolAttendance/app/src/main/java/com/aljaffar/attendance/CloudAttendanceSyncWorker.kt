@@ -54,7 +54,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             SecureFaceTemplateCrypto.deleteKey()
             DeviceFaceTemplateEnvelopeCrypto.deleteThisDeviceKey()
             applicationContext.getSharedPreferences(
-                "school_biometric_template_versions", Context.MODE_PRIVATE
+                "school_biometric_template_versions_${db.branchId}", Context.MODE_PRIVATE
             ).edit().clear().apply()
         }
         if (role == "teacher" && biometricAuthorized) {
@@ -302,7 +302,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                 }
                 val facePolicyEnabled = if (role == "admin") {
                     val enabledOnAdmin = applicationContext.getSharedPreferences(
-                        "school_biometric_settings", Context.MODE_PRIVATE
+                        "school_biometric_settings_${db.branchId}", Context.MODE_PRIVATE
                     ).getBoolean("face_recognition_enabled", true)
                     repository.syncBiometricPolicy(schoolId, enabledOnAdmin)
                     if (!enabledOnAdmin) repository.deleteAllFaceTemplateEnvelopes(schoolId)
@@ -310,7 +310,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                 } else {
                     val enabledByAdmin = repository.fetchBiometricPolicyForTeacher(schoolId) ?: false
                     applicationContext.getSharedPreferences(
-                        "school_biometric_settings", Context.MODE_PRIVATE
+                        "school_biometric_settings_${db.branchId}", Context.MODE_PRIVATE
                     ).edit().putBoolean("face_recognition_enabled", enabledByAdmin).apply()
                     enabledByAdmin
                 }
@@ -344,7 +344,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                     val envelopes = repository.fetchFaceTemplateEnvelopesForDevice(schoolId, deviceId)
                     val localStudents = db.students().associateBy { it.reg.trim().uppercase() }
                     val versionPrefs = applicationContext.getSharedPreferences(
-                        "school_biometric_template_versions", Context.MODE_PRIVATE
+                        "school_biometric_template_versions_${db.branchId}", Context.MODE_PRIVATE
                     )
                     for (record in envelopes) {
                         val registration = (record["registrationNumber"] as? String)?.uppercase() ?: continue
@@ -462,7 +462,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                     db.deleteAllFaceTemplates()
                     SecureFaceTemplateCrypto.deleteKey()
                     applicationContext.getSharedPreferences(
-                        "school_biometric_template_versions", Context.MODE_PRIVATE
+                        "school_biometric_template_versions_${db.branchId}", Context.MODE_PRIVATE
                     ).edit().clear().apply()
                 }
                 if (facePolicyEnabled) {
