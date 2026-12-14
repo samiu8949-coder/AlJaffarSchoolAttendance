@@ -48,5 +48,5 @@ object AttendanceXlsx {
         while(n>0){val rem=(n-1)%26;out=('A'.code+rem).toChar()+out;n=(n-1)/26}
         return out
     }
-    private fun escape(value:String)=value.filter { it == '\\t' || it == '\\n' || it == '\\r' || it.code >= 0x20 }.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&apos;")
+    private fun escape(value:String)=value.filter { it == '\t' || it == '\n' || it == '\r' || it.code >= 0x20 }.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&apos;")
 }
