@@ -111,7 +111,7 @@ fun BranchManagementPage(
         OutlinedTextField(name,{name=it},label={Text("Branch name")},modifier=Modifier.fillMaxWidth(),singleLine=true)
         Button(onClick={
             runCatching { SchoolBranchRegistry.create(context,code,name) }
-                .onSuccess { code="";name="";message="Branch created. Select it from the login screen to open its separate records.";refresh++ }
+                .onSuccess { code="";name="";message="Branch created. Create the same branch code on each authorized device, then provision its Firebase branch claim.";requestSchoolCloudSync(context);refresh++ }
                 .onFailure { message=it.message ?: "Branch could not be created." }
         },modifier=Modifier.fillMaxWidth()) { Text("Create Branch") }
         if(message.isNotBlank()) Text(message,color=MaterialTheme.colorScheme.primary)
