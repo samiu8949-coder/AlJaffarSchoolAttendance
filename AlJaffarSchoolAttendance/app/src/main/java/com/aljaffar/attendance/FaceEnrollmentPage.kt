@@ -52,7 +52,11 @@ fun FaceEnrollmentPage(db: SchoolDb) {
                     bitmap = decoded
                     val embedding = model.createEmbedding(decoded)
                         ?: error("YuNet/SFace could not verify exactly one clear face. Choose a sharper individual photo.")
-                    val saved = withContext(Dispatchers.IO) { db.storeFaceEmbedding(enrollmentStudentId, embedding) }
+                    val saved = try {
+                        withContext(Dispatchers.IO) { db.storeFaceEmbedding(enrollmentStudentId, embedding) }
+                    } finally {
+                        embedding.fill(0f)
+                    }
                     check(saved) { "Template could not be encrypted or saved. Confirm active student and guardian consent." }
                     refresh++
                     status = "Enrollment saved on this phone. Only an encrypted 128-value face template is stored; the original image was not copied into app storage."
