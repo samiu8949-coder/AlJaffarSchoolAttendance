@@ -2086,6 +2086,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                 Switch(checked=faceRecognitionEnabled,onCheckedChange={ enabled ->
                     faceRecognitionEnabled=enabled
                     biometricPrefs.edit().putBoolean("face_recognition_enabled",enabled).apply()
+                    requestSchoolCloudSync(context)
                 })
             }
         }
