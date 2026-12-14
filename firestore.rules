@@ -10,10 +10,19 @@ service cloud.firestore {
 
     function schoolMember(schoolId) {
       return signedIn()
-        && (request.auth.token.schoolId == schoolId
-            || (request.auth.token.schoolIds is list
-                && schoolId in request.auth.token.schoolIds))
-        && request.auth.token.role in ['admin', 'teacher'];
+        && request.auth.token.role in ['admin', 'teacher']
+        && (
+          (request.auth.token.role == 'admin'
+            && (request.auth.token.schoolId == schoolId
+                || (request.auth.token.schoolIds is list
+                    && schoolId in request.auth.token.schoolIds)))
+          ||
+          (request.auth.token.role == 'teacher'
+            && ((request.auth.token.schoolIds is list
+                  && schoolId in request.auth.token.schoolIds)
+                || (!(request.auth.token.schoolIds is list)
+                    && request.auth.token.schoolId == schoolId)))
+        );
     }
 
     function schoolAdmin(schoolId) {
