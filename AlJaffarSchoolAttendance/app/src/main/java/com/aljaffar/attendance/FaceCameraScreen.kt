@@ -121,6 +121,9 @@ fun FaceCameraScreen(
     val students = remember(role, teacherId, refreshKey) {
         if (role == "Teacher") db.studentsForTeacher(teacherId) else db.students()
     }
+    val consentedStudents = remember(students, refreshKey) {
+        students.filter { db.faceConsent(it.id)?.get(2) == "CONSENTED" }
+    }
     var hasPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
@@ -198,9 +201,8 @@ fun FaceCameraScreen(
                             recognitionStatus = "Recognition paused: this teacher phone has no recent trusted guardian-consent sync. Connect to the school network and sync before identifying students."
                             photoStatus = "Faces detected, but identity matching is blocked until guardian-consent status is synchronized."
                         } else {
-                        val enrolledTemplates = withContext(Dispatchers.IO) { students.mapNotNull { student ->
-                            if (db.faceConsent(student.id)?.get(2) != "CONSENTED") null
-                            else db.loadFaceEmbedding(student.id)?.let { FaceTemplate(student.id, it, true) }
+                        val enrolledTemplates = withContext(Dispatchers.IO) { consentedStudents.mapNotNull { student ->
+                            db.loadFaceEmbedding(student.id)?.let { FaceTemplate(student.id, it, true) }
                         } }
                         val matcher = FaceEmbeddingMatcher()
                         val model = OpenCvYuNetSFaceEmbeddingModel(context)
@@ -267,6 +269,7 @@ fun FaceCameraScreen(
             OutlinedButton(onClick={useFrontCamera=true},modifier=Modifier.weight(1f),enabled=!useFrontCamera) { Text("Front Camera") }
         }
         Text("Only consented, locally enrolled students can be suggested. The selected group photo is temporary; it is not uploaded or saved as a biometric template.")
+        Text("${consentedStudents.size} student(s) have active guardian consent. Unknown faces can be assigned manually only to this consented list; students without consent are excluded from photo-based identification.",fontSize=12.sp,color=Color.Gray)
         Text("This phone currently has ${students.size} active roster student(s) and ${db.faceTemplateCount()} locally stored face template(s). If the template count is zero, enroll consented students on this phone or complete the authorized template sync first.",fontSize=12.sp,color=Color.Gray)
         Button(
             onClick = { photoPicker.launch(arrayOf("image/*")) },
@@ -351,7 +354,7 @@ fun FaceCameraScreen(
                                 text = { Text("Leave unassigned / unknown") },
                                 onClick = { photoAssignments.remove(index); reviewedAssignments = false; expandedFace = null }
                             )
-                            students.forEach { student ->
+                            consentedStudents.forEach { student ->
                                 DropdownMenuItem(
                                     text = { Text("${student.name} • ${student.grade} • ${student.reg}") },
                                     onClick = { photoAssignments[index] = student.id; reviewedAssignments = false; expandedFace = null }
