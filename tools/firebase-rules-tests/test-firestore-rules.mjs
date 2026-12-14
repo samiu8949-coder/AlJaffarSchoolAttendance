@@ -192,6 +192,23 @@ try {
     await assertSucceeds(deleteDoc(doc(admin, `schools/${SCHOOL}/teacherProfiles/teacher-one`)));
   });
 
+  await check("Branch Admin syncs teacher permissions and each Teacher reads only own flags", async () => {
+    const permissions = doc(admin, "schools/" + SCHOOL + "/teacherPermissions/teacher-one");
+    await assertSucceeds(setDoc(permissions, {
+      teacherUid: "teacher-one", attendance: true, students: false, reports: true,
+      sms: false, teacherManage: false, updatedBy: "admin-uid",
+      updatedAt: serverTimestamp(), schemaVersion: 1
+    }));
+    await assertSucceeds(getDoc(doc(teacherOne, "schools/" + SCHOOL + "/teacherPermissions/teacher-one")));
+    await assertFails(getDoc(doc(teacherOne, "schools/" + SCHOOL + "/teacherPermissions/teacher-two")));
+    await assertFails(setDoc(doc(teacherOne, "schools/" + SCHOOL + "/teacherPermissions/teacher-two"), {
+      teacherUid: "teacher-two", attendance: true, students: false, reports: false,
+      sms: false, teacherManage: false, updatedBy: "teacher-one",
+      updatedAt: serverTimestamp(), schemaVersion: 1
+    }));
+    await assertFails(getDoc(doc(branchTeacher, "schools/" + SCHOOL + "/teacherPermissions/teacher-one")));
+  });
+
   const conflictId = "conflict_" + "a".repeat(64);
   await check("Assigned teacher can read a missing deterministic conflict ID before create", async () => {
     await assertSucceeds(getDoc(doc(teacherOne, `schools/${SCHOOL}/attendanceConflicts/${conflictId}`)));
