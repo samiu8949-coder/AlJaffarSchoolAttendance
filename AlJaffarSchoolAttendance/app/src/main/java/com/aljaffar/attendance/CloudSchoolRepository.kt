@@ -18,17 +18,17 @@ import java.util.Locale
  * Root firestore.rules defines tenant/role-based access. Cloud use still requires
  * those rules to be deployed and trusted custom claims to be provisioned server-side.
  */
+internal fun hasTrustedSchoolTenant(claims: Map<String, Any>, schoolId: String): Boolean {
+    if ((claims["schoolId"] as? String) == schoolId) return true
+    return (claims["schoolIds"] as? List<*>)?.filterIsInstance<String>()?.contains(schoolId) == true
+}
+
 class CloudSchoolRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) {
     private fun schoolDocument(schoolId: String) =
         firestore.collection("schools").document(schoolId)
-
-    private fun hasSchoolAccess(claims: Map<String, Any>, schoolId: String): Boolean {
-        if ((claims["schoolId"] as? String) == schoolId) return true
-        return (claims["schoolIds"] as? List<*>)?.filterIsInstance<String>()?.contains(schoolId) == true
-    }
 
     private fun requireSignedInUid(): String =
         auth.currentUser?.uid ?: throw IllegalStateException("Please sign in before cloud sync.")
@@ -290,7 +290,7 @@ class CloudSchoolRepository(
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in before consent sync.")
         val claims = user.getIdToken(true).await().claims
         require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
-            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            claims["biometricSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId)) {
             "Only an opted-in trusted Admin can publish guardian consent status."
         }
         var written = 0
@@ -344,7 +344,7 @@ class CloudSchoolRepository(
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in before policy sync.")
         val claims = user.getIdToken(true).await().claims
         require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
-            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            claims["biometricSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId)) {
             "Only the trusted opted-in Admin can change school biometric policy."
         }
         schoolDocument(schoolId).collection("biometricPolicy").document("current").set(
@@ -363,7 +363,7 @@ class CloudSchoolRepository(
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in before policy download.")
         val claims = user.getIdToken(true).await().claims
         require(claims["role"] == "teacher" && claims["cloudSyncEnabled"] == true &&
-            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            claims["biometricSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId)) {
             "This teacher account is not authorized to read school biometric policy."
         }
         val data = schoolDocument(schoolId).collection("biometricPolicy")
@@ -384,7 +384,7 @@ class CloudSchoolRepository(
         val classes = assignedClasses.map(String::trim).filter(String::isNotEmpty).distinct()
         val trustedClasses = (claims["classIds"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
         require(claims["role"] == "teacher" && claims["cloudSyncEnabled"] == true &&
-            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId &&
+            claims["biometricSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId) &&
             classes.isNotEmpty() && classes.size <= 30 && classes.all { it.length <= 80 } &&
             deviceId.matches(Regex("[A-Za-z0-9_-]{16,80}")) && publicKey.length in 300..3000 &&
             trustedClasses.toSet() == classes.toSet() && trustedClasses.size == classes.size) {
@@ -409,7 +409,7 @@ class CloudSchoolRepository(
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in before device sync.")
         val claims = user.getIdToken(true).await().claims
         require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
-            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            claims["biometricSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId)) {
             "Only the opted-in trusted Admin can distribute face templates."
         }
         return schoolDocument(schoolId).collection("biometricDevices")
@@ -426,7 +426,7 @@ class CloudSchoolRepository(
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in before template sync.")
         val claims = user.getIdToken(true).await().claims
         require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
-            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            claims["biometricSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId)) {
             "Only the opted-in trusted Admin can distribute face templates."
         }
         var written = 0
@@ -502,7 +502,7 @@ class CloudSchoolRepository(
             ?.map(String::trim)?.filter(String::isNotEmpty)?.distinct() ?: emptyList()
         require(claims["role"] == "teacher" && claims["cloudSyncEnabled"] == true &&
             claims["studentCloudSyncEnabled"] == true && claims["biometricSyncEnabled"] == true &&
-            claims["schoolId"] == schoolId && classes.isNotEmpty() && classes.size <= 30 &&
+            hasTrustedSchoolTenant(claims, schoolId) && classes.isNotEmpty() && classes.size <= 30 &&
             deviceId.matches(Regex("[A-Za-z0-9_-]{16,80}"))) {
             "This teacher device is not authorized to download face templates."
         }
@@ -531,7 +531,7 @@ class CloudSchoolRepository(
         val claims = user.getIdToken(true).await().claims
         val classes = assignedClassIds.map(String::trim).filter(String::isNotEmpty).distinct()
         require(claims["role"] == "teacher" && claims["cloudSyncEnabled"] == true &&
-            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId &&
+            claims["biometricSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId) &&
             classes.isNotEmpty() && classes.size <= 30) {
             "This teacher account is not authorized for guardian-consent synchronization."
         }
@@ -548,7 +548,7 @@ class CloudSchoolRepository(
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in before downloading students.")
         val claims = user.getIdToken(true).await().claims
         require(claims["role"] == "teacher" && claims["cloudSyncEnabled"] == true &&
-            claims["studentCloudSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            claims["studentCloudSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId)) {
             "This teacher account is not authorized for student-directory synchronization."
         }
         val classes = assignedClassIds.map(String::trim).filter(String::isNotEmpty).distinct()
@@ -644,7 +644,7 @@ class CloudSchoolRepository(
         val claims = user.getIdToken(true).await().claims
         require(claims["role"] == "admin" &&
             claims["cloudSyncEnabled"] == true &&
-            claims["schoolId"] == schoolId) {
+            hasTrustedSchoolTenant(claims, schoolId)) {
             "Only the trusted school Admin can sync teacher profiles."
         }
         val linked = teachers.filter { it.firebaseUid.isNotBlank() }
@@ -706,7 +706,7 @@ class CloudSchoolRepository(
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in before device revocation.")
         val claims = user.getIdToken(true).await().claims
         require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
-            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            claims["biometricSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId)) {
             "Only the trusted Admin can revoke device template envelopes."
         }
         require(targetUid.isNotBlank() && targetUid.length <= 128 &&
@@ -723,7 +723,7 @@ class CloudSchoolRepository(
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in before template deletion.")
         val claims = user.getIdToken(true).await().claims
         require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
-            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            claims["biometricSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId)) {
             "Only the trusted Admin can revoke distributed face templates."
         }
         val collection = schoolDocument(schoolId).collection("faceTemplateEnvelopes")
@@ -751,7 +751,7 @@ class CloudSchoolRepository(
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in before template deletion.")
         val claims = user.getIdToken(true).await().claims
         require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
-            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId) {
+            claims["biometricSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId)) {
             "Only the trusted Admin can revoke distributed face templates."
         }
         require(registrationNumber.matches(Regex("[A-Za-z0-9_-]{1,100}")))
@@ -772,7 +772,7 @@ class CloudSchoolRepository(
         val claims = user.getIdToken(true).await().claims
         require(claims["role"] == "teacher" &&
             claims["cloudSyncEnabled"] == true &&
-            claims["schoolId"] == schoolId) {
+            hasTrustedSchoolTenant(claims, schoolId)) {
             "This Firebase account is not authorized to read a teacher profile."
         }
         return schoolDocument(schoolId).collection("teacherProfiles")
@@ -795,7 +795,7 @@ class CloudSchoolRepository(
         val role = claims["role"] as? String ?: ""
         val classIds = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()
             ?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
-        require(claims["cloudSyncEnabled"] == true && claims["schoolId"] == schoolId &&
+        require(claims["cloudSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId) &&
             role in setOf("admin", "teacher")) {
             "This Firebase account is not authorized for school conflict sync."
         }
@@ -868,7 +868,7 @@ class CloudSchoolRepository(
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in to sync conflict updates.")
         val claims = user.getIdToken(true).await().claims
         val role = claims["role"] as? String ?: ""
-        require(claims["cloudSyncEnabled"] == true && claims["schoolId"] == schoolId &&
+        require(claims["cloudSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId) &&
             role in setOf("admin", "teacher")) {
             "This Firebase account is not authorized to update school conflicts."
         }
@@ -901,7 +901,7 @@ class CloudSchoolRepository(
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in to view cloud conflicts.")
         val claims = user.getIdToken(true).await().claims
         val role = claims["role"] as? String ?: ""
-        require(claims["cloudSyncEnabled"] == true && claims["schoolId"] == schoolId &&
+        require(claims["cloudSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId) &&
             role in setOf("admin", "teacher")) {
             "This Firebase account is not authorized to view school conflicts."
         }
@@ -953,7 +953,7 @@ class CloudSchoolRepository(
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in to resolve cloud conflicts.")
         val claims = user.getIdToken(true).await().claims
         val role = claims["role"] as? String ?: ""
-        require(claims["cloudSyncEnabled"] == true && claims["schoolId"] == schoolId &&
+        require(claims["cloudSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId) &&
             role in setOf("admin", "teacher")) {
             "This Firebase account is not authorized to resolve school conflicts."
         }
@@ -1009,7 +1009,7 @@ suspend fun syncTeacherAttendanceRange(
     }
     val user = FirebaseAuth.getInstance().currentUser ?: return null
     val claims = user.getIdToken(true).await().claims
-    val schoolId = claims["schoolId"] as? String ?: ""
+    val schoolId = resolveCloudSchoolId(claims, db.branchId) ?: return null
     val classIds = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.map { it.trim() } ?: emptyList()
     require(
         claims["role"] == "teacher" &&
