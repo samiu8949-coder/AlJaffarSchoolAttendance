@@ -36,7 +36,7 @@ Review the deployment output and Firebase Console rules pages. Do not replace re
 Never let the Android client or an ordinary user assign their own school, role or class permissions. The ID token must contain the following. The Android Admin sign-in also checks the refreshed server-issued Admin role, school ID and cloud-sync claim before opening Admin screens:
 
 - `schoolId`: stable string, 3–64 characters, matching `[A-Za-z0-9_-]+`; this remains the Main Campus tenant.
-- Optional `schoolIds`: list of explicitly authorized secondary branch tenant IDs. For branch code `north-campus`, its isolated Firestore tenant is `<schoolId>-north-campus`. The app schedules one sync job per registered branch and fails closed unless the exact derived tenant is present in this claim. Admins may receive several branch tenants; each Teacher should receive only the branch(es) they are assigned to.
+- Optional `schoolIds`: list of explicitly authorized branch tenant IDs. For branch code `north-campus`, its isolated Firestore tenant is `<schoolId>-north-campus`; include the base `<schoolId>` in a Teacher claim only if that Teacher also has Main Campus access (use `--branches=main,north-campus`). The app schedules one sync job per registered branch and fails closed unless the exact tenant is present. Admins may access the base Main Campus tenant plus listed secondary tenants; Teachers with `schoolIds` are restricted to the listed tenants.
 - `role`: `admin` or `teacher`
 - `cloudSyncEnabled`: boolean `true`
 - Teacher only: `classIds`, an array of 1–30 exact class names matching local student `grade` values; each class name is at most 80 characters and combined class-name length is at most 500 characters.
