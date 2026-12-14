@@ -34,15 +34,15 @@ Official references:
 
 ## Required implementation sequence
 
-1. Vendor the exact upstream ONNX model files into app assets, pin their cryptographic SHA-256 checksums, and reject any file that fails checksum verification.
+1. Keep the Gradle task pinned to the exact upstream OpenCV Zoo revision, download the ONNX files during APK build, verify SHA-256 before packaging, and reject any file that fails checksum verification.
 2. Include the separate YuNet MIT and SFace Apache-2.0 licence/attribution notices in the app's third-party notices.
 3. Initialize the OpenCV Android runtime locally; no remote inference service or paid API is permitted.
 4. Run YuNet on camera frames, obtain all five landmarks, and use the SFace five-landmark alignment path before feature extraction.
 5. Verify the embedding output dimension and preprocessing against the exact pinned SFace model.
-6. Store only consent-authorized templates using encryption; preserve withdrawal/deletion behavior. Do not sync device-bound ciphertext or copy a device Keystore key to another phone.
+6. Store only consent-authorized templates using encryption; preserve withdrawal/deletion behavior. Never sync a phone's device-bound ciphertext or copy its Keystore private key. For authorized phones, create a fresh per-device AES-GCM envelope and wrap its key to that phone's RSA public key.
 7. Calibrate thresholds on a representative, appropriately consented dataset. Existing generic cosine thresholds are provisional, not a validated child-safe operating point.
-8. Add presentation-attack/liveness safeguards and a teacher confirmation screen. A similarity score is not proof that a live child is physically present.
-9. Enforce Admin-only model/recognition controls and guardian-consent checks at enrollment, matching, template sync, and attendance write.
+8. Teacher review and explicit attendance confirmation are implemented. Presentation-attack/liveness safeguards remain outstanding; a similarity score is not proof that a live child is physically present.
+9. Admin-only model/recognition controls and guardian-consent checks are connected in source at enrollment, matching, template sync, and attendance write; validate these controls on real phones.
 10. Keep uncertain, ambiguous, missing-consent, runtime-error, or offline-unavailable outcomes as review/no-match; never write attendance automatically for them.
 
 ## Current implementation state
