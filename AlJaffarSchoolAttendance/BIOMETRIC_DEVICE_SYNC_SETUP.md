@@ -4,7 +4,7 @@ This document describes the source implementation. It is not proof that Firebase
 
 ## Required Firebase custom claims
 
-The trusted claims must be assigned by a trusted server using Firebase Admin SDK. Never put a service-account private key in the Android app.
+The trusted claims must be assigned by a trusted server using Firebase Admin SDK. Never put a service-account private key in the Android app. The repository provisioning utility now supports `--enable-biometric-sync` / `--disable-biometric-sync`, `--enable-student-sync` / `--disable-student-sync`, and teacher-only `--enable-attendance` / `--disable-attendance`. Omitted flags preserve an existing value and default to false for a new account.
 
 Admin account claims:
 
