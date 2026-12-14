@@ -181,11 +181,14 @@ service cloud.firestore {
         allow get: if schoolAdmin(schoolId)
           || (schoolMember(schoolId)
               && request.auth.token.role == 'teacher'
+              && request.auth.token.biometricSyncEnabled == true
+              && request.auth.token.studentCloudSyncEnabled == true
               && resource.data.uid == request.auth.uid);
         allow list: if schoolAdmin(schoolId);
         allow create, update: if schoolMember(schoolId)
           && request.auth.token.role == 'teacher'
           && request.auth.token.biometricSyncEnabled == true
+          && request.auth.token.studentCloudSyncEnabled == true
           && request.resource.data.keys().hasOnly([
             'uid', 'deviceId', 'publicKey', 'classIds', 'updatedAt', 'active', 'schemaVersion'
           ])
@@ -210,6 +213,10 @@ service cloud.firestore {
         allow read: if schoolAdmin(schoolId)
           || (schoolMember(schoolId)
               && request.auth.token.role == 'teacher'
+              && request.auth.token.biometricSyncEnabled == true
+              && request.auth.token.studentCloudSyncEnabled == true
+              && resource.data.className is string
+              && assignedTeacher(schoolId, resource.data.className)
               && resource.data.targetUid == request.auth.uid);
         allow create, update: if schoolAdmin(schoolId)
           && request.auth.token.biometricSyncEnabled == true
@@ -229,7 +236,9 @@ service cloud.firestore {
         // Guardian consent metadata is available only to Admin and teachers
         // assigned to the student's class. Raw biometric templates are never stored here.
         allow read: if schoolAdmin(schoolId)
-          || (resource.data.className is string
+          || (request.auth.token.biometricSyncEnabled == true
+              && request.auth.token.studentCloudSyncEnabled == true
+              && resource.data.className is string
               && assignedTeacher(schoolId, resource.data.className));
         allow create, update: if schoolAdmin(schoolId)
           && request.auth.token.biometricSyncEnabled == true
