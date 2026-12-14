@@ -79,6 +79,15 @@ internal fun requestSchoolCloudSync(context: Context) {
     val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
     val manager=WorkManager.getInstance(context.applicationContext)
     SchoolBranchRegistry.all(context.applicationContext).forEach { branch ->
+        val periodic=PeriodicWorkRequestBuilder<CloudAttendanceSyncWorker>(15,TimeUnit.MINUTES)
+            .setInputData(androidx.work.workDataOf("branch_id" to branch.id))
+            .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build()
+        manager.enqueueUniquePeriodicWork(
+            "aljaffar_cloud_attendance_sync_"+branch.id,
+            ExistingPeriodicWorkPolicy.KEEP,
+            periodic
+        )
         val request=OneTimeWorkRequestBuilder<CloudAttendanceSyncWorker>()
             .setInputData(androidx.work.workDataOf("branch_id" to branch.id))
             .setConstraints(constraints)
