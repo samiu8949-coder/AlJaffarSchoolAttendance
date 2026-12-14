@@ -1870,8 +1870,9 @@ fun SchoolApp(initialDb: SchoolDb) {
                                                 isLoading=true
                                                 scope.launch {
                                                     try {
+                                                        val repository=CloudSchoolRepository()
                                                         val profile=withContext(Dispatchers.IO) {
-                                                            CloudSchoolRepository().fetchTeacherProfile(schoolId,user.uid)
+                                                            repository.fetchTeacherProfile(schoolId,user.uid)
                                                         } ?: throw IllegalStateException("Admin has not published this teacher's cloud profile yet.")
                                                         val cloudName=profile["name"] as? String ?: throw IllegalStateException("Teacher cloud profile has no name.")
                                                         val qualification=profile["qualification"] as? String ?: ""
@@ -1882,6 +1883,12 @@ fun SchoolApp(initialDb: SchoolDb) {
                                                             else if(db.updateTeacherCloudProfile(user.uid,cloudName,qualification,cloudClass)) db.teacherByFirebaseUid(user.uid)
                                                             else null
                                                         } ?: error("The local teacher profile could not be created or updated.")
+                                                        val cloudPermissions=withContext(Dispatchers.IO) {
+                                                            repository.fetchTeacherPermissions(schoolId,user.uid)
+                                                        } ?: throw IllegalStateException("Admin has not synchronized this branch teacher's permissions yet.")
+                                                        if(!db.applyCloudTeacherPermissions(activeTeacher.id,cloudPermissions)) {
+                                                            throw IllegalStateException("Branch teacher permissions could not be applied to this device.")
+                                                        }
                                                         if(!db.permission(activeTeacher.id,"attendance")) error("Attendance permission is not enabled for this teacher.")
                                                         withContext(Dispatchers.Main) {
                                                             isLoading=false
