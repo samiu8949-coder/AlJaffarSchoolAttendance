@@ -25,6 +25,11 @@ class CloudSchoolRepository(
     private fun schoolDocument(schoolId: String) =
         firestore.collection("schools").document(schoolId)
 
+    private fun hasSchoolAccess(claims: Map<String, Any>, schoolId: String): Boolean {
+        if ((claims["schoolId"] as? String) == schoolId) return true
+        return (claims["schoolIds"] as? List<*>)?.filterIsInstance<String>()?.contains(schoolId) == true
+    }
+
     private fun requireSignedInUid(): String =
         auth.currentUser?.uid ?: throw IllegalStateException("Please sign in before cloud sync.")
 
@@ -258,7 +263,7 @@ class CloudSchoolRepository(
         require(claims["role"] == "admin" &&
             claims["cloudSyncEnabled"] == true &&
             claims["studentCloudSyncEnabled"] == true &&
-            claims["schoolId"] == schoolId) {
+            hasSchoolAccess(claims, schoolId)) {
             "Only the opted-in trusted school Admin can download the full student directory."
         }
         val collection = schoolDocument(schoolId).collection("students")
