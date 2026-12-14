@@ -28,7 +28,9 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             return Result.retry()
         }
 
-        val schoolId = claims["schoolId"] as? String ?: return Result.success()
+        val branchId = inputData.getString("branch_id") ?: "main"
+        val branch = SchoolBranchRegistry.all(applicationContext).firstOrNull { it.id==branchId } ?: return Result.success()
+        val schoolId = resolveCloudSchoolId(claims, branchId) ?: return Result.success()
         val role = claims["role"] as? String ?: return Result.success()
         val enabled = claims["cloudSyncEnabled"] as? Boolean ?: false
         val studentSyncEnabled = claims["studentCloudSyncEnabled"] as? Boolean ?: false
@@ -36,7 +38,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             !schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}"))) return Result.success()
 
         applicationContext.getSharedPreferences(
-            "school_sync_metadata_main", Context.MODE_PRIVATE
+            "school_sync_metadata_${branchId}", Context.MODE_PRIVATE
         ).edit().putBoolean("biometric_sync_enabled", claims["biometricSyncEnabled"] == true && (role == "admin" || studentSyncEnabled)).apply()
 
         val assignedClasses = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()
@@ -44,7 +46,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         if (role == "teacher" && (assignedClasses.isEmpty() || assignedClasses.size > 30)) {
             return Result.success()
         }
-        val db = SchoolDb(applicationContext)
+        val db = SchoolDb(applicationContext, branch.id, branch.databaseName)
         try {
         val biometricAuthorized = claims["biometricSyncEnabled"] == true && (role == "admin" || studentSyncEnabled)
         if (role == "teacher" && !biometricAuthorized) {
