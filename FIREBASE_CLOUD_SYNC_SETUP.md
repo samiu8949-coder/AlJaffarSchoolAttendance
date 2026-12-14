@@ -37,6 +37,7 @@ Never let the Android client or an ordinary user assign their own school, role o
 
 - `schoolId`: stable string, 3–64 characters, matching `[A-Za-z0-9_-]+`; this remains the Main Campus tenant.
 - Optional `schoolIds`: list of explicitly authorized branch tenant IDs. For branch code `north-campus`, its isolated Firestore tenant is `<schoolId>-north-campus`; include the base `<schoolId>` in a Teacher claim only if that Teacher also has Main Campus access (use `--branches=main,north-campus`). The app schedules one sync job per registered branch and fails closed unless the exact tenant is present. Admins may access the base Main Campus tenant plus listed secondary tenants; Teachers with `schoolIds` are restricted to the listed tenants.
+  Create the identical branch code on each device before its first sync; for example, use `north-campus` on the Admin and Teacher phones. Branch code spelling is part of the tenant ID. Attendance reports (PDF/Excel) are generated from that branch database after its roster and attendance data sync; exported report files themselves are not automatically uploaded.
 - `role`: `admin` or `teacher`
 - `cloudSyncEnabled`: boolean `true`
 - Teacher only: `classIds`, an array of 1–30 exact class names matching local student `grade` values; each class name is at most 80 characters and combined class-name length is at most 500 characters.
