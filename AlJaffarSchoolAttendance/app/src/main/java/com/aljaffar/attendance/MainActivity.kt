@@ -1084,6 +1084,50 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         if(changed) recordAdminAction("ARCHIVE_STUDENT","STUDENT",id.toString())
         return changed
     }
+    fun previousStudents():List<Student> {
+        val out=mutableListOf<Student>()
+        readableDatabase.rawQuery("SELECT id,reg,name,father,bform,grade,phone,photo_uri FROM students WHERE active=0 ORDER BY name",null).use {
+            while(it.moveToNext()) out.add(Student(it.getLong(0),it.getString(1) ?: "",it.getString(2) ?: "",it.getString(3) ?: "",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6) ?: "",it.getString(7) ?: ""))
+        }
+        return out
+    }
+    private fun nextStudentGrade(grade:String):String? = when(grade.trim()) {
+        "Nursery" -> "Prep"
+        "Prep" -> "1"
+        "1" -> "2"
+        "2" -> "3"
+        "3" -> "4"
+        "4" -> "5"
+        "5" -> "6"
+        "6" -> "7"
+        "7" -> "8"
+        "8" -> "Graduated"
+        else -> null
+    }
+    fun promoteStudentToNextGrade(id:Long):String? {
+        val current=writableDatabase.rawQuery("SELECT grade FROM students WHERE id=? AND active=1",arrayOf(id.toString())).use {
+            if(it.moveToFirst()) it.getString(0) ?: "" else return null
+        }
+        val target=nextStudentGrade(current) ?: return null
+        val values=ContentValues()
+        if(target=="Graduated") values.put("active",0) else values.put("grade",target)
+        val changed=writableDatabase.update("students",values,"id=? AND active=1",arrayOf(id.toString()))>0
+        if(changed) recordAdminAction(if(target=="Graduated") "GRADUATE_STUDENT" else "PROMOTE_STUDENT","STUDENT",id.toString(),"from=$current; to=$target; history=retained")
+        return if(changed) target else null
+    }
+    fun promoteClassToNextGrade(sourceGrade:String):Pair<Int,String> {
+        val target=nextStudentGrade(sourceGrade) ?: return 0 to ""
+        val values=ContentValues()
+        if(target=="Graduated") values.put("active",0) else values.put("grade",target)
+        val changed=writableDatabase.update("students",values,"active=1 AND lower(trim(grade))=lower(trim(?))",arrayOf(sourceGrade))
+        if(changed>0) recordAdminAction(if(target=="Graduated") "GRADUATE_CLASS" else "PROMOTE_CLASS","STUDENT_CLASS",sourceGrade,"to=$target; students=$changed; history=retained")
+        return changed to target
+    }
+    fun archiveAllActiveStudents():Int {
+        val changed=writableDatabase.update("students",ContentValues().apply { put("active",0) },"active=1",null)
+        if(changed>0) recordAdminAction("ARCHIVE_ALL_ACTIVE_STUDENTS","STUDENT","ALL","count=$changed; attendance_history=retained")
+        return changed
+    }
     fun importStudents(rows:List<List<String>>):Int {
         var imported=0
         val database=writableDatabase
@@ -2252,7 +2296,16 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
 
 @Composable fun StudentsPage(db:SchoolDb,role:String,teacherId:Long=0L,refreshKey:Int=0,onChange:()->Unit) {
     val context = LocalContext.current
-    val scopedStudents=remember(refreshKey,role,teacherId) { if(role=="Teacher") db.studentsForTeacher(teacherId) else db.students() }
+    var showPreviousStudents by remember { mutableStateOf(false) }
+    var showDeleteAllConfirm by remember { mutableStateOf(false) }
+    var promotingStudentId by remember { mutableLongStateOf(-1L) }
+    var classPromotionSource by remember { mutableStateOf("Nursery") }
+    var classPromotionExpanded by remember { mutableStateOf(false) }
+    var showClassPromotionConfirm by remember { mutableStateOf(false) }
+    val scopedStudents=remember(refreshKey,role,teacherId,showPreviousStudents) {
+        if(role=="Teacher") db.studentsForTeacher(teacherId)
+        else if(showPreviousStudents) db.previousStudents() else db.students()
+    }
     var pendingStudentImport by remember { mutableStateOf<StudentImportReview?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if(uri!=null) runCatching { context.contentResolver.openOutputStream(uri)?.use { StudentCsv.write(scopedStudents,it) } }
@@ -2309,6 +2362,25 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     if(role=="Admin") Button(onClick={clearForm();feedback="";show=true},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Add,null);Text(" Add Student") }
     if(role=="Admin") {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick={showPreviousStudents=!showPreviousStudents},modifier=Modifier.weight(1f)) {
+                Text(if(showPreviousStudents) "Active Students" else "Previous Students / Alumni")
+            }
+            if(!showPreviousStudents) OutlinedButton(onClick={showDeleteAllConfirm=true},modifier=Modifier.weight(1f)) {
+                Text("Delete All (keep history)")
+            }
+        }
+        if(!showPreviousStudents) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                ExposedDropdownMenuBox(expanded=classPromotionExpanded,onExpandedChange={classPromotionExpanded=!classPromotionExpanded},modifier=Modifier.weight(1f)) {
+                    OutlinedTextField(value=classPromotionSource,onValueChange={},readOnly=true,label={Text("Promote whole class")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true)
+                    ExposedDropdownMenu(expanded=classPromotionExpanded,onDismissRequest={classPromotionExpanded=false}) {
+                        grades.forEach { item -> DropdownMenuItem(text={Text(item)},onClick={classPromotionSource=item;classPromotionExpanded=false}) }
+                    }
+                }
+                OutlinedButton(onClick={showClassPromotionConfirm=true}) { Text("Promote") }
+            }
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick={xlsxExportLauncher.launch("AL_JAFFAR_students.xlsx")},modifier=Modifier.weight(1f)) { Text("Export Excel") }
             OutlinedButton(onClick={xlsxImportLauncher.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/octet-stream"))},modifier=Modifier.weight(1f)) { Text("Import Excel") }
         }
@@ -2360,8 +2432,13 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                     Text("Mobile: ${student.phone}",fontSize=11.sp,maxLines=1)
                 }
                 if(role=="Admin") {
-                    IconButton(onClick={editingId=student.id;reg=student.reg;name=student.name;father=student.father;bform=student.bform;grade=student.grade;phone=student.phone;photoUri=student.photoUri;feedback="";show=true}) { Icon(Icons.Default.Edit,"Edit student") }
-                    IconButton(onClick={archivingId=student.id}) { Icon(Icons.Default.Archive,"Archive student") }
+                    if(!showPreviousStudents) {
+                        IconButton(onClick={editingId=student.id;reg=student.reg;name=student.name;father=student.father;bform=student.bform;grade=student.grade;phone=student.phone;photoUri=student.photoUri;feedback="";show=true}) { Icon(Icons.Default.Edit,"Edit student") }
+                        TextButton(onClick={promotingStudentId=student.id}) { Text("Promote") }
+                        TextButton(onClick={archivingId=student.id}) { Text("Delete") }
+                    } else {
+                        Text("Previous",fontSize=11.sp,color=Color.Gray)
+                    }
                 }
             } }
         }
@@ -2396,9 +2473,44 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             if(error==null){requestSchoolCloudSync(context);feedback="Student updated successfully.";clearForm();onChange()} else feedback=error
         }
     }) { Text("Save") }},dismissButton={TextButton(onClick={clearForm()}){Text("Cancel")}})
-    if(archivingId!=-1L) AlertDialog(onDismissRequest={archivingId=-1L},title={Text("Archive student?")},
-        text={Text("This student will be hidden from the active list. Existing attendance history will be retained.")},
-        confirmButton={TextButton(onClick={val ok=db.archiveStudent(archivingId);if(ok) requestSchoolCloudSync(context);archivingId=-1L;feedback=if(ok) "Student archived successfully." else "Archive failed.";onChange()}){Text("Archive")}},
+    if(promotingStudentId!=-1L) {
+        val selected=scopedStudents.firstOrNull { it.id==promotingStudentId }
+        val target=selected?.let { when(it.grade.trim()) {
+            "Nursery"->"Prep";"Prep"->"1";"1"->"2";"2"->"3";"3"->"4";"4"->"5";"5"->"6";"6"->"7";"7"->"8";"8"->"Graduated";else->""
+        } }.orEmpty()
+        AlertDialog(onDismissRequest={promotingStudentId=-1L},title={Text(if(target=="Graduated") "Graduate student?" else "Promote student?")},
+            text={Text(if(target=="Graduated") "This student will move to Previous Students / Alumni. All attendance history will be retained." else "Promote ${selected?.name ?: "this student"} from ${selected?.grade ?: ""} to class $target? Previous attendance history will be retained.")},
+            confirmButton={TextButton(onClick={
+                val result=db.promoteStudentToNextGrade(promotingStudentId)
+                promotingStudentId=-1L
+                feedback=if(result!=null) { requestSchoolCloudSync(context);if(result=="Graduated") "Student moved to Previous Students / Alumni." else "Student promoted to class $result." } else "Promotion failed. Check the student's class."
+                onChange()
+            },enabled=target.isNotBlank()) { Text(if(target=="Graduated") "Graduate" else "Promote") }},
+            dismissButton={TextButton(onClick={promotingStudentId=-1L}){Text("Cancel")}})
+    }
+    if(showClassPromotionConfirm) AlertDialog(onDismissRequest={showClassPromotionConfirm=false},
+        title={Text(if(classPromotionSource=="8") "Graduate whole class?" else "Promote whole class?")},
+        text={Text(if(classPromotionSource=="8") "All active class 8 students will move to Previous Students / Alumni. Their attendance history will be retained." else "All active students in class $classPromotionSource will move to the next class. Their attendance history will be retained.")},
+        confirmButton={TextButton(onClick={
+            val (count,target)=db.promoteClassToNextGrade(classPromotionSource)
+            showClassPromotionConfirm=false
+            feedback=if(count>0) { requestSchoolCloudSync(context);if(target=="Graduated") "$count students moved to Previous Students / Alumni." else "$count students promoted to class $target." } else "No active students found in class $classPromotionSource."
+            onChange()
+        }) { Text(if(classPromotionSource=="8") "Graduate class" else "Promote class") }},
+        dismissButton={TextButton(onClick={showClassPromotionConfirm=false}){Text("Cancel")}})
+    if(showDeleteAllConfirm) AlertDialog(onDismissRequest={showDeleteAllConfirm=false},
+        title={Text("Remove all active students?")},
+        text={Text("This will move every active student to Previous Students / Alumni instead of permanently deleting records. Attendance and reports history will remain intact. This action affects this branch only.")},
+        confirmButton={TextButton(onClick={
+            val count=db.archiveAllActiveStudents()
+            showDeleteAllConfirm=false
+            feedback="$count active students moved to Previous Students / Alumni. Attendance history retained."
+            requestSchoolCloudSync(context);onChange()
+        }) { Text("Remove all") }},
+        dismissButton={TextButton(onClick={showDeleteAllConfirm=false}){Text("Cancel")}})
+    if(archivingId!=-1L) AlertDialog(onDismissRequest={archivingId=-1L},title={Text("Delete student from active list?")},
+        text={Text("This student will move to Previous Students / Alumni. Existing attendance and report history will be retained; the student record will not be permanently erased.")},
+        confirmButton={TextButton(onClick={val ok=db.archiveStudent(archivingId);if(ok) requestSchoolCloudSync(context);archivingId=-1L;feedback=if(ok) "Student moved to Previous Students / Alumni." else "Student could not be removed.";onChange()}){Text("Delete")}},
         dismissButton={TextButton(onClick={archivingId=-1L}){Text("Cancel")}})
 }
 @Composable fun TeachersPage(db:SchoolDb,role:String,teacherId:Long,onChange:()->Unit) {
@@ -3350,10 +3462,15 @@ fun BackupRestorePage(db: SchoolDb) {
                     Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                         Text(teacher.name,fontWeight=FontWeight.Bold)
                         Text("Class: ${teacher.grade.ifBlank { "Not assigned" }} • Username: ${teacher.loginUsername}",fontSize=12.sp,color=Color.Gray)
-                        perms.forEach { (label,enabled) ->
+                        perms.forEachIndexed { index,(label,enabled) ->
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                                 Text(label,modifier=Modifier.weight(1f),fontSize=13.sp)
-                                Text(if(enabled) "Enabled" else "Disabled",fontSize=12.sp,color=if(enabled) Green else Color.Gray,fontWeight=FontWeight.SemiBold)
+                                Switch(checked=enabled,onCheckedChange={value ->
+                                    val key=permissionKeys[index].first
+                                    db.setPermission(teacher.id,key,value)
+                                    requestSchoolCloudSync(context)
+                                    refreshKey++
+                                })
                             }
                         }
                     }
