@@ -1303,6 +1303,14 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         if(key !in allowed) return false
         readableDatabase.rawQuery("SELECT $key FROM teacher_permissions WHERE teacher_id=?", arrayOf(teacherId.toString())).use { return it.moveToFirst() && it.getInt(0)==1 }
     }
+    fun applyCloudTeacherPermissions(teacherId:Long, permissions:Map<String,Boolean>):Boolean {
+        val allowed=listOf("attendance","students","reports","sms","teacher_manage")
+        if(teacherId<=0L || allowed.any { permissions[it]==null }) return false
+        val values=ContentValues().apply { allowed.forEach { put(it,if(permissions[it]==true) 1 else 0) } }
+        val changed=writableDatabase.update("teacher_permissions",values,"teacher_id=?",arrayOf(teacherId.toString()))
+        if(changed>0) recordSessionActivity("CLOUD_TEACHER_PERMISSIONS_SYNCED","Teacher","Cloud","branch=$branchId")
+        return changed>0
+    }
     fun setPermission(teacherId:Long,key:String,enabled:Boolean) {
         val allowed=setOf("attendance","students","reports","sms","teacher_manage")
         if(key !in allowed || teacherId<=0L) return
