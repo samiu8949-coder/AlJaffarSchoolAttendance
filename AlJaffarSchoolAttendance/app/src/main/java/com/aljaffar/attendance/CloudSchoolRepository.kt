@@ -263,7 +263,7 @@ class CloudSchoolRepository(
         require(claims["role"] == "admin" &&
             claims["cloudSyncEnabled"] == true &&
             claims["studentCloudSyncEnabled"] == true &&
-            hasSchoolAccess(claims, schoolId)) {
+            hasTrustedSchoolTenant(claims, schoolId)) {
             "Only the opted-in trusted school Admin can download the full student directory."
         }
         val collection = schoolDocument(schoolId).collection("students")
