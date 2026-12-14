@@ -1886,7 +1886,10 @@ fun SchoolApp(initialDb: SchoolDb) {
                                                         val cloudPermissions=withContext(Dispatchers.IO) {
                                                             repository.fetchTeacherPermissions(schoolId,user.uid)
                                                         } ?: throw IllegalStateException("Admin has not synchronized this branch teacher's permissions yet.")
-                                                        if(!db.applyCloudTeacherPermissions(activeTeacher.id,cloudPermissions)) {
+                                                        val permissionsApplied=withContext(Dispatchers.IO) {
+                                                            db.applyCloudTeacherPermissions(activeTeacher.id,cloudPermissions)
+                                                        }
+                                                        if(!permissionsApplied) {
                                                             throw IllegalStateException("Branch teacher permissions could not be applied to this device.")
                                                         }
                                                         if(!db.permission(activeTeacher.id,"attendance")) error("Attendance permission is not enabled for this teacher.")
