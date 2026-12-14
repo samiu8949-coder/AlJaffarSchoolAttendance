@@ -33,6 +33,10 @@ const adminStudentSync = env.authenticatedContext("admin-student-sync", {
   schoolId: SCHOOL, role: "admin", cloudSyncEnabled: true,
   studentCloudSyncEnabled: true
 }).firestore();
+const branchAdmin = env.authenticatedContext("branch-admin", {
+  schoolId: SCHOOL, schoolIds: [SCHOOL + "-north"], role: "admin", cloudSyncEnabled: true,
+  studentCloudSyncEnabled: true, biometricSyncEnabled: true
+}).firestore();
 const teacherOne = env.authenticatedContext("teacher-one", {
   schoolId: SCHOOL, role: "teacher", cloudSyncEnabled: true,
   classIds: ["Class 1"]
@@ -329,6 +333,51 @@ try {
     await assertFails(getDoc(doc(biometricTeacherOtherClass, `schools/${SCHOOL}/faceTemplateEnvelopes/${envelopeId}`)));
     await assertFails(getDoc(doc(teacherOne, `schools/${SCHOOL}/faceTemplateEnvelopes/${envelopeId}`)));
     await assertFails(setDoc(doc(biometricTeacher, `schools/${SCHOOL}/faceTemplateEnvelopes/forged`), envelope));
+  });
+
+
+  await check("Branch tenant keeps student, attendance, teacher profile and permission records isolated from Main Campus", async () => {
+    await assertSucceeds(setDoc(doc(branchAdmin, `schools/${SCHOOL}-north/students/student-NORTH-001`), {
+      localId: 101, registrationNumber: "NORTH-001", name: "North Synthetic Student",
+      className: "Class 1", updatedBy: "branch-admin", schemaVersion: 1
+    }));
+    await assertSucceeds(getDoc(doc(branchTeacher, `schools/${SCHOOL}-north/students/student-NORTH-001`)));
+    await assertFails(getDoc(doc(branchTeacher, `schools/${SCHOOL}/students/student-AJ-010`)));
+    await assertFails(getDoc(doc(teacherOne, `schools/${SCHOOL}-north/students/student-NORTH-001`)));
+
+    await assertSucceeds(setDoc(doc(branchAdmin, `schools/${SCHOOL}-north/attendance/NORTH-001_${DAY}`), {
+      ...attendance("branch-admin"), registrationNumber: "NORTH-001",
+      studentName: "North Synthetic Student", updatedBy: "branch-admin"
+    }));
+    await assertSucceeds(getDoc(doc(branchTeacher, `schools/${SCHOOL}-north/attendance/NORTH-001_${DAY}`)));
+    await assertFails(getDoc(doc(teacherOne, `schools/${SCHOOL}-north/attendance/NORTH-001_${DAY}`)));
+
+    await assertSucceeds(setDoc(doc(branchAdmin, `schools/${SCHOOL}-north/teacherProfiles/branch-teacher`), {
+      teacherUid: "branch-teacher", name: "North Teacher", qualification: "B.Ed",
+      className: "Class 1", updatedBy: "branch-admin",
+      updatedAt: serverTimestamp(), schemaVersion: 1
+    }));
+    await assertSucceeds(getDoc(doc(branchTeacher, `schools/${SCHOOL}-north/teacherProfiles/branch-teacher`)));
+    await assertFails(getDoc(doc(branchTeacher, `schools/${SCHOOL}/teacherProfiles/branch-teacher`)));
+
+    await assertSucceeds(setDoc(doc(branchAdmin, `schools/${SCHOOL}-north/teacherPermissions/branch-teacher`), {
+      teacherUid: "branch-teacher", attendance: true, students: true, reports: true,
+      sms: false, teacherManage: false, updatedBy: "branch-admin",
+      updatedAt: serverTimestamp(), schemaVersion: 1
+    }));
+    await assertSucceeds(getDoc(doc(branchTeacher, `schools/${SCHOOL}-north/teacherPermissions/branch-teacher`)));
+    await assertFails(getDoc(doc(branchTeacher, `schools/${SCHOOL}/teacherPermissions/branch-teacher`)));
+  });
+
+  await check("Branch Admin and assigned teacher cannot cross-read or write another branch tenant", async () => {
+    await assertFails(getDoc(doc(branchAdmin, `schools/${SCHOOL}-south/attendance/missing`)));
+    await assertFails(setDoc(doc(branchAdmin, `schools/${SCHOOL}-south/attendance/SOUTH-001_${DAY}`), {
+      ...attendance("branch-admin"), registrationNumber: "SOUTH-001", updatedBy: "branch-admin"
+    }));
+    await assertFails(getDoc(doc(branchTeacher, `schools/${SCHOOL}-south/teacherProfiles/branch-teacher`)));
+    await assertFails(setDoc(doc(branchTeacher, `schools/${SCHOOL}-south/attendance/SOUTH-002_${DAY}`), {
+      ...attendance("branch-teacher"), registrationNumber: "SOUTH-002", updatedBy: "branch-teacher"
+    }));
   });
 
   console.log(`\nFirestore rules checks passed: ${checks.length}`);
