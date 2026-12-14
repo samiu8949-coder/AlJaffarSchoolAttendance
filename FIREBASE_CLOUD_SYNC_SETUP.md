@@ -74,7 +74,7 @@ node revoke-school-access.mjs <uid>
 # Add --disable-auth-user only when the Firebase account itself should be disabled.
 ```
 
-This removes the school role, school ID, cloud-sync and class claims while preserving unrelated custom claims. The optional flag also disables Firebase Authentication for that UID.
+This removes the school role, school ID, branch `schoolIds`, cloud-sync, biometric, attendance and class claims while preserving unrelated custom claims. The optional flag also disables Firebase Authentication for that UID.
 
 ## 4. Link a Teacher to Firebase Authentication
 
@@ -93,6 +93,7 @@ The ordinary local Teacher login remains available for offline operation. A loca
 - Firebase-authenticated Teachers read only their trusted assigned classes. Current-day roster and attendance listeners merge data into local SQLite.
 - Teacher report screens can fetch assigned-class historical attendance for date ranges up to 366 days and merge it locally.
 - Admin can mirror linked teacher profile metadata to `teacherProfiles/{firebaseUid}`. The profile is minimized to display name, qualification and assigned class plus UID/updater/server metadata. CNIC, father name, username, password/hash, photo and permission flags are excluded. Teacher can read only their own profile; this is not teacher self-editing.
+- Admin mirrors each branch database `teacher_permissions` flags to `teacherPermissions/{firebaseUid}` in that branch tenant. Teachers can read only their own permission document; only Admin can write/delete it. The worker applies the branch-specific values to the local teacher account. This keeps Attendance, Students, Reports, SMS and Manage Teachers permissions separate between campuses.
 - Admin student-directory mirroring is a separate opt-in claim, `studentCloudSyncEnabled: true`, and is **off by default**. The mirror excludes B-Form, father name, parent phone, photos and face templates. Do not enable it until the school approves purpose, consent/privacy notices, retention/deletion and access policy.
 - Attendance disagreements are recorded locally rather than silently overwriting a differing local status when there is no pending/failed local outbox write. The worker publishes minimized conflicts to `schools/{schoolId}/attendanceConflicts`.
 - Shared conflict IDs are deterministic to deduplicate matching observations. Admin can review school-wide; Teachers can review only assigned classes. A shared decision is first-writer-wins/atomic, is audited locally, and queues the selected attendance version. A newer local edit supersedes the stale conflict.
