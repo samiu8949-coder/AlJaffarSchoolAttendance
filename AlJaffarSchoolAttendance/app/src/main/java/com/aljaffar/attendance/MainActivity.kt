@@ -76,18 +76,15 @@ private val Purple = Color(0xFF7954E8)
  * this request never bypasses cloud opt-in or tenant authorization.
  */
 internal fun requestSchoolCloudSync(context: Context) {
-    val constraints = Constraints.Builder()
-        .setRequiredNetworkType(NetworkType.CONNECTED)
-        .build()
-    val request = OneTimeWorkRequestBuilder<CloudAttendanceSyncWorker>()
-        .setConstraints(constraints)
-        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-        .build()
-    WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-        "aljaffar_cloud_attendance_sync_now",
-        androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE,
-        request
-    )
+    val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+    val manager=WorkManager.getInstance(context.applicationContext)
+    SchoolBranchRegistry.all(context.applicationContext).forEach { branch ->
+        val request=OneTimeWorkRequestBuilder<CloudAttendanceSyncWorker>()
+            .setInputData(androidx.work.workDataOf("branch_id" to branch.id))
+            .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build()
+        manager.enqueueUniqueWork("aljaffar_cloud_attendance_sync_now_"+branch.id,androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE,request)
+    }
 }
 
 private fun recoverInterruptedSchoolRestore(context: android.content.Context, databaseName:String="aljaffar_school.db", photoDirectoryName:String="school_photos", recoveryFolder:String="restore_recovery") {
@@ -185,24 +182,18 @@ class MainActivity : ComponentActivity() {
         val cloudConstraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
-        val cloudPeriodic = PeriodicWorkRequestBuilder<CloudAttendanceSyncWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(cloudConstraints)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .build()
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "aljaffar_cloud_attendance_sync",
-            ExistingPeriodicWorkPolicy.KEEP,
-            cloudPeriodic
-        )
-        val cloudNow = OneTimeWorkRequestBuilder<CloudAttendanceSyncWorker>()
-            .setConstraints(cloudConstraints)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .build()
-        WorkManager.getInstance(this).enqueueUniqueWork(
-            "aljaffar_cloud_attendance_sync_now",
-            androidx.work.ExistingWorkPolicy.KEEP,
-            cloudNow
-        )
+        SchoolBranchRegistry.all(this).forEach { branch ->
+            val cloudPeriodic=PeriodicWorkRequestBuilder<CloudAttendanceSyncWorker>(15,TimeUnit.MINUTES)
+                .setInputData(androidx.work.workDataOf("branch_id" to branch.id))
+                .setConstraints(cloudConstraints)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build()
+            WorkManager.getInstance(this).enqueueUniquePeriodicWork("aljaffar_cloud_attendance_sync_"+branch.id,ExistingPeriodicWorkPolicy.KEEP,cloudPeriodic)
+            val cloudNow=OneTimeWorkRequestBuilder<CloudAttendanceSyncWorker>()
+                .setInputData(androidx.work.workDataOf("branch_id" to branch.id))
+                .setConstraints(cloudConstraints)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build()
+            WorkManager.getInstance(this).enqueueUniqueWork("aljaffar_cloud_attendance_sync_now_"+branch.id,androidx.work.ExistingWorkPolicy.KEEP,cloudNow)
+        }
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
                 SchoolDatabaseLock.acquire(this@MainActivity).use {
@@ -1624,14 +1615,14 @@ fun SchoolApp(initialDb: SchoolDb) {
     // Only Firebase-authenticated teachers get class-scoped live listeners.
     // Local/offline teacher login deliberately has no Firebase cloud session.
     LaunchedEffect(loggedIn, role, teacherId, selectedBranchId) {
-        if (db.branchId!="main" || !loggedIn || role != "Teacher" || teacherId <= 0L) return@LaunchedEffect
+        if (!loggedIn || role != "Teacher" || teacherId <= 0L) return@LaunchedEffect
         val user = FirebaseAuth.getInstance().currentUser ?: return@LaunchedEffect
         var repository: CloudSchoolRepository? = null
         var studentListener: com.google.firebase.firestore.ListenerRegistration? = null
         var attendanceListener: com.google.firebase.firestore.ListenerRegistration? = null
         try {
             val claims = user.getIdToken(true).await().claims
-            val schoolId = claims["schoolId"] as? String ?: ""
+            val schoolId = resolveCloudSchoolId(claims, db.branchId) ?: return@LaunchedEffect
             val classIds = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.map { it.trim() }?.toSet() ?: emptySet()
             val localGrade = db.teacherAssignedGrade(teacherId)
             if (claims["role"] != "teacher" || claims["cloudSyncEnabled"] != true ||
@@ -1850,7 +1841,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                                         user.getIdToken(true).addOnCompleteListener { tokenTask ->
                                             isLoading=false
                                             val claims=if(tokenTask.isSuccessful) tokenTask.result?.claims.orEmpty() else emptyMap()
-                                            val schoolId=claims["schoolId"] as? String ?: ""
+                                            val schoolId=resolveCloudSchoolId(claims,db.branchId) ?: ""
                                             val classIds=(claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.map { it.trim() } ?: emptyList()
                                             val localTeacher=db.teacherByFirebaseUid(user.uid)
                                             val trustedTeacher=tokenTask.isSuccessful &&
@@ -1861,9 +1852,9 @@ fun SchoolApp(initialDb: SchoolDb) {
                                                 schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}")) &&
                                                 classIds.isNotEmpty() && classIds.size<=30 &&
                                                 (localTeacher==null || localTeacher.grade.trim() in classIds)
-                                            if(!trustedTeacher || db.branchId!="main") {
+                                            if(!trustedTeacher) {
                                                 auth.signOut()
-                                                error="Teacher cloud account is not trusted, not enabled for student/attendance sync, or this branch has no deployed cloud policy."
+                                                error="Teacher cloud account is not trusted or this branch is not included in its Firebase schoolIds claim."
                                             } else if(localTeacher!=null && db.teacherNeedsPasswordChange(localTeacher.id)) {
                                                 auth.signOut()
                                                 error="First use local Teacher login with the temporary password and change it on the Account screen. Then use Teacher Cloud Login."
