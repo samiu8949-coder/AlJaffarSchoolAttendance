@@ -32,11 +32,13 @@ Teacher account claims:
 }
 ```
 
+For ordinary roster and attendance sync, `cloudSyncEnabled`, `studentCloudSyncEnabled`, `attendanceEnabled`, `schoolId`, `role`, and `classIds` are required. `biometricSyncEnabled=true` is additionally required only when that teacher phone should receive face templates and perform face matching. The central Admin biometric policy can still disable recognition on every teacher phone.
+
 The `attendanceEnabled=true` teacher claim is required before a fresh phone may create the minimal local teacher record. This grants only the attendance permission; other local permissions remain off until separately granted. The claim must reflect the school's current Admin-approved teacher permission.
 
 Teacher accounts also need `studentCloudSyncEnabled=true` to download and reconcile assigned student rosters. If that opt-in is false, the app preserves the existing local roster rather than treating an empty cloud result as an archive instruction.
 
-For each teacher, create the Firebase Auth account through the trusted school process, then enter that account's Firebase UID in the Admin app's Teachers record. The teacher signs in with the separate **Teacher Cloud Login** option (or reconnects from Account). The UID must match the Admin-linked local teacher record; the app does not let a teacher claim another local account.
+For each teacher, create the Firebase Auth account through the trusted school process, then enter that account's Firebase UID in the Admin app's Teachers record. Admin's next cloud sync publishes the minimal teacher profile. On a new phone, the teacher selects **Teacher Cloud Login** and signs in with that Firebase email/password; the app verifies the trusted claims, downloads only the name, qualification and assigned class, then creates the local teacher record automatically. On a phone with an existing teacher record, the Firebase UID must match the Admin-linked record. A teacher cannot claim a different local account.
 
 Preserve any other existing claims when updating a user. The Admin's biometric claim authorizes guardian-consent publishing, central policy updates, device-key listing, and encrypted template distribution. A teacher's claim authorizes only that teacher's own device-key registration and assigned-class reads.
 
