@@ -45,6 +45,21 @@ const otherSchoolAdmin = env.authenticatedContext("other-admin", {
   schoolId: "other-school", role: "admin", cloudSyncEnabled: true
 }).firestore();
 const anonymous = env.unauthenticatedContext().firestore();
+const biometricAdmin = env.authenticatedContext("biometric-admin", {
+  schoolId: SCHOOL, role: "admin", cloudSyncEnabled: true,
+  biometricSyncEnabled: true
+}).firestore();
+const biometricTeacher = env.authenticatedContext("biometric-teacher", {
+  schoolId: SCHOOL, role: "teacher", cloudSyncEnabled: true,
+  studentCloudSyncEnabled: true, biometricSyncEnabled: true,
+  classIds: ["Class 1"]
+}).firestore();
+const biometricTeacherOtherClass = env.authenticatedContext("biometric-teacher-two", {
+  schoolId: SCHOOL, role: "teacher", cloudSyncEnabled: true,
+  studentCloudSyncEnabled: true, biometricSyncEnabled: true,
+  classIds: ["Class 2"]
+}).firestore();
+
 
 const checks = [];
 async function check(name, action) {
@@ -219,6 +234,73 @@ try {
       createdAt: serverTimestamp(), details: {}
     }));
     await assertFails(updateDoc(auditRef, { action: "TAMPERED" }));
+  });
+
+
+  await check("Only opted-in biometric Admin can publish the central recognition policy", async () => {
+    await assertSucceeds(setDoc(doc(biometricAdmin, `schools/${SCHOOL}/biometricPolicy/current`), {
+      faceRecognitionEnabled: true, updatedBy: "biometric-admin",
+      updatedAt: serverTimestamp(), schemaVersion: 1
+    }));
+    await assertSucceeds(getDoc(doc(biometricTeacher, `schools/${SCHOOL}/biometricPolicy/current`)));
+    await assertFails(setDoc(doc(admin, `schools/${SCHOOL}/biometricPolicy/current`), {
+      faceRecognitionEnabled: false, updatedBy: "admin-uid",
+      updatedAt: serverTimestamp(), schemaVersion: 1
+    }));
+    await assertFails(setDoc(doc(biometricTeacher, `schools/${SCHOOL}/biometricPolicy/other`), {
+      faceRecognitionEnabled: true, updatedBy: "biometric-teacher",
+      updatedAt: serverTimestamp(), schemaVersion: 1
+    }));
+  });
+
+  const consentRef = doc(biometricAdmin, `schools/${SCHOOL}/faceConsents/consent-AJ-100`);
+  await check("Guardian consent is Admin-written and visible only to assigned opted-in teachers", async () => {
+    await assertSucceeds(setDoc(consentRef, {
+      registrationNumber: "AJ-100", className: "Class 1",
+      guardianName: "Synthetic Guardian", relationship: "Parent",
+      consentStatus: "CONSENTED", recordedAt: "2026-12-10 08:00:00",
+      updatedBy: "biometric-admin", schemaVersion: 1
+    }));
+    await assertSucceeds(getDoc(doc(biometricTeacher, `schools/${SCHOOL}/faceConsents/consent-AJ-100`)));
+    await assertFails(getDoc(doc(biometricTeacherOtherClass, `schools/${SCHOOL}/faceConsents/consent-AJ-100`)));
+    await assertFails(setDoc(doc(biometricTeacher, `schools/${SCHOOL}/faceConsents/consent-AJ-101`), {
+      registrationNumber: "AJ-101", className: "Class 1",
+      guardianName: "Synthetic Guardian", relationship: "Parent",
+      consentStatus: "CONSENTED", recordedAt: "2026-12-10 08:00:00",
+      updatedBy: "biometric-teacher", schemaVersion: 1
+    }));
+  });
+
+  const deviceId = "teacher-device-12345678";
+  await check("Teacher may register only its own device public key and trusted class list", async () => {
+    await assertSucceeds(setDoc(doc(biometricTeacher, `schools/${SCHOOL}/biometricDevices/biometric-teacher_${deviceId}`), {
+      uid: "biometric-teacher", deviceId, publicKey: "K".repeat(512),
+      classIds: ["Class 1"], updatedAt: serverTimestamp(),
+      active: true, schemaVersion: 1
+    }));
+    await assertFails(setDoc(doc(biometricTeacherOtherClass, `schools/${SCHOOL}/biometricDevices/biometric-teacher_${deviceId}`), {
+      uid: "biometric-teacher", deviceId, publicKey: "K".repeat(512),
+      classIds: ["Class 1"], updatedAt: serverTimestamp(),
+      active: true, schemaVersion: 1
+    }));
+    await assertSucceeds(getDoc(doc(biometricAdmin, `schools/${SCHOOL}/biometricDevices/biometric-teacher_${deviceId}`)));
+  });
+
+  const envelopeId = "envelope_" + "c".repeat(64);
+  const envelope = {
+    targetUid: "biometric-teacher", deviceId, registrationNumber: "AJ-100",
+    className: "Class 1", consentRecordedAt: "2026-12-10 08:00:00",
+    iv: "a".repeat(24), wrappedKey: "b".repeat(256),
+    ciphertext: "c".repeat(512), targetKeyFingerprint: "d".repeat(64),
+    templateVersion: "e".repeat(64), updatedBy: "biometric-admin",
+    updatedAt: serverTimestamp(), schemaVersion: 1
+  };
+  await check("Encrypted face envelopes are Admin-published and teacher-readable only for own UID and class", async () => {
+    await assertSucceeds(setDoc(doc(biometricAdmin, `schools/${SCHOOL}/faceTemplateEnvelopes/${envelopeId}`), envelope));
+    await assertSucceeds(getDoc(doc(biometricTeacher, `schools/${SCHOOL}/faceTemplateEnvelopes/${envelopeId}`)));
+    await assertFails(getDoc(doc(biometricTeacherOtherClass, `schools/${SCHOOL}/faceTemplateEnvelopes/${envelopeId}`)));
+    await assertFails(getDoc(doc(teacherOne, `schools/${SCHOOL}/faceTemplateEnvelopes/${envelopeId}`)));
+    await assertFails(setDoc(doc(biometricTeacher, `schools/${SCHOOL}/faceTemplateEnvelopes/forged`), envelope));
   });
 
   console.log(`\nFirestore rules checks passed: ${checks.length}`);
