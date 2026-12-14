@@ -57,6 +57,13 @@ The rules restrict:
 - Envelope reads to the Firebase UID named as the target.
 - Central face-recognition policy writes to the trusted Admin.
 
+## Which phone stores and processes the data
+
+- The Admin phone is the master enrollment source: its own private app database stores the guardian-consented encrypted templates. If the Admin uses its camera, recognition reads that Admin phone's local database.
+- Each authorized teacher phone receives only the assigned-class encrypted templates, decrypts them inside the app, and stores a separate encrypted copy in that phone's private app database. When that teacher takes/selects a combined class photo, recognition runs on the teacher phone's own processor and local copy; it does not remotely read the Admin phone's memory.
+- Student face enrollment photos are read temporarily to create the numeric SFace template. The original enrollment photo and group attendance photo are not uploaded or saved to Gallery by this recognition flow. Templates are encrypted in the app-private SQLite database; Android app-private files are not shown as Gallery photos.
+- The app manifest disables Android backup for app data. Do not export raw database files or Android Keystore keys to another phone.
+
 ## Per-phone key flow
 
 1. A teacher phone creates an RSA-3072 key pair in Android Keystore. The private key is non-exportable.
