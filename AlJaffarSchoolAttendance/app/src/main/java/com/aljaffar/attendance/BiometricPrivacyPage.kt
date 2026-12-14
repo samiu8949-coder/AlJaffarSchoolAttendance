@@ -72,7 +72,7 @@ fun BiometricPrivacyPage(db: SchoolDb) {
                 val removed = db.deleteAllFaceTemplates()
                 SecureFaceTemplateCrypto.deleteKey()
                 DeviceFaceTemplateEnvelopeCrypto.deleteThisDeviceKey()
-                context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE)
+                context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE)
                     .edit().putBoolean("face_recognition_enabled", false).apply()
                 requestSchoolCloudSync(context)
                 refresh++
