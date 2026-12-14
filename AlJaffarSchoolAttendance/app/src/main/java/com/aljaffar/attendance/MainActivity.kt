@@ -491,6 +491,16 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         return try { SecureFaceTemplateCrypto.decrypt(studentId,record.first,record.second) } catch (_:Exception) { null }
     }
     fun deleteAllFaceTemplates():Int = writableDatabase.delete("face_templates",null,null)
+    /** Remove local biometric vectors that are outside a teacher's current trusted class assignment. */
+    fun deleteFaceTemplatesOutsideClasses(allowedClasses:Set<String>):Int {
+        if(allowedClasses.isEmpty()) return deleteAllFaceTemplates()
+        val placeholders=allowedClasses.joinToString(",") { "?" }
+        return writableDatabase.delete(
+            "face_templates",
+            "student_id NOT IN (SELECT id FROM students WHERE active=1 AND trim(grade) IN ($placeholders))",
+            allowedClasses.toTypedArray()
+        )
+    }
     fun faceTemplateCount():Int {
         readableDatabase.rawQuery("SELECT COUNT(*) FROM face_templates",null).use { it.moveToFirst(); return it.getInt(0) }
     }
