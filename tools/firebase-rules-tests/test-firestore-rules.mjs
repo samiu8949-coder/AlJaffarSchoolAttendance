@@ -27,7 +27,7 @@ const env = await initializeTestEnvironment({
 const SCHOOL = "school-test";
 const DAY = "2026-12-10";
 const admin = env.authenticatedContext("admin-uid", {
-  schoolId: SCHOOL, role: "admin", cloudSyncEnabled: true
+  schoolId: SCHOOL, schoolIds: [SCHOOL + "-north"], role: "admin", cloudSyncEnabled: true
 }).firestore();
 const adminStudentSync = env.authenticatedContext("admin-student-sync", {
   schoolId: SCHOOL, role: "admin", cloudSyncEnabled: true,
@@ -40,6 +40,10 @@ const teacherOne = env.authenticatedContext("teacher-one", {
 const teacherTwo = env.authenticatedContext("teacher-two", {
   schoolId: SCHOOL, role: "teacher", cloudSyncEnabled: true,
   classIds: ["Class 2"]
+}).firestore();
+const branchTeacher = env.authenticatedContext("branch-teacher", {
+  schoolId: SCHOOL, schoolIds: [SCHOOL + "-north"], role: "teacher", cloudSyncEnabled: true,
+  classIds: ["Class 1"]
 }).firestore();
 const otherSchoolAdmin = env.authenticatedContext("other-admin", {
   schoolId: "other-school", role: "admin", cloudSyncEnabled: true
@@ -100,6 +104,13 @@ const conflict = (uid, className = "Class 1") => ({
 });
 
 try {
+  await check("Admin and Teacher access is isolated to explicitly claimed branch tenant", async () => {
+    await assertSucceeds(getDoc(doc(admin, "schools/" + SCHOOL + "-north/attendance/missing")));
+    await assertFails(getDoc(doc(admin, "schools/" + SCHOOL + "-south/attendance/missing")));
+    await assertSucceeds(getDoc(doc(branchTeacher, "schools/" + SCHOOL + "-north/attendance/missing")));
+    await assertFails(getDoc(doc(branchTeacher, "schools/" + SCHOOL + "-south/attendance/missing")));
+  });
+
   await check("Unauthenticated users cannot read school attendance", async () => {
     await assertFails(getDoc(doc(anonymous, `schools/${SCHOOL}/attendance/AJ-001_${DAY}`)));
   });
