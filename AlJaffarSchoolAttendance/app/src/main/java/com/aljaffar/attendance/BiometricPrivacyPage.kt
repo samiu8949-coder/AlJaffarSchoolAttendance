@@ -55,6 +55,7 @@ fun BiometricPrivacyPage(db: SchoolDb) {
                 }
             }
             Text(if (hasTemplate) "Encrypted template exists for selected student." else "No encrypted template found for selected student.")
+            Text("Deleting one local template does not withdraw guardian consent or revoke copies already distributed to teacher phones. Use the guardian-consent withdrawal process to revoke a student's biometric use across devices.",fontSize=12.sp,color=androidx.compose.ui.graphics.Color.Gray)
             OutlinedButton(
                 onClick = {
                     db.deleteFaceTemplate(selectedId)
