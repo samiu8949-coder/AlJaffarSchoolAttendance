@@ -1081,7 +1081,10 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     fun archiveStudent(id:Long):Boolean {
         val v=ContentValues().apply { put("active",0) }
         val changed=writableDatabase.update("students",v,"id=?",arrayOf(id.toString()))>0
-        if(changed) recordAdminAction("ARCHIVE_STUDENT","STUDENT",id.toString())
+        if(changed) {
+            writableDatabase.delete("face_templates","student_id=?",arrayOf(id.toString()))
+            recordAdminAction("ARCHIVE_STUDENT","STUDENT",id.toString(),"face_template=removed; attendance_history=retained")
+        }
         return changed
     }
     fun previousStudents():List<Student> {
@@ -1112,7 +1115,10 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         val values=ContentValues()
         if(target=="Graduated") values.put("active",0) else values.put("grade",target)
         val changed=writableDatabase.update("students",values,"id=? AND active=1",arrayOf(id.toString()))>0
-        if(changed) recordAdminAction(if(target=="Graduated") "GRADUATE_STUDENT" else "PROMOTE_STUDENT","STUDENT",id.toString(),"from=$current; to=$target; history=retained")
+        if(changed) {
+            if(target=="Graduated") writableDatabase.delete("face_templates","student_id=?",arrayOf(id.toString()))
+            recordAdminAction(if(target=="Graduated") "GRADUATE_STUDENT" else "PROMOTE_STUDENT","STUDENT",id.toString(),"from=$current; to=$target; history=retained")
+        }
         return if(changed) target else null
     }
     fun promoteClassToNextGrade(sourceGrade:String):Pair<Int,String> {
@@ -1120,12 +1126,18 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         val values=ContentValues()
         if(target=="Graduated") values.put("active",0) else values.put("grade",target)
         val changed=writableDatabase.update("students",values,"active=1 AND lower(trim(grade))=lower(trim(?))",arrayOf(sourceGrade))
-        if(changed>0) recordAdminAction(if(target=="Graduated") "GRADUATE_CLASS" else "PROMOTE_CLASS","STUDENT_CLASS",sourceGrade,"to=$target; students=$changed; history=retained")
+        if(changed>0) {
+            if(target=="Graduated") writableDatabase.delete("face_templates","student_id IN (SELECT id FROM students WHERE active=0 AND lower(trim(grade))=lower(trim(?)))",arrayOf(sourceGrade))
+            recordAdminAction(if(target=="Graduated") "GRADUATE_CLASS" else "PROMOTE_CLASS","STUDENT_CLASS",sourceGrade,"to=$target; students=$changed; history=retained")
+        }
         return changed to target
     }
     fun archiveAllActiveStudents():Int {
         val changed=writableDatabase.update("students",ContentValues().apply { put("active",0) },"active=1",null)
-        if(changed>0) recordAdminAction("ARCHIVE_ALL_ACTIVE_STUDENTS","STUDENT","ALL","count=$changed; attendance_history=retained")
+        if(changed>0) {
+            writableDatabase.delete("face_templates","student_id IN (SELECT id FROM students WHERE active=0)",null)
+            recordAdminAction("ARCHIVE_ALL_ACTIVE_STUDENTS","STUDENT","ALL","count=$changed; face_templates=removed; attendance_history=retained")
+        }
         return changed
     }
     fun importStudents(rows:List<List<String>>):Int {
