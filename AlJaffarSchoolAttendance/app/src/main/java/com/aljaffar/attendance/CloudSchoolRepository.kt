@@ -563,6 +563,45 @@ class CloudSchoolRepository(
         return snapshot.documents.mapNotNull { it.data }
     }
 
+    /** Admin-only historical attendance fetch for the currently authorized branch tenant. */
+    suspend fun fetchAttendanceForAdmin(
+        schoolId: String,
+        fromDay: String,
+        toDay: String
+    ): List<Map<String, Any>> {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before downloading attendance history.")
+        val claims = user.getIdToken(true).await().claims
+        require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
+            hasTrustedSchoolTenant(claims, schoolId)) {
+            "Only the trusted Admin for this branch can download its attendance history."
+        }
+        validateDay(fromDay)
+        validateDay(toDay)
+        require(fromDay <= toDay) { "Report start date must not be after the end date." }
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+        val from = dateFormat.parse(fromDay) ?: throw IllegalArgumentException("Invalid report start date.")
+        val to = dateFormat.parse(toDay) ?: throw IllegalArgumentException("Invalid report end date.")
+        require((to.time - from.time) / 86400000L + 1L <= 366L) {
+            "Cloud history download is limited to 366 days per request."
+        }
+        val collection = schoolDocument(schoolId).collection("attendance")
+        var query = collection.whereGreaterThanOrEqualTo("day", fromDay)
+            .whereLessThanOrEqualTo("day", toDay).orderBy("day").limit(300)
+        val output = mutableListOf<Map<String, Any>>()
+        while (true) {
+            val snapshot = query.get().await()
+            val documents = snapshot.documents
+            output.addAll(documents.mapNotNull { it.data })
+            require(output.size <= 20000) {
+                "This branch report contains more than 20,000 cloud rows. Narrow the date range."
+            }
+            if (documents.size < 300) break
+            query = query.startAfter(documents.last())
+        }
+        return output
+    }
+
     /**
      * Fetch historical attendance for a teacher's trusted class list.
      * The range is bounded by the caller's report dates and remains query-compatible
