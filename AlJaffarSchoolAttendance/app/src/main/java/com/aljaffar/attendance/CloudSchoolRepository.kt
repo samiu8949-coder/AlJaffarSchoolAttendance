@@ -1127,3 +1127,44 @@ suspend fun syncTeacherAttendanceRange(
     }
     return rows.size to merged
 }
+
+
+/**
+ * Admin-only report reconciliation for the selected branch. The tenant is resolved
+ * from the refreshed Firebase claims; no caller-supplied branch tenant is trusted.
+ * Student directory download remains behind the explicit studentCloudSyncEnabled opt-in.
+ */
+suspend fun syncAdminAttendanceRange(
+    db: SchoolDb,
+    fromDay: String,
+    toDay: String
+): Pair<Int, Int>? {
+    val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+    val from = format.parse(fromDay) ?: throw IllegalArgumentException("Invalid report start date.")
+    val to = format.parse(toDay) ?: throw IllegalArgumentException("Invalid report end date.")
+    require(from.time <= to.time) { "Report start date must not be after the end date." }
+    require((to.time - from.time) / 86400000L + 1L <= 366L) {
+        "Cloud history download is limited to 366 days per request."
+    }
+    val user = FirebaseAuth.getInstance().currentUser ?: return null
+    val claims = user.getIdToken(true).await().claims
+    val schoolId = resolveCloudSchoolId(claims, db.branchId) ?: return null
+    require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
+        schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}"))) {
+        "Cloud report access is not authorized for this branch Admin."
+    }
+    val repository = CloudSchoolRepository()
+    val roster = if (claims["studentCloudSyncEnabled"] == true) {
+        repository.fetchStudentsForAdmin(schoolId)
+    } else emptyList()
+    val rows = repository.fetchAttendanceForAdmin(schoolId, fromDay, toDay)
+    val merged = withContext(Dispatchers.IO) {
+        if (roster.isNotEmpty()) {
+            val rosterClasses = roster.mapNotNull { it["className"] as? String }.toSet()
+            db.mergeCloudStudents(roster, rosterClasses)
+        }
+        val localClasses = db.students().map { it.grade.trim() }.filter { it.isNotBlank() }.toSet()
+        db.mergeCloudAttendance(rows, 0L, localClasses, "Admin cloud sync")
+    }
+    return rows.size to merged
+}
