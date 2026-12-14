@@ -1546,6 +1546,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
 @Composable
 fun SchoolApp(initialDb: SchoolDb) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val startupBranchId = remember { SchoolBranchRegistry.activeId(context) }
     val startupBranch = SchoolBranchRegistry.all(context).firstOrNull { it.id==startupBranchId }
         ?: SchoolBranch("main","Main Campus","aljaffar_school.db")
@@ -1846,28 +1847,54 @@ fun SchoolApp(initialDb: SchoolDb) {
                                                 claims["role"]=="teacher" &&
                                                 claims["cloudSyncEnabled"]==true &&
                                                 claims["studentCloudSyncEnabled"]==true &&
-                                                claims["biometricSyncEnabled"]==true &&
                                                 claims["attendanceEnabled"]==true &&
                                                 schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}")) &&
-                                                localTeacher!=null &&
-                                                localTeacher.grade.trim() in classIds
-                                            if(!trustedTeacher) {
+                                                classIds.isNotEmpty() && classIds.size<=30 &&
+                                                (localTeacher==null || localTeacher.grade.trim() in classIds)
+                                            if(!trustedTeacher || db.branchId!="main") {
                                                 auth.signOut()
-                                                error="Teacher cloud account is not trusted, linked by Admin, or assigned to this local teacher's class."
-                                            } else if(db.teacherNeedsPasswordChange(localTeacher.id)) {
+                                                error="Teacher cloud account is not trusted, not enabled for student/attendance sync, or this branch has no deployed cloud policy."
+                                            } else if(localTeacher!=null && db.teacherNeedsPasswordChange(localTeacher.id)) {
                                                 auth.signOut()
                                                 error="First use local Teacher login with the temporary password and change it on the Account screen. Then use Teacher Cloud Login."
                                             } else {
-                                                role="Teacher"
-                                                username=localTeacher.loginUsername
-                                                teacherId=localTeacher.id
-                                                mustChangeTeacherPassword=false
-                                                page="Home"
-                                                loggedIn=true
-                                                sessionPrefs.edit().putBoolean("session_active",true).remove("backgrounded_at").apply()
-                                                db.recordSessionActivity("LOGIN","Teacher",localTeacher.loginUsername,"Trusted Firebase teacher sign-in")
-                                                requestSchoolCloudSync(context)
-                                                error=""
+                                                isLoading=true
+                                                scope.launch {
+                                                    try {
+                                                        val profile=withContext(Dispatchers.IO) {
+                                                            CloudSchoolRepository().fetchTeacherProfile(schoolId,user.uid)
+                                                        } ?: error("Admin has not published this teacher's cloud profile yet.")
+                                                        val cloudName=profile["name"] as? String ?: error("Teacher cloud profile has no name.")
+                                                        val qualification=profile["qualification"] as? String ?: ""
+                                                        val cloudClass=profile["className"] as? String ?: error("Teacher cloud profile has no assigned class.")
+                                                        if(cloudClass !in classIds) error("The published teacher class does not match trusted Firebase class claims.")
+                                                        val activeTeacher=withContext(Dispatchers.IO) {
+                                                            if(localTeacher==null) db.bootstrapTeacherFromCloud(user.uid,cloudName,qualification,cloudClass)
+                                                            else if(db.updateTeacherCloudProfile(user.uid,cloudName,qualification,cloudClass)) db.teacherByFirebaseUid(user.uid)
+                                                            else null
+                                                        } ?: error("The local teacher profile could not be created or updated.")
+                                                        if(!db.permission(activeTeacher.id,"attendance")) error("Attendance permission is not enabled for this teacher.")
+                                                        withContext(Dispatchers.Main) {
+                                                            isLoading=false
+                                                            role="Teacher"
+                                                            username=activeTeacher.loginUsername
+                                                            teacherId=activeTeacher.id
+                                                            mustChangeTeacherPassword=false
+                                                            page="Home"
+                                                            loggedIn=true
+                                                            sessionPrefs.edit().putBoolean("session_active",true).remove("backgrounded_at").apply()
+                                                            db.recordSessionActivity("LOGIN","Teacher",activeTeacher.loginUsername,"Trusted Firebase teacher sign-in and local profile sync")
+                                                            requestSchoolCloudSync(context)
+                                                            error=""
+                                                        }
+                                                    } catch (failure:Exception) {
+                                                        withContext(Dispatchers.Main) {
+                                                            isLoading=false
+                                                            auth.signOut()
+                                                            error="Teacher cloud setup failed: ${failure.localizedMessage ?: failure.javaClass.simpleName}"
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1878,7 +1905,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     enabled=!isLoading,
                     modifier=Modifier.fillMaxWidth()
                 ) { Text("TEACHER CLOUD LOGIN") }
-                Text("Use the Firebase email/password. Admin must link your Firebase UID to your local teacher record and assign your class securely.",fontSize=11.sp,color=Color.Gray)
+                Text("Use the Firebase email/password provisioned by School Admin. On first use, the app downloads the minimum teacher profile and creates the local record automatically.",fontSize=11.sp,color=Color.Gray)
             }
             Text("Admin email: " + "samiu8949@gmail.com",modifier=Modifier.padding(top=14.dp),color=Color.Gray,fontSize=12.sp)
         }
