@@ -124,6 +124,6 @@ fun BranchManagementPage(
                 }
             }
         }
-        Text("Branch records are not merged. Keep a separate backup for each branch. Firebase cloud synchronization remains restricted to the configured main branch until branch-specific Firebase claims and rules are deployed.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
+        Text("Each branch syncs to a separate Firebase tenant. Secondary branches sync only when their exact tenant ID is included in the signed-in account schoolIds claim. Keep a separate backup for each branch.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
     }
 }
