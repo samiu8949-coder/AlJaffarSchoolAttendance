@@ -2532,7 +2532,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             Text("The teacher must change this password after the first login.",fontSize=12.sp,color=Color.Gray)
         }},
         confirmButton={TextButton(onClick={
-            val clip=android.content.ClipData.newPlainText("Teacher login details","Username: $credentialUsername\\nPassword: $credentialPassword")
+            val clip=android.content.ClipData.newPlainText("Teacher login details","Username: $credentialUsername\nPassword: $credentialPassword")
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
             Toast.makeText(context,"Teacher login details copied",Toast.LENGTH_LONG).show()
         }) { Text("Copy details") }},
@@ -2551,7 +2551,13 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         text={Text("A new one-time temporary password will be generated for $resetTargetName. The teacher must change it at next login. The current password will stop working immediately.")},
         confirmButton={TextButton(onClick={
             val targetId=resetTargetId
-            if(db.resetTeacherPassword(targetId)) feedback="Password reset for $resetTargetName. One-time temporary password: ${db.lastTemporaryTeacherPassword}" else feedback="Password reset failed."
+            if(db.resetTeacherPassword(targetId)) {
+                val teacher=db.teachers().firstOrNull { it.id==targetId }
+                credentialUsername=teacher?.cnic.orEmpty()
+                credentialPassword=db.lastTemporaryTeacherPassword
+                showCredentialDialog=credentialPassword.isNotBlank()
+                feedback="Password reset. New login details are shown in the secure credential window."
+            } else feedback="Password reset failed."
             resetTargetId=-1L;resetTargetName="";onChange()
         }) { Text("Reset password") }},
         dismissButton={TextButton(onClick={resetTargetId=-1L;resetTargetName=""}) { Text("Cancel") }}
