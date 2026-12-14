@@ -1,3 +1,7 @@
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -82,7 +86,7 @@ val prepareFaceModelAssets by tasks.registering {
         fun fetchVerified(fileName: String, expectedSha256: String, upstreamPath: String) {
             val destination = modelDir.resolve(fileName)
             fun sha256(file: java.io.File): String {
-                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                val digest = MessageDigest.getInstance("SHA-256")
                 file.inputStream().use { input ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
@@ -91,15 +95,15 @@ val prepareFaceModelAssets by tasks.registering {
                         digest.update(buffer, 0, count)
                     }
                 }
-                return digest.digest().joinToString("") { "%02x".format(it) }
+                return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
             }
             if (destination.isFile && sha256(destination) == expectedSha256) return
             destination.delete()
             val pinnedCommit = "48b10fa505aeb51fbd127fc60a5c660040e823b7"
-            val url = java.net.URL(
+            val url = URL(
                 "https://media.githubusercontent.com/media/opencv/opencv_zoo/$pinnedCommit/$upstreamPath"
             )
-            val connection = url.openConnection().apply {
+            val connection = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 30_000
                 readTimeout = 180_000
                 setRequestProperty("User-Agent", "AlJaffarSchoolAttendance-ModelSetup")
