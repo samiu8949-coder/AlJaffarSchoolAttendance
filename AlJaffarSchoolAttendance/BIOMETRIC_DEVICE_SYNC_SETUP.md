@@ -77,7 +77,7 @@ The rules restrict:
 
 - The Admin mirrors guardian consent/withdrawal metadata to `schools/{schoolId}/faceConsents`.
 - Teacher devices download only their assigned-class consent records. A newer withdrawal deletes the local encrypted template.
-- The Admin's face-recognition switch is mirrored to `biometricPolicy/current`. Teacher phones apply it during background sync.
+- The Admin's face-recognition switch is mirrored to `biometricPolicy/current`. Teacher phones apply it during background sync; when the central policy is disabled, each teacher phone deletes its local encrypted face-template cache and AES key. If the teacher's biometric claim is revoked, the app also deletes its local RSA device key and cached template versions.
 - The Admin removes cloud envelopes when a student has withdrawn consent or when the central face-recognition switch is disabled.
 - Teacher device keys are refreshed during background sync. The Admin removes envelopes for devices that have not checked in for seven days; returning authorized devices register again and receive fresh envelopes.
 - Teacher recognition and confirmation require both consent and Admin-policy synchronization within the previous 30 minutes. If offline or stale, recognition fails closed.
