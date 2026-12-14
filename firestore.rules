@@ -192,9 +192,7 @@ service cloud.firestore {
           || (biometricTeacher(schoolId)
               && request.auth.token.studentCloudSyncEnabled == true
               && resource.data.targetUid == request.auth.uid
-              && resource.data.className in request.auth.token.classIds
-              && exists(/databases/$(database)/documents/schools/$(schoolId)/biometricDevices/$(request.auth.uid + '_' + resource.data.deviceId))
-              && get(/databases/$(database)/documents/schools/$(schoolId)/biometricDevices/$(request.auth.uid + '_' + resource.data.deviceId)).data.active == true);
+              && resource.data.className in request.auth.token.classIds);
         allow create, update: if biometricAdmin(schoolId)
           && validFaceEnvelope(request.resource.data)
           && envelopeId.matches('^envelope_[a-f0-9]{64}
