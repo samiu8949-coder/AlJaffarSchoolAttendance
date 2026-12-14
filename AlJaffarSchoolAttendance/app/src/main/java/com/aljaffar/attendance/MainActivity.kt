@@ -2932,14 +2932,13 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
                                         claims["role"]=="teacher" &&
                                         claims["cloudSyncEnabled"]==true &&
                                         claims["studentCloudSyncEnabled"]==true &&
-                                        claims["biometricSyncEnabled"]==true &&
-                                                claims["attendanceEnabled"]==true &&
+                                        claims["attendanceEnabled"]==true &&
                                         (claims["schoolId"] as? String)?.matches(Regex("[A-Za-z0-9_-]{3,64}"))==true &&
                                         localTeacher.grade.trim() in classes
                                     if(!authorized || signedIn==null) {
                                         cloudBusy=false
                                         FirebaseAuth.getInstance().signOut()
-                                        cloudMessage="This Firebase account is not authorized for this teacher's assigned class, student sync and biometric sync. Ask Admin to provision the trusted claims."
+                                        cloudMessage="This Firebase account is not authorized for this teacher's assigned class and student-directory sync. Ask Admin to provision the trusted claims."
                                     } else {
                                         val existingUid=localTeacher.firebaseUid.trim()
                                         if(existingUid.isBlank()) {
@@ -2954,7 +2953,7 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
                                             cloudBusy=false
                                             cloudLinked=true
                                             cloudPassword=""
-                                            cloudMessage="Secure cloud account connected. Student roster, guardian consent and encrypted face templates will sync automatically when the phone is online."
+                                            cloudMessage=if(claims["biometricSyncEnabled"]==true) "Secure cloud account connected. Student roster, guardian consent and encrypted face templates will sync automatically when the phone is online." else "Secure cloud account connected. Student roster will sync automatically; face recognition remains disabled by the school policy."
                                             requestSchoolCloudSync(context)
                                         }
                                     }
