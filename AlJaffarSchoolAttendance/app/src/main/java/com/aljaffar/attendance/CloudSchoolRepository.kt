@@ -19,8 +19,21 @@ import java.util.Locale
  * those rules to be deployed and trusted custom claims to be provisioned server-side.
  */
 internal fun hasTrustedSchoolTenant(claims: Map<String, Any>, schoolId: String): Boolean {
-    if ((claims["schoolId"] as? String) == schoolId) return true
-    return (claims["schoolIds"] as? List<*>)?.filterIsInstance<String>()?.contains(schoolId) == true
+    val role = claims["role"] as? String ?: return false
+    val branchTenants = (claims["schoolIds"] as? List<*>)?.filterIsInstance<String>()
+    return when (role) {
+        // Admins retain access to their base tenant and any explicitly granted branches.
+        "admin" -> (claims["schoolId"] as? String) == schoolId ||
+            branchTenants?.contains(schoolId) == true
+        // A teacher with an explicit schoolIds allow-list must be restricted to that
+        // list. Only legacy teachers without a valid list may use the base schoolId.
+        "teacher" -> if (branchTenants != null) {
+            branchTenants.contains(schoolId)
+        } else {
+            (claims["schoolId"] as? String) == schoolId
+        }
+        else -> false
+    }
 }
 
 class CloudSchoolRepository(
