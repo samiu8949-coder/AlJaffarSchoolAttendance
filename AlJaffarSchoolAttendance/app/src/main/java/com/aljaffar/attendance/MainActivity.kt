@@ -3460,7 +3460,7 @@ fun BackupRestorePage(db: SchoolDb) {
     }
     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Text("Teacher Access Overview",fontSize=22.sp,fontWeight=FontWeight.Bold)
-        Text("Current local permissions for each teacher in ${db.branchId}. This is a read-only review; change permissions from Teachers.",fontSize=12.sp,color=Color.Gray)
+        Text("Manage each teacher’s access for ${db.branchId}. Switch a permission on or off here; changes are saved on this device and queued for authorized cloud sync.",fontSize=12.sp,color=Color.Gray)
         OutlinedTextField(value=search,onValueChange={search=it},modifier=Modifier.fillMaxWidth(),label={Text("Search teacher, class or username")},singleLine=true)
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("Showing ${filtered.size} of ${teachers.size} teachers",modifier=Modifier.weight(1f),fontSize=12.sp,color=Color.Gray)
