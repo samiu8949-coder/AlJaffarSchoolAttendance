@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenuItem
@@ -133,6 +134,7 @@ fun FaceCameraScreen(
     var expandedFace by remember { mutableStateOf<Int?>(null) }
     var photoBusy by remember { mutableStateOf(false) }
     var marking by remember { mutableStateOf(false) }
+    var reviewedAssignments by remember { mutableStateOf(false) }
     var recognitionStatus by remember { mutableStateOf("Recognition has not run yet.") }
     val faceEnabled = remember { context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE).getBoolean("face_recognition_enabled",true) }
     var photoRequestId by remember { mutableIntStateOf(0) }
@@ -150,6 +152,7 @@ fun FaceCameraScreen(
             photoBitmap?.recycle()
             photoBitmap = null
             photoAssignments.clear()
+            reviewedAssignments = false
             photoStatus = "Analyzing group photo. No student identities are inferred."
             scope.launch {
                 val detector = FaceDetection.getClient(
@@ -214,7 +217,7 @@ fun FaceCameraScreen(
                             val crop = Bitmap.createBitmap(bitmap, cropRect.left, cropRect.top, cropRect.width(), cropRect.height())
                             val embedding = try { model.createEmbedding(crop) } finally { crop.recycle() }
                             val result = if (embedding == null) FaceMatchResult(null, 0f, MatchStatus.INVALID_EMBEDDING)
-                                else matcher.match(embedding, enrolledTemplates)
+                                else try { matcher.match(embedding, enrolledTemplates) } finally { embedding.fill(0f) }
                             faceIndex to result
                         }
                         val matchedIds = matches.mapNotNull { (_, result) ->
@@ -226,6 +229,8 @@ fun FaceCameraScreen(
                                 photoAssignments[faceIndex] = result.studentId!!
                             }
                         }
+                        enrolledTemplates.forEach { it.embedding.fill(0f) }
+                        reviewedAssignments = false
                         val recognized = photoAssignments.size
                         val unresolved = detectedRects.size - recognized
                         recognitionStatus = "Offline result: $recognized suggested match(es), $unresolved unknown/ambiguous face(s). Similarity threshold is provisional and not child-age validated. Review every name before confirming."
@@ -246,7 +251,7 @@ fun FaceCameraScreen(
 
     val assignedIds = photoAssignments.values.toList()
     val hasDuplicates = assignedIds.size != assignedIds.distinct().size
-    val canMark = faceEnabled && photoFaces.isNotEmpty() && assignedIds.isNotEmpty() && !hasDuplicates &&
+    val canMark = faceEnabled && reviewedAssignments && photoFaces.isNotEmpty() && assignedIds.isNotEmpty() && !hasDuplicates &&
         assignedIds.all { id -> students.any { it.id == id } } && !marking && !photoBusy
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -342,12 +347,12 @@ fun FaceCameraScreen(
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Leave unassigned / unknown") },
-                                onClick = { photoAssignments.remove(index); expandedFace = null }
+                                onClick = { photoAssignments.remove(index); reviewedAssignments = false; expandedFace = null }
                             )
                             students.forEach { student ->
                                 DropdownMenuItem(
                                     text = { Text("${student.name} • ${student.grade} • ${student.reg}") },
-                                    onClick = { photoAssignments[index] = student.id; expandedFace = null }
+                                    onClick = { photoAssignments[index] = student.id; reviewedAssignments = false; expandedFace = null }
                                 )
                             }
                         }
@@ -357,6 +362,12 @@ fun FaceCameraScreen(
         }
         if (hasDuplicates) {
             Text("A student is assigned to more than one detected face. Please correct the assignments.", color = MaterialTheme.colorScheme.error)
+        }
+        if (assignedIds.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = reviewedAssignments, onCheckedChange = { reviewedAssignments = it })
+                Text("I have reviewed every suggested name and face assignment before marking attendance.")
+            }
         }
         Button(
             onClick = {
@@ -399,6 +410,7 @@ fun FaceCameraScreen(
                     photoBitmap?.recycle()
                     photoBitmap = null
                     photoAssignments.clear()
+                    reviewedAssignments = false
                     photoStatus = "Confirmed: $count manually identified student(s) marked Present for today. Unassigned faces were skipped; the photo preview was cleared."
                     onAttendanceMarked()
                 } catch (error: Exception) {
