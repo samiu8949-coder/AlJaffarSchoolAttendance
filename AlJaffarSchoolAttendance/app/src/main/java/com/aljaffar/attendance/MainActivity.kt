@@ -1863,11 +1863,11 @@ fun SchoolApp(initialDb: SchoolDb) {
                                                     try {
                                                         val profile=withContext(Dispatchers.IO) {
                                                             CloudSchoolRepository().fetchTeacherProfile(schoolId,user.uid)
-                                                        } ?: error("Admin has not published this teacher's cloud profile yet.")
-                                                        val cloudName=profile["name"] as? String ?: error("Teacher cloud profile has no name.")
+                                                        } ?: throw IllegalStateException("Admin has not published this teacher's cloud profile yet.")
+                                                        val cloudName=profile["name"] as? String ?: throw IllegalStateException("Teacher cloud profile has no name.")
                                                         val qualification=profile["qualification"] as? String ?: ""
-                                                        val cloudClass=profile["className"] as? String ?: error("Teacher cloud profile has no assigned class.")
-                                                        if(cloudClass !in classIds) error("The published teacher class does not match trusted Firebase class claims.")
+                                                        val cloudClass=profile["className"] as? String ?: throw IllegalStateException("Teacher cloud profile has no assigned class.")
+                                                        if(cloudClass !in classIds) throw IllegalStateException("The published teacher class does not match trusted Firebase class claims.")
                                                         val activeTeacher=withContext(Dispatchers.IO) {
                                                             if(localTeacher==null) db.bootstrapTeacherFromCloud(user.uid,cloudName,qualification,cloudClass)
                                                             else if(db.updateTeacherCloudProfile(user.uid,cloudName,qualification,cloudClass)) db.teacherByFirebaseUid(user.uid)
