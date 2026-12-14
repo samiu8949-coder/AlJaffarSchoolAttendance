@@ -493,13 +493,17 @@ class CloudSchoolRepository(
         validateSchoolId(schoolId)
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in before template download.")
         val claims = user.getIdToken(true).await().claims
+        val classes = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()
+            ?.map(String::trim)?.filter(String::isNotEmpty)?.distinct() ?: emptyList()
         require(claims["role"] == "teacher" && claims["cloudSyncEnabled"] == true &&
-            claims["biometricSyncEnabled"] == true && claims["schoolId"] == schoolId &&
+            claims["studentCloudSyncEnabled"] == true && claims["biometricSyncEnabled"] == true &&
+            claims["schoolId"] == schoolId && classes.isNotEmpty() && classes.size <= 30 &&
             deviceId.matches(Regex("[A-Za-z0-9_-]{16,80}"))) {
             "This teacher device is not authorized to download face templates."
         }
         val collection = schoolDocument(schoolId).collection("faceTemplateEnvelopes")
-        var query = collection.whereEqualTo("targetUid", user.uid).limit(400)
+        var query = collection.whereEqualTo("targetUid", user.uid)
+            .whereIn("className", classes).limit(400)
         val output = mutableListOf<Map<String, Any>>()
         while (true) {
             val snapshot = query.get().await()
@@ -508,7 +512,7 @@ class CloudSchoolRepository(
             require(output.size <= 20000) { "Too many face-template envelopes for this teacher account." }
             if (documents.size < 400) break
             query = collection.whereEqualTo("targetUid", user.uid)
-                .startAfter(documents.last()).limit(400)
+                .whereIn("className", classes).startAfter(documents.last()).limit(400)
         }
         return output
     }
