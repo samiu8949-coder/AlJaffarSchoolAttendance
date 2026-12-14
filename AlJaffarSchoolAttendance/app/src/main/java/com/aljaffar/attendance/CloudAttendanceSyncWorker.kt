@@ -82,7 +82,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             try {
                 // An empty/new Admin device must never erase the existing cloud teacher directory.
                 val localTeacherProfiles = db.teachers()
-                if (localTeacherProfiles.isNotEmpty()) {
+                if (localTeacherProfiles.any { it.firebaseUid.isNotBlank() }) {
                     repository.syncTeacherProfiles(schoolId, localTeacherProfiles)
                 }
             } catch (_: Exception) {
