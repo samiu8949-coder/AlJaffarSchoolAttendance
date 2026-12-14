@@ -35,7 +35,8 @@ Review the deployment output and Firebase Console rules pages. Do not replace re
 
 Never let the Android client or an ordinary user assign their own school, role or class permissions. The ID token must contain the following. The Android Admin sign-in also checks the refreshed server-issued Admin role, school ID and cloud-sync claim before opening Admin screens:
 
-- `schoolId`: stable string, 3–64 characters, matching `[A-Za-z0-9_-]+`
+- `schoolId`: stable string, 3–64 characters, matching `[A-Za-z0-9_-]+`; this remains the Main Campus tenant.
+- Optional `schoolIds`: list of explicitly authorized secondary branch tenant IDs. For branch code `north-campus`, its isolated Firestore tenant is `<schoolId>-north-campus`. The app schedules one sync job per registered branch and fails closed unless the exact derived tenant is present in this claim. Admins may receive several branch tenants; each Teacher should receive only the branch(es) they are assigned to.
 - `role`: `admin` or `teacher`
 - `cloudSyncEnabled`: boolean `true`
 - Teacher only: `classIds`, an array of 1–30 exact class names matching local student `grade` values; each class name is at most 80 characters and combined class-name length is at most 500 characters.
@@ -53,7 +54,9 @@ export FIREBASE_PROJECT_ID=aljaffarschoolattendance
 node set-custom-claims.mjs <admin-uid> <schoolId> admin
 # Enable only after school approval and privacy review:
 node set-custom-claims.mjs <admin-uid> <schoolId> admin --enable-student-sync --enable-biometric-sync
-node set-custom-claims.mjs <teacher-uid> <schoolId> teacher "Class 1,Class 2" --enable-student-sync --enable-biometric-sync --enable-attendance
+node set-custom-claims.mjs <teacher-uid> <schoolId> teacher "Class 1,Class 2" --enable-student-sync --enable-biometric-sync --enable-attendance --branches=north-campus
+# For Admin, grant every secondary branch the Admin is allowed to manage:
+node set-custom-claims.mjs <admin-uid> <schoolId> admin --enable-student-sync --enable-biometric-sync --branches=north-campus,south-campus
 # Disable a permission explicitly when access is withdrawn:
 node set-custom-claims.mjs <teacher-uid> <schoolId> teacher "Class 1,Class 2" --disable-biometric-sync
 ```
@@ -120,6 +123,7 @@ Use synthetic student records first. Before production:
 - [ ] Provision one test Admin and at least two test Teachers using trusted custom claims.
 - [ ] Verify Admin sign-in and Teacher cloud login with linked local UID.
 - [ ] Verify teacher access to assigned class succeeds and unassigned-class/cross-school access is denied.
+- [ ] Provision `schoolIds` for secondary branches and verify a granted branch syncs while an ungranted branch is denied.
 - [ ] Verify attendance upload, offline queue, retry and read-back on two devices.
 - [ ] Verify shared conflict publication, assigned-class visibility, first-writer-wins resolution and superseding newer edits.
 - [ ] Verify teacher profile self-read and denied profile listing/writes.
