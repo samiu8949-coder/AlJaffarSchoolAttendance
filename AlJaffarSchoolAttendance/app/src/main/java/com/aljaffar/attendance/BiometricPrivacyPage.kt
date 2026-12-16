@@ -33,7 +33,7 @@ fun BiometricPrivacyPage(db: SchoolDb) {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Biometric Data Privacy & Deletion", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-        Text("Admin-only controls for deleting encrypted face templates. Consent withdrawal also deletes that student's template.")
+        Text("Admin-only controls for deleting encrypted face templates. School Admin authorization in Settings controls whether enrollment and recognition are allowed.")
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Text("Stored encrypted templates: $count")
@@ -56,7 +56,7 @@ fun BiometricPrivacyPage(db: SchoolDb) {
                 }
             }
             Text(if (hasTemplate) "Encrypted template exists for selected student." else "No encrypted template found for selected student.")
-            Text("Deleting one local template does not withdraw guardian consent or revoke copies already distributed to teacher phones. Use the guardian-consent withdrawal process to revoke a student's biometric use across devices.",fontSize=12.sp,color=androidx.compose.ui.graphics.Color.Gray)
+            Text("Deleting one local template removes it from this phone only. If a template was separately distributed to another authorized device, that device must sync its revocation or be managed by the School Admin.",fontSize=12.sp,color=androidx.compose.ui.graphics.Color.Gray)
             OutlinedButton(
                 onClick = {
                     db.deleteFaceTemplate(selectedId)
@@ -82,6 +82,6 @@ fun BiometricPrivacyPage(db: SchoolDb) {
             modifier = Modifier.fillMaxWidth()
         ) { Text("Delete All Biometric Templates") }
         if (message.isNotBlank()) Text(message)
-        Text("Warning: Deletion is permanent. Removing all templates also removes the device encryption key. New biometric enrollment would require a new key and fresh enrollment. This page does not delete student profile photos or guardian consent records.")
+        Text("Warning: Deletion is permanent. Removing all templates also removes the device encryption key. New biometric enrollment would require a new key and fresh enrollment. This page does not delete student profile photos or any separate administrative records.")
     }
 }
