@@ -271,39 +271,15 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             return Result.retry()
         }
 
-        // Guardian consent is the gate for face matching on every phone.
-        // Admin is the sole publisher; teachers only download their assigned classes.
+        // The School Admin's centrally synchronized biometric policy is the
+        // authorization gate. Legacy per-student guardian-consent records are not
+        // consulted by enrollment, template distribution or teacher matching.
         if (claims["biometricSyncEnabled"] == true && (role == "admin" || studentSyncEnabled)) {
             try {
-                if (role == "admin") {
-                    val consentRecords = db.faceConsentSyncRecords()
-                    if (consentRecords.isNotEmpty()) {
-                        repository.syncFaceConsents(schoolId, consentRecords)
-                    }
-                } else {
-                    val consentRecords = repository.fetchFaceConsentsForTeacher(
-                        schoolId, assignedClasses.toList()
-                    )
-                    for (record in consentRecords) {
-                        val registration = record["registrationNumber"] as? String ?: continue
-                        val guardian = record["guardianName"] as? String ?: continue
-                        val relationship = record["relationship"] as? String ?: continue
-                        val status = record["consentStatus"] as? String ?: continue
-                        val recordedAt = record["recordedAt"] as? String ?: continue
-                        if (status !in setOf("CONSENTED", "WITHDRAWN")) continue
-                        if (!db.applyCloudFaceConsent(
-                            registration, guardian, relationship, status, recordedAt
-                        )) {
-                            // A withdrawn consent for an absent/inactive local student
-                            // is harmless; malformed records fail closed and retry.
-                            if (status == "CONSENTED") return Result.retry()
-                        }
-                    }
-                }
                 val facePolicyEnabled = if (role == "admin") {
                     val enabledOnAdmin = applicationContext.getSharedPreferences(
                         "school_biometric_settings_${db.branchId}", Context.MODE_PRIVATE
-                    ).getBoolean("face_recognition_enabled", true)
+                    ).getBoolean("face_recognition_enabled", false)
                     repository.syncBiometricPolicy(schoolId, enabledOnAdmin)
                     if (!enabledOnAdmin) repository.deleteAllFaceTemplateEnvelopes(schoolId)
                     enabledOnAdmin
@@ -321,9 +297,6 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                     .putLong("biometric_policy_last_success_epoch_ms", System.currentTimeMillis())
                     .apply()
 
-                // Hybrid-encrypted biometric template distribution. The Admin unwraps
-                // only its own local template, then encrypts a fresh AES envelope to each
-                // authorized teacher phone's public key. No phone's private key is exported.
                 val devicePrefs = applicationContext.getSharedPreferences(
                     "school_biometric_device", Context.MODE_PRIVATE
                 )
@@ -332,15 +305,11 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                     ?: java.util.UUID.randomUUID().toString().also {
                         devicePrefs.edit().putString(deviceIdKey, it).apply()
                     }
+
                 if (role == "teacher" && facePolicyEnabled) {
                     val devicePublicKey = DeviceFaceTemplateEnvelopeCrypto.publicKeyBase64()
                     val localKeyFingerprint = DeviceFaceTemplateEnvelopeCrypto.fingerprintPublicKey(devicePublicKey)
-                    repository.registerBiometricDevice(
-                        schoolId,
-                        deviceId,
-                        devicePublicKey,
-                        assignedClasses.toList()
-                    )
+                    repository.registerBiometricDevice(schoolId, deviceId, devicePublicKey, assignedClasses.toList())
                     val envelopes = repository.fetchFaceTemplateEnvelopesForDevice(schoolId, deviceId)
                     val localStudents = db.students().associateBy { it.reg.trim().uppercase() }
                     val versionPrefs = applicationContext.getSharedPreferences(
@@ -349,12 +318,10 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                     for (record in envelopes) {
                         val registration = (record["registrationNumber"] as? String)?.uppercase() ?: continue
                         val className = record["className"] as? String ?: continue
-                        val consentAt = record["consentRecordedAt"] as? String ?: continue
+                        val policyAt = record["policyAuthorizedAt"] as? String ?: continue
                         if (record["targetKeyFingerprint"] != localKeyFingerprint) continue
                         val student = localStudents[registration] ?: continue
                         if (className !in assignedClasses || student.grade.trim() != className) continue
-                        val consent = db.faceConsent(student.id) ?: continue
-                        if (consent[2] != "CONSENTED" || consent[3] != consentAt) continue
                         val templateVersion = record["templateVersion"] as? String ?: continue
                         if (versionPrefs.getString("version_$registration", "") == templateVersion &&
                             db.loadFaceEmbedding(student.id) != null) continue
@@ -364,7 +331,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                             record["ciphertext"] as? String ?: continue
                         )
                         val embedding = DeviceFaceTemplateEnvelopeCrypto.decryptForThisDevice(
-                            registration, className, consentAt, user.uid, envelope
+                            registration, className, policyAt, user.uid, envelope
                         )
                         if (!db.storeFaceEmbedding(student.id, embedding)) {
                             embedding.fill(0f)
@@ -378,7 +345,7 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         .filter { it["active"] == true }
                         .sortedBy { "${it["uid"]}:${it["deviceId"]}" }
                     val now = System.currentTimeMillis()
-                    val activeDevices = allDevices.filter { device ->
+                    val devices = allDevices.filter { device ->
                         val updated = device["updatedAt"] as? com.google.firebase.Timestamp
                         updated != null && now - updated.toDate().time <= 7L * 24L * 60L * 60L * 1000L
                     }
@@ -390,20 +357,14 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                             repository.deleteFaceTemplateEnvelopesForDevice(schoolId, uid, staleDeviceId)
                         }
                     }
-                    val devices = activeDevices
                     val localStudents = db.students().sortedBy { it.reg.trim().uppercase() }
                     val candidates = mutableListOf<Pair<Map<String, Any>, Student>>()
                     for (device in devices) {
                         val deviceClasses = (device["classIds"] as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
                         if (deviceClasses.isEmpty()) continue
                         for (student in localStudents) {
-                            if (student.grade.trim() in deviceClasses) {
-                                val consent = db.faceConsent(student.id)
-                                if (consent != null && consent[2] == "CONSENTED" && consent[3].isNotBlank() &&
-                                    db.encryptedFaceTemplate(student.id) != null) {
-                                    candidates += device to student
-                                }
-                            }
+                            if (student.grade.trim() in deviceClasses &&
+                                db.encryptedFaceTemplate(student.id) != null) candidates += device to student
                         }
                     }
                     val cursorKey = "face_envelope_sync_cursor"
@@ -411,12 +372,12 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         devicePrefs.getInt(cursorKey, 0).coerceIn(0, candidates.lastIndex)
                     val batch = if (candidates.isEmpty()) emptyList() else
                         (0 until minOf(500, candidates.size)).map { candidates[(start + it) % candidates.size] }
+                    val policyAuthorizedAt = pakistanDateTime("yyyy-MM-dd HH:mm:ss")
                     val outgoing = mutableListOf<Map<String, Any>>()
                     for ((device, student) in batch) {
                         val uid = device["uid"] as? String ?: continue
                         val targetDeviceId = device["deviceId"] as? String ?: continue
                         val publicKey = device["publicKey"] as? String ?: continue
-                        val consent = db.faceConsent(student.id) ?: continue
                         val localEncryptedTemplate = db.encryptedFaceTemplate(student.id) ?: continue
                         val targetKeyFingerprint = DeviceFaceTemplateEnvelopeCrypto.fingerprintPublicKey(publicKey)
                         val templateVersion = DeviceFaceTemplateEnvelopeCrypto.fingerprintLocalCiphertext(
@@ -425,14 +386,14 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         val embedding = db.loadFaceEmbedding(student.id) ?: continue
                         try {
                             val envelope = DeviceFaceTemplateEnvelopeCrypto.encryptForDevice(
-                                publicKey, student.reg, student.grade, consent[3], uid, embedding
+                                publicKey, student.reg, student.grade, policyAuthorizedAt, uid, embedding
                             )
                             outgoing += mapOf(
                                 "targetUid" to uid,
                                 "deviceId" to targetDeviceId,
                                 "registrationNumber" to student.reg,
                                 "className" to student.grade,
-                                "consentRecordedAt" to consent[3],
+                                "policyAuthorizedAt" to policyAuthorizedAt,
                                 "iv" to envelope.iv,
                                 "wrappedKey" to envelope.wrappedKey,
                                 "ciphertext" to envelope.ciphertext,
@@ -443,44 +404,45 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                             embedding.fill(0f)
                         }
                     }
-                    if (outgoing.isNotEmpty()) {
-                        repository.uploadFaceTemplateEnvelopes(schoolId, outgoing)
-                    }
+                    if (outgoing.isNotEmpty()) repository.uploadFaceTemplateEnvelopes(schoolId, outgoing)
                     if (candidates.isNotEmpty()) {
                         devicePrefs.edit().putInt(cursorKey, (start + batch.size) % candidates.size).apply()
                     }
-                    // Retain a withdrawal tombstone in Firestore and purge every
-                    // envelope for that registration so future phones cannot fetch it.
-                    for (record in db.faceConsentSyncRecords()) {
-                        if (record["consentStatus"] == "WITHDRAWN") {
-                            val registration = record["registrationNumber"] as? String ?: continue
-                            repository.deleteFaceTemplateEnvelopesForStudent(schoolId, registration)
-                        }
-                    }
                 }
+
                 if (role == "teacher" && !facePolicyEnabled) {
                     db.deleteAllFaceTemplates()
                     SecureFaceTemplateCrypto.deleteKey()
+                    DeviceFaceTemplateEnvelopeCrypto.deleteThisDeviceKey()
                     applicationContext.getSharedPreferences(
                         "school_biometric_template_versions_${db.branchId}", Context.MODE_PRIVATE
                     ).edit().clear().apply()
                 }
-                if (facePolicyEnabled) {
-                    applicationContext.getSharedPreferences(
-                        "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
-                    ).edit()
-                        .putLong("face_template_last_success_epoch_ms", System.currentTimeMillis())
-                        .putString("face_template_last_result", "SUCCESS")
-                        .apply()
-                }
-
                 applicationContext.getSharedPreferences(
                     "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
                 ).edit()
-                    .putLong("consent_last_success_epoch_ms", System.currentTimeMillis())
-                    .putString("consent_last_result", "SUCCESS")
+                    .putLong("face_template_last_success_epoch_ms", System.currentTimeMillis())
+                    .putString("face_template_last_result", if (facePolicyEnabled) "SUCCESS" else "DISABLED")
                     .apply()
             } catch (error: Exception) {
+                applicationContext.getSharedPreferences(
+                    "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
+                ).edit()
+                    .putString("face_template_last_result", "FAILED")
+                    .putString("face_template_last_error", error.localizedMessage.orEmpty().take(300))
+                    .apply()
+                return Result.retry()
+            }
+        } else if (role == "teacher") {
+            // Missing or revoked biometric claims must immediately remove cached templates.
+            db.deleteAllFaceTemplates()
+            SecureFaceTemplateCrypto.deleteKey()
+            DeviceFaceTemplateEnvelopeCrypto.deleteThisDeviceKey()
+            applicationContext.getSharedPreferences(
+                "school_biometric_template_versions_${db.branchId}", Context.MODE_PRIVATE
+            ).edit().clear().apply()
+        }
+
                 applicationContext.getSharedPreferences(
                     "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
                 ).edit()
