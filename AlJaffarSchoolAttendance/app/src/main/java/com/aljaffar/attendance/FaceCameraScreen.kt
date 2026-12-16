@@ -139,7 +139,7 @@ fun FaceCameraScreen(
     var photoBusy by remember { mutableStateOf(false) }
     var marking by remember { mutableStateOf(false) }
     var reviewedAssignments by remember { mutableStateOf(false) }
-    var recognitionStatus by remember { mutableStateOf("Recognition has not run yet.") }
+    var recognitionStatus by remember { mutableStateOf("") }
     val faceEnabled = remember(refreshKey,db.branchId) { context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE).getBoolean("face_recognition_enabled",true) }
     var photoRequestId by remember { mutableIntStateOf(0) }
 
@@ -289,9 +289,9 @@ fun FaceCameraScreen(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(photoStatus)
-                Text("Detected faces: ${photoFaces.size}")
-                Text(recognitionStatus)
-                Text("Group photos are analyzed temporarily on this phone. Only pre-enrolled encrypted templates are used; no group photo is uploaded or retained.")
+                if(photoBitmap!=null || photoBusy) Text("Detected faces: ${photoFaces.size}")
+                if(recognitionStatus.isNotBlank()) Text(recognitionStatus)
+                Text("Photos are analyzed temporarily on this phone. Only pre-enrolled encrypted templates are used; no group photo is uploaded or retained.")
             }
         }
         if (photoBusy) Text("Analyzing photo…")
@@ -472,6 +472,7 @@ fun FaceCameraScreen(
                         photoAssignments.clear()
                         reviewedAssignments=false
                         recognitionStatus=""
+                        cameraError=""
                         photoStatus="Capturing live camera frame and analyzing faces…"
                         scope.launch {
                             val detector=FaceDetection.getClient(
