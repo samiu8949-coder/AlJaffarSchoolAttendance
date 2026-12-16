@@ -50,6 +50,6 @@ fun FaceModelFoundationPage() {
         Text("School authorization and privacy", fontWeight = FontWeight.Bold)
         Text("Only the School Admin can enable or disable the school biometric feature in Settings. Teachers do not grant themselves biometric permission. The school remains responsible for its records, notices, applicable permissions and lawful use of student biometric data.")
         Text("Current technical limitation", fontWeight = FontWeight.Bold)
-        Text("Recognition is performed locally when a photo is captured or selected for analysis; live preview face boxes do not identify people. High-confidence unique matches can be processed by the attendance workflow, while ambiguous and unknown faces are kept for review. Model accuracy, liveness protection and multi-device behavior still require real-phone validation.")
+        Text("Recognition runs locally on selected group photos and on connected RTSP CCTV streams. CCTV mode samples video frames automatically and requires the monitoring page to remain open with the phone awake and connected to the camera network. It does not require a person to press Capture for each student. Two consecutive identity matches are required before automatic attendance; unknown and ambiguous faces are skipped. Model accuracy, liveness protection and multi-device behavior still require real-phone validation.")
     }
 }
