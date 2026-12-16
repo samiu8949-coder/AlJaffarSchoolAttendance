@@ -209,6 +209,9 @@ fun CctvAutoAttendancePage(
                     val faces = detector.process(InputImage.fromBitmap(frame, 0)).await()
                     val rectangles = faces.map { Rect(it.boundingBox) }
                     val matched = linkedSetOf<Long>()
+                    var invalidCrops = 0
+                    var ambiguousFaces = 0
+                    var unknownFaces = 0
                     for (faceRect in rectangles) {
                         val px = (faceRect.width() * 0.20f).toInt().coerceAtLeast(8)
                         val py = (faceRect.height() * 0.25f).toInt().coerceAtLeast(8)
@@ -219,8 +222,15 @@ fun CctvAutoAttendancePage(
                         if (embedding != null) {
                             try {
                                 val result = matcher.match(embedding, templates)
-                                if (result.status == MatchStatus.MATCHED && result.studentId != null) matched.add(result.studentId)
+                                when (result.status) {
+                                    MatchStatus.MATCHED -> result.studentId?.let { matched.add(it) }
+                                    MatchStatus.AMBIGUOUS -> ambiguousFaces++
+                                    MatchStatus.UNKNOWN -> unknownFaces++
+                                    MatchStatus.INVALID_EMBEDDING, MatchStatus.NO_CONSENT -> invalidCrops++
+                                }
                             } finally { embedding.fill(0f) }
+                        } else {
+                            invalidCrops++
                         }
                     }
                     // Require the same identity in two consecutive sampled frames before writing attendance.
@@ -242,7 +252,9 @@ fun CctvAutoAttendancePage(
                         }
                         status = "CCTV active: $saved new attendance record(s) saved. Uncertain faces are skipped."
                     } else {
-                        if (rectangles.isNotEmpty()) status = "CCTV active: ${rectangles.size} face(s) detected; only identities confirmed in two consecutive frames are marked."
+                        if (rectangles.isNotEmpty()) {
+                            status = "CCTV active: ${rectangles.size} face(s) detected; ${matched.size} possible identity match(es), ${ambiguousFaces} ambiguous, ${unknownFaces} unknown, ${invalidCrops} crop/model issue(s). Two consecutive frames are required. ${if (invalidCrops > 0) model.lastDiagnostic else "No new confident identity match."}"
+                        }
                     }
                 } catch (error: Exception) {
                     status = "Frame analysis issue: ${error.localizedMessage ?: error.javaClass.simpleName}"
