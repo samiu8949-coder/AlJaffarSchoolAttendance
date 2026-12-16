@@ -304,7 +304,12 @@ fun FaceCameraScreen(
                             requestSchoolCloudSync(context)
                             onAttendanceMarked()
                         }
-                        recognitionStatus = "Automatic attendance: $autoMarked student(s) marked Present. $unresolved unknown/ambiguous face(s); $uploadedSnapshots snapshot(s) sent for Admin review. School Admin can verify and correct attendance after cutoff."
+                        val failedEmbeddings = matches.count { it.second.status == MatchStatus.INVALID_EMBEDDING }
+                        recognitionStatus = buildString {
+                            append("Automatic attendance: $autoMarked student(s) marked Present. $unresolved unknown/ambiguous face(s); $uploadedSnapshots snapshot(s) sent for Admin review.")
+                            if (failedEmbeddings > 0) append(" $failedEmbeddings face crop(s) could not be processed. Model diagnostic: ${model.lastDiagnostic}")
+                            append(" School Admin can verify and correct attendance after cutoff.")
+                        }
                         photoStatus = "Recognition finished on this phone. Unknown or uncertain faces were left unassigned."
                         }
                     }
@@ -349,7 +354,7 @@ fun FaceCameraScreen(
         Text("${enrollmentStudents.size} active student(s) are eligible under the School Admin biometric setting. No individual guardian-consent record is required.",fontSize=12.sp,color=Color.Gray)
         Text("This phone currently has ${students.size} active roster student(s) and ${db.faceTemplateCount()} locally stored face template(s). If the template count is zero, use Settings > Face Enroll on this phone.",fontSize=12.sp,color=Color.Gray)
         Button(
-            onClick = { photoPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/*")) },
+            onClick = { photoPicker.launch(arrayOf("image/*")) },
             enabled = !photoBusy && !marking,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Select Group Photo for Manual Review") }
