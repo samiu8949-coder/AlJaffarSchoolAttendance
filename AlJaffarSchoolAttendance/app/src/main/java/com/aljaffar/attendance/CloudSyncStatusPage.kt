@@ -15,10 +15,15 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.launch
 
 @Composable
 fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = -1L) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val biometricMetadata = remember(db.branchId) { context.getSharedPreferences("school_sync_metadata_${db.branchId}", android.content.Context.MODE_PRIVATE) }
+    var adminPolicyEnabled by remember(db.branchId) { mutableStateOf(biometricMetadata.getBoolean("biometric_policy_enabled", false)) }
+    var policySaving by remember { mutableStateOf(false) }
     val branchName = remember(db.branchId) { SchoolBranchRegistry.all(context).firstOrNull { it.id == db.branchId }?.name ?: db.branchId }
     val allowedGrade = remember(role, teacherId) { if (role == "Teacher") db.teacherAssignedGrade(teacherId) else null }
     var refresh by remember { mutableIntStateOf(0) }
@@ -98,6 +103,30 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
         }
     }
 
+    LaunchedEffect(claimsReady, trustedSchoolId, role, db.branchId) {
+        if (claimsReady && role == "Admin" && trustedSchoolId.isNotBlank()) {
+            runCatching { CloudSchoolRepository().fetchBiometricPolicyForAdmin(trustedSchoolId) }
+                .onSuccess { enabled ->
+                    if (enabled != null) {
+                        adminPolicyEnabled = enabled
+                        biometricMetadata.edit()
+                            .putBoolean("biometric_policy_enabled", enabled)
+                            .putLong("biometric_policy_last_success_epoch_ms", System.currentTimeMillis())
+                            .apply()
+                        context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE)
+                            .edit().putBoolean("face_recognition_enabled", enabled).apply()
+                        refresh++
+                    } else {
+                        adminPolicyEnabled = false
+                        biometricMetadata.edit().putBoolean("biometric_policy_enabled", false).apply()
+                    }
+                }
+                .onFailure { error ->
+                    actionMessage = "Could not read the published School Admin policy: ${error.localizedMessage ?: "Firestore access or network error"}"
+                }
+        }
+    }
+
     DisposableEffect(claimsReady, trustedSchoolId, role, db.branchId) {
         var studentListener: com.google.firebase.firestore.ListenerRegistration? = null
         var attendanceListener: com.google.firebase.firestore.ListenerRegistration? = null
@@ -148,7 +177,6 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                 Text("Pending sync records: $pending")
                 Text("Failed sync records: $failed")
                 Text("Last student roster download: $lastRosterSyncText")
-                Text("Legacy guardian-consent sync: Not used for biometric authorization")
                 Text("Biometric authorization source: School Admin policy")
                 Text("School Admin face-recognition policy: ${if(biometricSyncState[0] == "true") "ENABLED" else "DISABLED / NOT RECEIVED"}")
                 Text("Last Admin policy sync: ${biometricSyncState[1]}")
@@ -161,6 +189,48 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                     else "Cloud upload is safely gated until valid trusted claims are available.",
                     fontWeight = FontWeight.SemiBold
                 )
+            }
+        }
+        if (role == "Admin" && claimsReady && trustedSchoolId.isNotBlank()) {
+            Card {
+                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("School Face Recognition Policy", fontWeight = FontWeight.Bold)
+                        Text("This is the central school-wide switch. Teachers can recognize faces only while this Admin policy is enabled and freshly synchronized.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (adminPolicyEnabled) "School policy: ENABLED" else "School policy: DISABLED", fontWeight = FontWeight.SemiBold, color = if (adminPolicyEnabled) Color(0xFF16834A) else Color(0xFFB45309))
+                    }
+                    Switch(
+                        checked = adminPolicyEnabled,
+                        enabled = !policySaving && claimsReady,
+                        onCheckedChange = { enabled ->
+                            val previous = adminPolicyEnabled
+                            adminPolicyEnabled = enabled
+                            policySaving = true
+                            actionMessage = "Publishing School Admin policy to Firebase…"
+                            scope.launch {
+                                runCatching { CloudSchoolRepository().syncBiometricPolicy(trustedSchoolId, enabled) }
+                                    .onSuccess {
+                                        val now = System.currentTimeMillis()
+                                        biometricMetadata.edit()
+                                            .putBoolean("biometric_policy_enabled", enabled)
+                                            .putLong("biometric_policy_last_success_epoch_ms", now)
+                                            .apply()
+                                        context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE)
+                                            .edit().putBoolean("face_recognition_enabled", enabled).apply()
+                                        context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE)
+                                            .edit().putBoolean("face_recognition_enabled", enabled).apply()
+                                        actionMessage = "School-wide face-recognition policy successfully published to Firebase."
+                                        refresh++
+                                    }
+                                    .onFailure { error ->
+                                        adminPolicyEnabled = previous
+                                        actionMessage = "Policy was not changed: ${error.localizedMessage ?: "Firebase write failed"}"
+                                    }
+                                policySaving = false
+                            }
+                        }
+                    )
+                }
             }
         }
         if (role == "Admin" && claimsReady && trustedSchoolId.isNotBlank()) {
@@ -247,7 +317,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
         else Text("This screen shows and retries only this teacher's assigned-class attendance queue. The teacher cannot upload another class or change Admin-only student-directory settings.")
         Text("Every registered branch has its own SQLite database and isolated Firestore tenant. Admin and Teacher sync jobs are branch-scoped; teachers receive only their trusted assigned classes. Admin reports can download the selected branch history, while Teacher reports fetch assigned-class history (up to 366 days per request). Attendance conflicts stay inside the same branch tenant. PDF/Excel reports use only the selected branch database and never combine other branches. Firebase deployment and physical multi-device verification are still required.")
         Text("Privacy boundary", fontWeight = FontWeight.Bold)
-        Text("Student photos, teacher photos, biometric templates and face images are not included in this attendance sync queue. Individual guardian-consent records are not an app authorization dependency.")
+        Text("Student photos, teacher photos, biometric templates and face images are not included in this attendance sync queue. The School Admin policy is the only authorization source for face recognition.")
         Text("Production setup still required", fontWeight = FontWeight.Bold)
         listOf(
             "Add the real google-services.json locally; do not commit it to GitHub",
