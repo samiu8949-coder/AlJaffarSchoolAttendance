@@ -56,26 +56,6 @@ service cloud.firestore {
         && request.auth.token.classIds.size() <= 30;
     }
 
-    function validFaceConsent(data) {
-      return data.keys().hasOnly([
-          'registrationNumber', 'className', 'guardianName', 'relationship',
-          'consentStatus', 'recordedAt', 'updatedBy', 'schemaVersion'
-        ])
-        && data.registrationNumber is string
-        && data.registrationNumber.matches('^[A-Za-z0-9_-]{1,100}$')
-        && data.className is string
-        && data.className.size() > 0 && data.className.size() <= 80
-        && data.guardianName is string
-        && data.guardianName.size() > 0 && data.guardianName.size() <= 200
-        && data.relationship is string
-        && data.relationship.size() > 0 && data.relationship.size() <= 80
-        && data.consentStatus in ['CONSENTED', 'WITHDRAWN']
-        && data.recordedAt is string
-        && data.recordedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$')
-        && data.updatedBy == request.auth.uid
-        && data.schemaVersion == 1;
-    }
-
     function validBiometricDevice(data, deviceId) {
       return data.keys().hasOnly([
           'uid', 'deviceId', 'publicKey', 'classIds', 'updatedAt',
@@ -250,17 +230,6 @@ service cloud.firestore {
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.updatedAt is timestamp
           && request.resource.data.schemaVersion == 1;
-        allow delete: if biometricAdmin(schoolId);
-      }
-
-      match /faceConsents/{consentId} {
-        allow read: if biometricAdmin(schoolId)
-          || (biometricTeacher(schoolId)
-              && resource.data.className is string
-              && resource.data.className in request.auth.token.classIds);
-        allow create, update: if biometricAdmin(schoolId)
-          && validFaceConsent(request.resource.data)
-          && consentId == 'consent-' + request.resource.data.registrationNumber;
         allow delete: if biometricAdmin(schoolId);
       }
 
