@@ -131,7 +131,7 @@ fun FaceCameraScreen(
     var faceCount by remember { mutableIntStateOf(0) }
     var recognizedCount by remember { mutableIntStateOf(0) }
     var unrecognizedCount by remember { mutableIntStateOf(0) }
-    val sessionRecognizedStudentIds = remember { mutableStateSetOf<Long>() }
+    val sessionRecognizedStudentIds = remember { mutableStateMapOf<Long, Boolean>() }
     var useFrontCamera by remember { mutableStateOf(false) }
     var photoStatus by remember { mutableStateOf("No photo selected.") }
     var cameraError by remember { mutableStateOf("") }
@@ -575,7 +575,7 @@ fun FaceCameraScreen(
                                         }
                                         templates.forEach { it.embedding.fill(0f) }
                                         val recognised=photoAssignments.size
-                                        photoAssignments.values.forEach { sessionRecognizedStudentIds.add(it) }
+                                        photoAssignments.values.forEach { sessionRecognizedStudentIds[it] = true }
                                         val unresolved=rects.size-recognised
                                         var uploadedSnapshots=0
                                         runCatching { flushPendingUnrecognizedFaceSnapshots(context,db.branchId) }
