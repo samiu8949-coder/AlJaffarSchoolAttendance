@@ -1440,7 +1440,14 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
             studentNames[id]=row.first
         }
         val day=pakistanDateTime("yyyy-MM-dd")
+        if(isSchoolClosed(day)) return 0
         val now=pakistanDateTime("yyyy-MM-dd HH:mm:ss")
+        val cutoffPrefs=context.getSharedPreferences("school_notification_settings",Context.MODE_PRIVATE)
+        val cutoffHour=cutoffPrefs.getInt("attendance_cutoff_hour",9)
+        val cutoffMinute=cutoffPrefs.getInt("attendance_cutoff_minute",0)
+        val karachiNow=java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Karachi"))
+        val currentMinutes=karachiNow.get(java.util.Calendar.HOUR_OF_DAY)*60+karachiNow.get(java.util.Calendar.MINUTE)
+        val attendanceStatus=if(currentMinutes>=cutoffHour*60+cutoffMinute) "Late" else "Present"
         val database=writableDatabase
         database.beginTransaction()
         try {
@@ -1450,7 +1457,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
                     arrayOf(id.toString(),day)
                 ).use { if(it.moveToFirst()) it.getString(0) ?: "Not marked" else "Not marked" }
                 val values=ContentValues().apply {
-                    put("student_id",id);put("day",day);put("status","Present");put("marked_at",now)
+                    put("student_id",id);put("day",day);put("status",attendanceStatus);put("marked_at",now)
                 }
                 check(database.insertWithOnConflict("attendance",null,values,SQLiteDatabase.CONFLICT_REPLACE)!=-1L) {
                     "Could not save group-photo attendance."
@@ -1464,10 +1471,10 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
                 check(database.insertWithOnConflict("sync_outbox",null,outbox,SQLiteDatabase.CONFLICT_REPLACE)!=-1L) {
                     "Could not queue group-photo attendance for cloud sync."
                 }
-                if(old!="Present") {
+                if(old!=attendanceStatus) {
                     val audit=ContentValues().apply {
                         put("student_id",id);put("student_name",studentNames[id] ?: "")
-                        put("day",day);put("old_status",old);put("new_status","Present")
+                        put("day",day);put("old_status",old);put("new_status",attendanceStatus)
                         put("changed_at",now);put("actor_role","${actorRole} (automatic face recognition)")
                         if(teacherId!=null) put("teacher_id",teacherId)
                     }
