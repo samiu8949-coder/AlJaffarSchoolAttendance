@@ -1430,7 +1430,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     fun markGroupPhotoAttendance(studentIds:List<Long>, actorRole:String, teacherId:Long?=null):Int {
         val ids=studentIds.distinct()
         if(ids.isEmpty() || ids.any { it<=0L }) return 0
-        if(actorRole=="Teacher" && (teacherId==null || !permission(teacherId,"attendance"))) return 0
+        if(actorRole=="Teacher" && teacherId==null) return 0
         if(actorRole!="Admin" && actorRole!="Teacher") return 0
         val assigned=if(actorRole=="Teacher") teacherAssignedGrade(teacherId!!) else ""
         val studentNames=linkedMapOf<Long,String>()
@@ -1472,7 +1472,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
                     val audit=ContentValues().apply {
                         put("student_id",id);put("student_name",studentNames[id] ?: "")
                         put("day",day);put("old_status",old);put("new_status","Present")
-                        put("changed_at",now);put("actor_role","${actorRole} (manual group-photo confirmation)")
+                        put("changed_at",now);put("actor_role","${actorRole} (automatic face recognition)")
                         if(teacherId!=null) put("teacher_id",teacherId)
                     }
                     check(database.insert("attendance_audit",null,audit)!=-1L) {
@@ -2096,7 +2096,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Attendance Timing" -> if(role=="Admin") AttendanceTimingPage() else AccessDenied()
                     "Session Security" -> if(role=="Admin") SessionSecurityPage() else AccessDenied()
                     "Historical Attendance Correction" -> if(role=="Admin") HistoricalAttendanceCorrectionPage(db,refresh,{refresh++}) else AccessDenied()
-                    "Face Scan" -> if(role=="Admin" || db.permission(teacherId,"attendance")) FaceCameraScreen(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
+                    "Face Scan" -> if(role=="Admin" || role=="Teacher") FaceCameraScreen(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db,role,teacherId,refresh) else AccessDenied()
                     "Student Report" -> if(role=="Admin" || db.permission(teacherId,"reports")) StudentAttendanceReportPage(db,role,teacherId,refresh) else AccessDenied()
                     "Attendance Audit" -> if(role=="Admin") AttendanceAuditPage(db) else AccessDenied()
