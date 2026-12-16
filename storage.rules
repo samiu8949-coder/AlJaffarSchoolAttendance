@@ -23,7 +23,15 @@ service firebase.storage {
     match /schools/{schoolId}/unrecognizedFaceSnapshots/{fileName} {
       allow read: if schoolAdmin(schoolId);
       allow create: if biometricTeacher(schoolId)
-        && fileName.matches('^[a-f0-9]{32}\\.jpg    match /schools/{schoolId}/studentPhotos/{studentId}/{fileName} {
+        && fileName.matches('^[a-f0-9]{32}[.]jpg$')
+        && request.resource.size > 0
+        && request.resource.size < 4 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
+      allow update: if false;
+      allow delete: if schoolAdmin(schoolId);
+    }
+
+    match /schools/{schoolId}/studentPhotos/{studentId}/{fileName} {
       allow read: if schoolAdmin(schoolId);
       // Admin may delete a photo for privacy/cleanup, or upload a bounded image.
       allow write: if schoolAdmin(schoolId)
