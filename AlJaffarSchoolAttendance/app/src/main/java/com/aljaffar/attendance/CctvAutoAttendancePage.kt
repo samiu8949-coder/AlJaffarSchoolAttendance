@@ -250,6 +250,7 @@ fun CctvAutoAttendancePage(
                         recognizedCount = recognizedToday.size
                         lastRecognized = students.filter { it.id in uniqueNewIds }.joinToString(", ") { it.name }.ifBlank { "Recognized student" }
                         if (saved > 0) {
+                            db.recordRecognizedSchoolEntries(uniqueNewIds, "CCTV_RTSP")
                             requestSchoolCloudSync(context)
                             onAttendanceMarked()
                         }
