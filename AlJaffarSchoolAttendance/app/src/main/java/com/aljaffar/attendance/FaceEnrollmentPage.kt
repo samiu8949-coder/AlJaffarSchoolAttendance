@@ -97,8 +97,10 @@ fun FaceEnrollmentPage(db: SchoolDb) {
                     students.forEach { student ->
                         DropdownMenuItem(text = { Text("${student.name} • ${student.grade}") }, onClick = {
                             selectedId = student.id
+                            guardianName = ""
+                            consentReference = ""
                             expanded = false
-                            status = "Student changed. School Admin authorization applies to this enrollment."
+                            status = "Student changed. Check that this student's signed guardian consent is recorded before enrollment."
                         })
                     }
                 }
@@ -106,7 +108,13 @@ fun FaceEnrollmentPage(db: SchoolDb) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("School Admin permission: ENABLED")
-                    Text(if (db.encryptedFaceTemplate(selectedId) != null) "This phone already has an encrypted template for this student." else "No template is enrolled for this student on this phone.")
+                    Text(
+                        when {
+                            db.encryptedFaceTemplate(selectedId) != null && guardianConsentRecorded -> "This phone already has an encrypted template for this student."
+                            db.encryptedFaceTemplate(selectedId) != null -> "An old encrypted template exists but is blocked until guardian consent is recorded again."
+                            else -> "No template is enrolled for this student on this phone."
+                        }
+                    )
                     Text("Templates on this phone: $count")
                 }
             }
