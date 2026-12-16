@@ -14,6 +14,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -34,8 +35,11 @@ fun FaceEnrollmentPage(db: SchoolDb) {
     var expanded by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Select an active student and choose one clear individual photo. School Admin permission must be enabled in Settings.") }
+    var status by remember { mutableStateOf("Select a student. Record the guardian signed permission before enrolling any face template.") }
+    var guardianName by remember { mutableStateOf("") }
+    var consentReference by remember { mutableStateOf("") }
     val selected = students.firstOrNull { it.id == selectedId }
+    val guardianConsentRecorded = remember(refresh, selectedId) { selectedId > 0L && db.hasFaceConsent(selectedId) }
     val biometricPrefs = remember { context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE) }
     val branchBiometricPrefs = remember(db.branchId) { context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE) }
     val schoolPermission = remember(refresh, db.branchId) {
@@ -63,7 +67,7 @@ fun FaceEnrollmentPage(db: SchoolDb) {
                     } finally {
                         embedding.fill(0f)
                     }
-                    check(saved) { "Template could not be encrypted or saved. Confirm that the student is active and School Admin permission is enabled." }
+                    check(saved) { "Template could not be encrypted or saved. Confirm active student status, Admin policy and recorded guardian consent." }
                     refresh++
                     status = "Enrollment saved on this phone. Only an encrypted 128-value face template is stored; the original image was not copied into app storage."
                 } catch (error: Exception) {
@@ -108,10 +112,38 @@ fun FaceEnrollmentPage(db: SchoolDb) {
             }
             Button(
                 onClick = { picker.launch(arrayOf("image/*")) },
-                enabled = !busy && schoolPermission && selectedId > 0L,
+                enabled = !busy && schoolPermission && selectedId > 0L && guardianConsentRecorded,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (busy) "Enrolling…" else "Choose Individual Reference Photo") }
-            val studentsWithPhotos = students.filter { it.photoUri.isNotBlank() }
+            Text("Guardian permission is required for every student. Record the signed school consent form below; keep the original form in the school records.")
+            OutlinedTextField(guardianName, { guardianName = it }, label = { Text("Parent / guardian name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(consentReference, { consentReference = it }, label = { Text("Signed consent form / register reference") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            if (guardianConsentRecorded) {
+                Text("Guardian consent: RECORDED. Face enrollment is allowed while School Admin biometric policy is enabled.")
+                OutlinedButton(
+                    onClick = {
+                        db.revokeFaceConsent(selectedId)
+                        refresh++
+                        status = "Guardian permission revoked. This student face template was deleted."
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Revoke Guardian Consent and Delete Face Template") }
+            } else {
+                Text("Guardian consent: NOT RECORDED. Face enrollment and automatic recognition are blocked.")
+                Button(
+                    onClick = {
+                        val saved = db.recordFaceConsent(selectedId, guardianName, "PAPER_FORM", consentReference)
+                        if (saved) {
+                            refresh++
+                            status = "Guardian consent recorded. Ensure the signed paper form is retained by the school."
+                        } else status = "Could not record consent. Enter the guardian name and signed-form/register reference."
+                    },
+                    enabled = !busy && selectedId > 0L && guardianName.isNotBlank() && consentReference.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Record Signed Guardian Consent") }
+            }
+            val studentsWithPhotos = students.filter { it.photoUri.isNotBlank() && db.hasFaceConsent(it.id) }
             OutlinedButton(
                 onClick = {
                     busy = true
@@ -146,8 +178,8 @@ fun FaceEnrollmentPage(db: SchoolDb) {
                 },
                 enabled = !busy && schoolPermission && studentsWithPhotos.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "Processing student photos…" else "Build Templates from Existing Student Photos (${studentsWithPhotos.size})") }
-            Text("This uses photos already saved in student profiles. It does not take a camera picture or upload photos. Profile photos with no face, multiple faces or poor quality are skipped.")
+            ) { Text(if (busy) "Processing student photos…" else "Build Templates from Consented Student Photos (${studentsWithPhotos.size})") }
+            Text("This uses existing student profile photos only when guardian consent is recorded. No camera capture or photo upload is required. Photos with no face, multiple faces or poor quality are skipped.")
         }
         Text(status)
         Text("Authorization: School Admin enables or disables face recognition for the school. The teacher must review every suggested identity before attendance is saved.")
