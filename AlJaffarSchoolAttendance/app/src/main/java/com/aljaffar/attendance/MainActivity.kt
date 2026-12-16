@@ -1599,8 +1599,8 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
             // WorkManager cannot both report the same students as newly auto-marked.
             val ids=mutableListOf<Long>()
             database.rawQuery(
-                "SELECT id FROM students WHERE active=1 AND id NOT IN (SELECT student_id FROM attendance WHERE day=?)",
-                arrayOf(day)
+                "SELECT id FROM students WHERE active=1 AND id NOT IN (SELECT student_id FROM attendance WHERE day=?) AND id NOT IN (SELECT student_id FROM student_leave_requests WHERE state='APPROVED' AND start_day<=? AND end_day>=?)",
+                arrayOf(day,day,day)
             ).use { cursor -> while(cursor.moveToNext()) ids.add(cursor.getLong(0)) }
             ids.forEach { id ->
                 val values=ContentValues().apply {
