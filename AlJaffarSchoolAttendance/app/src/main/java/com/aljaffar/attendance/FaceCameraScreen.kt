@@ -292,26 +292,13 @@ fun FaceCameraScreen(
                                 } finally { crop.recycle() }
                             }
                         }
-                        val autoMarked = if (recognized > 0) {
-                            withContext(Dispatchers.IO) {
-                                db.markGroupPhotoAttendance(
-                                    photoAssignments.values.toList(),
-                                    role,
-                                    if (role == "Teacher") teacherId else null
-                                )
-                            }
-                        } else 0
-                        if (autoMarked > 0) {
-                            requestSchoolCloudSync(context)
-                            onAttendanceMarked()
-                        }
                         val failedEmbeddings = matches.count { it.second.status == MatchStatus.INVALID_EMBEDDING }
                         recognitionStatus = buildString {
-                            append("Automatic attendance: $autoMarked student(s) marked Present. $unresolved unknown/ambiguous face(s); $uploadedSnapshots snapshot(s) sent for Admin review.")
+                            append("Recognition suggestions: $recognized possible student match(es). $unresolved unknown/ambiguous face(s); $uploadedSnapshots snapshot(s) sent for Admin review.")
                             if (failedEmbeddings > 0) append(" $failedEmbeddings face crop(s) could not be processed. Model diagnostic: ${model.lastDiagnostic}")
-                            append(" School Admin can verify and correct attendance after cutoff.")
+                            append(" Review the names below and confirm before attendance is saved.")
                         }
-                        photoStatus = "Recognition finished on this phone. Unknown or uncertain faces were left unassigned."
+                        photoStatus = "Recognition finished. No attendance was saved yet; review the suggested names and confirm them below."
                         }
                     }
                 } catch (error: Exception) {
@@ -490,6 +477,8 @@ fun FaceCameraScreen(
                     check(count==selectedIds.size) {
                         "Attendance was not saved. Check that selected students are active and within the teacher's assigned class."
                     }
+                    db.recordRecognizedSchoolEntries(selectedIds, "GROUP_PHOTO")
+                    requestSchoolCloudSync(context)
                     photoFaces = emptyList()
                     photoBitmap?.recycle()
                     photoBitmap = null
