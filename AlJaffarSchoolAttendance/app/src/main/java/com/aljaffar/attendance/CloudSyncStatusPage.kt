@@ -192,13 +192,14 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                 )
             }
         }
-        if (role == "Admin" && claimsReady && trustedSchoolId.isNotBlank()) {
+        if (role == "Admin") {
             Card {
                 Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("School Face Recognition Policy", fontWeight = FontWeight.Bold)
                         Text("This is the central school-wide switch. Teachers can recognize faces only while this Admin policy is enabled and freshly synchronized.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(if (adminPolicyEnabled) "School policy: ENABLED" else "School policy: DISABLED", fontWeight = FontWeight.SemiBold, color = if (adminPolicyEnabled) Color(0xFF16834A) else Color(0xFFB45309))
+                        Text(if (claimsReady && trustedSchoolId.isNotBlank()) "Admin authorization verified for $trustedSchoolId." else "Switch is visible, but activation is locked until trusted Admin claims and school ID are verified.", fontSize = 12.sp, color = if (claimsReady && trustedSchoolId.isNotBlank()) Color(0xFF16834A) else Color(0xFFB45309))
+                        Text(if (adminPolicyEnabled) "School policy: ENABLED" else "School policy: DISABLED / NOT PUBLISHED", fontWeight = FontWeight.SemiBold, color = if (adminPolicyEnabled) Color(0xFF16834A) else Color(0xFFB45309))
                     }
                     Switch(
                         checked = adminPolicyEnabled,
