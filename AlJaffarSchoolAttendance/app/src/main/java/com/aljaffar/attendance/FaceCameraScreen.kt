@@ -193,10 +193,10 @@ fun FaceCameraScreen(
                         val policySyncPrefs = context.getSharedPreferences(
                             "school_sync_metadata_${db.branchId}", android.content.Context.MODE_PRIVATE
                         )
-                        val policyAt = consentSyncPrefs.getLong("biometric_policy_last_success_epoch_ms", 0L)
+                        val policyAt = policySyncPrefs.getLong("biometric_policy_last_success_epoch_ms", 0L)
                         val policyFresh = policyAt > 0L &&
                             System.currentTimeMillis() - policyAt <= 30L * 60L * 1000L
-                        val centralPolicyEnabled = consentSyncPrefs.getBoolean("biometric_policy_enabled", false) &&
+                        val centralPolicyEnabled = policySyncPrefs.getBoolean("biometric_policy_enabled", false) &&
                             context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE)
                                 .getBoolean("face_recognition_enabled", false)
                         val teacherRecognitionAllowed = role != "Teacher" || (policyFresh && centralPolicyEnabled)
