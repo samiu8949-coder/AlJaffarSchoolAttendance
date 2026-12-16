@@ -8,8 +8,58 @@ service firebase.storage {
         && request.auth.token.cloudSyncEnabled == true;
     }
 
-    // Student/teacher photos are restricted to school admins until class-scoped
-    // photo authorization is implemented. Biometric data is never stored here.
+    function biometricTeacher(schoolId) {
+      return request.auth != null
+        && request.auth.token.schoolId == schoolId
+        && request.auth.token.role == 'teacher'
+        && request.auth.token.cloudSyncEnabled == true
+        && request.auth.token.biometricSyncEnabled == true
+        && request.auth.token.classIds is list
+        && request.auth.token.classIds.size() > 0;
+    }
+
+    // Unrecognized face crops are temporary review images, not face templates.
+    // Teachers may upload only; only the School Admin can read or delete them.
+    match /schools/{schoolId}/unrecognizedFaceSnapshots/{fileName} {
+      allow read: if schoolAdmin(schoolId);
+      allow create: if biometricTeacher(schoolId)
+        && fileName.matches('^[a-f0-9]{32}\\.jpg    match /schools/{schoolId}/studentPhotos/{studentId}/{fileName} {
+      allow read: if schoolAdmin(schoolId);
+      // Admin may delete a photo for privacy/cleanup, or upload a bounded image.
+      allow write: if schoolAdmin(schoolId)
+        && (request.resource == null
+          || (request.resource.size > 0
+            && request.resource.size < 5 * 1024 * 1024
+            && request.resource.contentType.matches('image/(jpeg|png|webp)')));
+    }
+
+    match /schools/{schoolId}/teacherPhotos/{teacherId}/{fileName} {
+      allow read: if schoolAdmin(schoolId);
+      // Admin may delete a photo for privacy/cleanup, or upload a bounded image.
+      allow write: if schoolAdmin(schoolId)
+        && (request.resource == null
+          || (request.resource.size > 0
+            && request.resource.size < 5 * 1024 * 1024
+            && request.resource.contentType.matches('image/(jpeg|png|webp)')));
+    }
+
+    match /schools/{schoolId}/faceData/{fileName} {
+      allow read, write: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+})
+        && request.resource.size > 0
+        && request.resource.size < 4 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg';
+      allow update: if false;
+      allow delete: if schoolAdmin(schoolId);
+    }
+
+    // Student/teacher profile photos remain restricted to school admins.
     match /schools/{schoolId}/studentPhotos/{studentId}/{fileName} {
       allow read: if schoolAdmin(schoolId);
       // Admin may delete a photo for privacy/cleanup, or upload a bounded image.
