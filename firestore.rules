@@ -276,7 +276,7 @@ service cloud.firestore {
 
       match /unrecognizedFaceSnapshots/{snapshotId} {
         allow read, list: if schoolAdmin(schoolId);
-        allow create: if (biometricTeacher(schoolId) || biometricAdmin(schoolId))
+        allow create: if (biometricTeacher(schoolId) || schoolAdmin(schoolId))
           && request.resource.data.keys().hasOnly([
             'storagePath', 'uploadedBy', 'branchId', 'deviceLabel',
             'capturedAt', 'expiresAt', 'state', 'schemaVersion'
