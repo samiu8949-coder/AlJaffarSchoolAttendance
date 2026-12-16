@@ -53,6 +53,7 @@ fun FaceEnrollmentPage(db: SchoolDb) {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && selectedId > 0L) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val enrollmentStudentId = selectedId
             busy = true
             status = "Creating encrypted face template on this phone…"
