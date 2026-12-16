@@ -1999,6 +1999,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                                                             mustChangeTeacherPassword=false
                                                             page="Home"
                                                             loggedIn=true
+                                                            saveLoginChoice("Teacher",activeTeacher.loginUsername)
                                                             sessionPrefs.edit().putBoolean("session_active",true).remove("backgrounded_at").apply()
                                                             db.recordSessionActivity("LOGIN","Teacher",activeTeacher.loginUsername,"Trusted Firebase teacher sign-in and local profile sync")
                                                             requestSchoolCloudSync(context)
