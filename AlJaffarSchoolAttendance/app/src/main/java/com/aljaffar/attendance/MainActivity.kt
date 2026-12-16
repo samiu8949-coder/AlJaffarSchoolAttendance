@@ -294,7 +294,7 @@ data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val mar
 data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int,val late:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else (present+late)*100.0/markedDays }
 
-class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=if(branchId=="main") "aljaffar_school.db" else "aljaffar_branch_$branchId.db") : SQLiteOpenHelper(ctx.applicationContext, dbFileName, null, 20) {
+class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=if(branchId=="main") "aljaffar_school.db" else "aljaffar_branch_$branchId.db") : SQLiteOpenHelper(ctx.applicationContext, dbFileName, null, 21) {
     private val context: Context = ctx.applicationContext
     val photoDirectoryName:String = if(branchId=="main") "school_photos" else "school_photos_$branchId"
     override fun onConfigure(db: SQLiteDatabase) {
@@ -316,7 +316,6 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         db.execSQL("CREATE TABLE attendance_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, student_name TEXT, day TEXT, old_status TEXT, new_status TEXT, changed_at TEXT, actor_role TEXT, teacher_id INTEGER)")
         db.execSQL("CREATE TABLE admin_action_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', actor_role TEXT NOT NULL DEFAULT 'Admin', changed_at TEXT NOT NULL)")
         db.execSQL("CREATE TABLE session_activity(id INTEGER PRIMARY KEY AUTOINCREMENT, event TEXT NOT NULL, actor_role TEXT NOT NULL, username TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', changed_at TEXT NOT NULL)")
-        db.execSQL("CREATE TABLE face_consent(student_id INTEGER PRIMARY KEY, guardian_name TEXT NOT NULL, relationship TEXT NOT NULL, consent_status TEXT NOT NULL, recorded_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE face_templates(student_id INTEGER PRIMARY KEY, iv BLOB NOT NULL, encrypted_embedding BLOB NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL UNIQUE, student_id INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, marked_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
         db.execSQL("CREATE TABLE cloud_student_sync(student_id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, registration_number TEXT NOT NULL, synced_at TEXT NOT NULL)")
@@ -346,7 +345,6 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         if (oldVersion < 4) db.execSQL("ALTER TABLE students ADD COLUMN photo_uri TEXT")
         if (oldVersion < 5) db.execSQL("ALTER TABLE teachers ADD COLUMN photo_uri TEXT")
         if (oldVersion < 6) db.execSQL("CREATE TABLE attendance_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER, student_name TEXT, day TEXT, old_status TEXT, new_status TEXT, changed_at TEXT, actor_role TEXT)")
-        if (oldVersion < 7) db.execSQL("CREATE TABLE face_consent(student_id INTEGER PRIMARY KEY, guardian_name TEXT NOT NULL, relationship TEXT NOT NULL, consent_status TEXT NOT NULL, recorded_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         if (oldVersion < 8) db.execSQL("CREATE TABLE face_templates(student_id INTEGER PRIMARY KEY, iv BLOB NOT NULL, encrypted_embedding BLOB NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         if (oldVersion < 10) db.execSQL("ALTER TABLE attendance_audit ADD COLUMN teacher_id INTEGER")
         if (oldVersion < 11) db.execSQL("ALTER TABLE teachers ADD COLUMN password_change_required INTEGER NOT NULL DEFAULT 0")
@@ -362,6 +360,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         if (oldVersion < 17) db.execSQL("ALTER TABLE attendance_conflicts ADD COLUMN cloud_published INTEGER NOT NULL DEFAULT 0")
         if (oldVersion < 19) db.execSQL("CREATE TABLE IF NOT EXISTS admin_action_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', actor_role TEXT NOT NULL DEFAULT 'Admin', changed_at TEXT NOT NULL)")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
+        if (oldVersion < 21) db.execSQL("DROP TABLE IF EXISTS face_consent")
         createSchoolPerformanceIndexes(db)
     }
 
@@ -396,49 +395,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         }
         return out
     }
-    fun saveFaceConsent(studentId:Long, guardian:String, relationship:String, consent:Boolean):Boolean {
-        if(guardian.isBlank() || relationship.isBlank()) return false
-        val values=ContentValues().apply {
-            put("student_id",studentId);put("guardian_name",guardian.trim())
-            put("relationship",relationship.trim());put("consent_status",if(consent) "CONSENTED" else "WITHDRAWN")
-            put("recorded_at",pakistanDateTime("yyyy-MM-dd HH:mm:ss"))
-        }
-        val saved = writableDatabase.insertWithOnConflict("face_consent",null,values,SQLiteDatabase.CONFLICT_REPLACE) != -1L
-        if(saved && !consent) deleteFaceTemplate(studentId)
-        return saved
-    }
-    fun faceConsent(studentId:Long):Array<String>? {
-        readableDatabase.rawQuery("SELECT guardian_name,relationship,consent_status,recorded_at FROM face_consent WHERE student_id=?",arrayOf(studentId.toString())).use {
-            return if(it.moveToFirst()) arrayOf(it.getString(0),it.getString(1),it.getString(2),it.getString(3)) else null
-        }
-    }
-
-
-    /** Per-student guardian consent is not part of the school's biometric authorization policy. */
-    fun faceConsentSyncRecords():List<Map<String,Any>> = emptyList()
-
-    /**
-     * Backward-compatible receiver for legacy cloud consent documents.
-     * Individual consent metadata is intentionally ignored: online and offline
-     * biometric authorization is controlled only by the School Admin policy.
-     * In particular, a legacy WITHDRAWN row must never delete an enrolled template.
-     */
-    fun applyCloudFaceConsent(
-        registrationNumber:String,
-        guardian:String,
-        relationship:String,
-        consentStatus:String,
-        recordedAt:String
-    ):Boolean {
-        val registration=registrationNumber.trim().uppercase(Locale.US)
-        if(!registration.matches(Regex("[A-Za-z0-9_-]{1,100}")) ||
-            consentStatus !in setOf("CONSENTED","WITHDRAWN") ||
-            !recordedAt.matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}"))) return false
-        return readableDatabase.rawQuery(
-            "SELECT 1 FROM students WHERE active=1 AND upper(trim(reg))=? LIMIT 1",
-            arrayOf(registration)
-        ).use { it.moveToFirst() }
-    }
+    // Legacy guardian-consent storage is retired; School Admin policy is the sole biometric authority.
 
     fun saveEncryptedFaceTemplate(studentId:Long, iv:ByteArray, encrypted:ByteArray):Boolean {
         // Enrollment is authorized by the School Admin's biometric policy, not
@@ -2123,7 +2080,6 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Backup Status" -> if(role=="Admin") BackupStatusPage(db) else AccessDenied()
                     "Storage Health" -> if(role=="Admin") StorageHealthPage(db) else AccessDenied()
                     "Database Integrity" -> if(role=="Admin") DatabaseIntegrityPage(db) else AccessDenied()
-                    "Face Consent" -> if(role=="Admin") BiometricPrivacyPage(db) else AccessDenied()
                     "Face Enroll" -> if(role=="Admin") FaceEnrollmentPage(db) else AccessDenied()
                     "Biometric Privacy" -> if(role=="Admin") BiometricPrivacyPage(db) else AccessDenied()
                     "Face Model" -> if(role=="Admin") FaceModelFoundationPage() else AccessDenied()
@@ -2154,9 +2110,7 @@ fun SchoolApp(initialDb: SchoolDb) {
 fun SettingsHubPage(onNavigate:(String)->Unit) {
     val context = LocalContext.current
     val autoSavePrefs = remember { context.getSharedPreferences("camera_setup",android.content.Context.MODE_PRIVATE) }
-    val biometricPrefs = remember { context.getSharedPreferences("school_biometric_settings",android.content.Context.MODE_PRIVATE) }
     var autoTextSave by remember { mutableStateOf(autoSavePrefs.getBoolean("auto_text_save_enabled",true)) }
-    var faceRecognitionEnabled by remember { mutableStateOf(biometricPrefs.getBoolean("face_recognition_enabled",true)) }
     val groups = listOf(
         "School & Academic" to listOf(
             "School Calendar" to "School holidays, working days and calendar",
@@ -2172,7 +2126,6 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         ),
         "Notifications" to listOf(
             "Notifications" to "School notification preferences",
-            "Parent Notifications" to "Parent communication settings"
         ),
         "Backup & Security" to listOf(
             "Login Security" to "Review failed sign-ins and suspicious login patterns",
@@ -2204,22 +2157,10 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             }
         }
         Card(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().padding(14.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("School Face Recognition Authorization",fontWeight=FontWeight.SemiBold)
-                    Text("School Admin authorizes offline YuNet + SFace enrollment and recognition for active students. No individual guardian-consent record is required by the app; a teacher must review every suggested identity and confirm attendance.",fontSize=12.sp,color=Color.Gray)
-                    Text(if(faceRecognitionEnabled) "Enabled for authorized staff on this device" else "Disabled on this device",fontSize=12.sp,color=if(faceRecognitionEnabled) Green else Orange)
-                }
-                Switch(checked=faceRecognitionEnabled,onCheckedChange={ enabled ->
-                    faceRecognitionEnabled=enabled
-                    biometricPrefs.edit().putBoolean("face_recognition_enabled",enabled).apply()
-                    // Keep the school-level authorization consistent for every local branch.
-                    SchoolBranchRegistry.all(context).forEach { branch ->
-                        context.getSharedPreferences("school_biometric_settings_${branch.id}",Context.MODE_PRIVATE)
-                            .edit().putBoolean("face_recognition_enabled",enabled).apply()
-                    }
-                    requestSchoolCloudSync(context)
-                })
+            Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Text("School Face Recognition Policy",fontWeight=FontWeight.SemiBold)
+                Text("Only the trusted School Admin can publish the school-wide ON/OFF policy. Open Cloud Sync to update Firebase; staff devices follow the latest verified policy.",fontSize=12.sp,color=Color.Gray)
+                OutlinedButton(onClick={ onNavigate("Cloud Sync") },modifier=Modifier.fillMaxWidth()) { Text("Manage School Policy in Cloud Sync") }
             }
         }
         groups.forEach { (heading,items) ->
@@ -2237,7 +2178,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                                     "Branches"->Icons.Default.Business
                                     "Attendance Timing"->Icons.Default.Schedule
                                     "Camera Configuration"->Icons.Default.Videocam
-                                    "Notifications","Parent Notifications"->Icons.Default.Notifications
+                                    "Notifications"->Icons.Default.Notifications
                                     "Login Security"->Icons.Default.Warning
                                     "Session Activity"->Icons.Default.History
                                     "Session Security"->Icons.Default.Lock
