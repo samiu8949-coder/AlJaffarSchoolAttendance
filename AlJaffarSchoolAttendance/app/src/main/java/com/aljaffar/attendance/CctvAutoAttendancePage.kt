@@ -1,6 +1,7 @@
 package com.aljaffar.attendance
 
 import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
 import android.graphics.Rect
 import android.net.Uri
 import android.view.TextureView
@@ -26,7 +27,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.rtsp.RtspMediaSource
-import androidx.media3.ui.PlayerView
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
@@ -77,7 +77,7 @@ fun CctvAutoAttendancePage(
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
-    var playerView by remember { mutableStateOf<PlayerView?>(null) }
+    var textureView by remember { mutableStateOf<TextureView?>(null) }
     var monitoring by remember { mutableStateOf(false) }
     var processing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Select a saved RTSP camera, enter its view-only credentials, then start monitoring.") }
@@ -149,8 +149,8 @@ fun CctvAutoAttendancePage(
         }
     }
 
-    LaunchedEffect(player, monitoring, playerView, refreshKey) {
-        if (player == null || !monitoring || playerView == null) return@LaunchedEffect
+    LaunchedEffect(player, monitoring, textureView, refreshKey) {
+        if (player == null || !monitoring || textureView == null) return@LaunchedEffect
         if (!faceEnabled) {
             monitoring = false
             status = "Face recognition is disabled by School Admin."
@@ -167,7 +167,7 @@ fun CctvAutoAttendancePage(
             monitoring = false
             return@LaunchedEffect
         }
-        val texture = playerView?.videoSurfaceView as? TextureView
+        val texture = textureView
         if (texture == null) {
             templates.forEach { it.embedding.fill(0f) }
             status = "Video texture is not ready. Stop and reconnect the RTSP stream."
@@ -259,22 +259,31 @@ fun CctvAutoAttendancePage(
             OutlinedTextField(password, { password = it }, label = { Text("CCTV password") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { startStream() }, enabled = player == null, modifier = Modifier.weight(1f)) { Text("Connect CCTV") }
-                OutlinedButton(onClick = { monitoring = false; player = null; playerView = null; status = "CCTV disconnected."; password = "" }, enabled = player != null, modifier = Modifier.weight(1f)) { Text("Disconnect") }
+                OutlinedButton(onClick = { monitoring = false; player = null; textureView = null; status = "CCTV disconnected."; password = "" }, enabled = player != null, modifier = Modifier.weight(1f)) { Text("Disconnect") }
             }
             if (player != null) {
                 AndroidView(
                     modifier = Modifier.fillMaxWidth().height(230.dp),
                     factory = { viewContext ->
-                        PlayerView(viewContext).apply {
-                            setUseTextureView(true)
-                            useController = false
-                            this.player = player
-                            playerView = this
+                        TextureView(viewContext).apply {
+                            textureView = this
+                            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                                override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                                    player?.setVideoTextureView(this@apply)
+                                }
+                                override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
+                                override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+                                override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                                    player?.clearVideoTextureView(this@apply)
+                                    return true
+                                }
+                            }
+                            if (isAvailable) player?.setVideoTextureView(this)
                         }
                     },
-                    update = {
-                        it.player = player
-                        playerView = it
+                    update = { view ->
+                        textureView = view
+                        if (view.isAvailable) player?.setVideoTextureView(view)
                     }
                 )
                 Button(
