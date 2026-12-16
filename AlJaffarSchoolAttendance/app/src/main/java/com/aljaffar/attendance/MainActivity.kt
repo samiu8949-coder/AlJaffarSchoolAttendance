@@ -2097,6 +2097,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Cloud Sync" -> if(role=="Admin" || (role=="Teacher" && db.permission(teacherId,"attendance"))) CloudSyncStatusPage(db,role,teacherId) else AccessDenied()
                     "Conflicts" -> if(db.branchId=="main" && (role=="Admin" || (role=="Teacher" && db.permission(teacherId,"attendance")))) AttendanceConflictReviewPage(db,role,teacherId) else AccessDenied()
                     "CCTV Setup" -> if(role=="Admin") CameraConfigurationPage() else AccessDenied()
+                    "CCTV Auto Attendance" -> if(role=="Admin") CctvAutoAttendancePage(db,refresh) { refresh++ } else AccessDenied()
                     "Notifications" -> if(role=="Admin") SchoolNotificationPage() else AccessDenied()
                     "Parent Notifications" -> if(role=="Admin") ParentNotificationCenterPage(db) else AccessDenied()
                     "Teacher Performance" -> if(role=="Admin") TeacherPerformancePage(db) else AccessDenied()
@@ -2133,7 +2134,8 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             "Attendance Verification" to "Admin review and correction after daily absentee cutoff",
             "Attendance Timing" to "Opening time and automatic absent cutoff",
             "Historical Attendance Correction" to "Admin-only correction of saved attendance with audit trail",
-            "Camera Configuration" to "Camera connection and configuration"
+            "CCTV Auto Attendance" to "Continuous RTSP video monitoring and automatic face attendance",
+            "Camera Configuration" to "Add and test IP cameras and RTSP streams"
         ),
         "Notifications" to listOf(
             "Notifications" to "School notification preferences",
@@ -2200,7 +2202,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                                 },contentDescription=null,tint=Blue)
                             },
                             trailingContent={Icon(Icons.Default.ChevronRight,contentDescription=null)},
-                            modifier=Modifier.fillMaxWidth().clickable { onNavigate(if(item.first=="Camera Configuration") "CCTV Setup" else item.first) }
+                            modifier=Modifier.fillMaxWidth().clickable { onNavigate(when(item.first) { "Camera Configuration" -> "CCTV Setup"; else -> item.first }) }
                         )
                         if(index<items.lastIndex) HorizontalDivider(color=Color(0xFFE8ECF4))
                     }
