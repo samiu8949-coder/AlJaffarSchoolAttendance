@@ -131,6 +131,7 @@ fun FaceCameraScreen(
     var faceCount by remember { mutableIntStateOf(0) }
     var recognizedCount by remember { mutableIntStateOf(0) }
     var unrecognizedCount by remember { mutableIntStateOf(0) }
+    val sessionRecognizedStudentIds = remember { mutableStateSetOf<Long>() }
     var useFrontCamera by remember { mutableStateOf(false) }
     var photoStatus by remember { mutableStateOf("No photo selected.") }
     var cameraError by remember { mutableStateOf("") }
@@ -486,9 +487,10 @@ fun FaceCameraScreen(
                     Text("Live camera count", style = MaterialTheme.typography.titleMedium)
                     Text("Currently detected faces: $faceCount")
                     Text("Recognized in latest analyzed frame: $recognizedCount")
+                    Text("Unique students recognized this session: ${sessionRecognizedStudentIds.size}")
                     Text("Unrecognized / uncertain in latest analyzed frame: $unrecognizedCount")
                     Text("Total active students in this class/roster: ${students.size}")
-                    Text("Recognized + unrecognized counts are refreshed when a live frame is captured and analyzed. Repeated appearances in live video are not added to a cumulative unique-student total.",fontSize=12.sp,color=Color.Gray)
+                    Text("Unique recognized count is accumulated across analyzed captures in this screen session. Unrecognized count is for the latest analyzed frame; preview detection alone does not identify people.",fontSize=12.sp,color=Color.Gray)
                     Text("Capture a frame to run offline YuNet + SFace identity matching. Attendance is only saved after review and confirmation.")
                 }
             }
@@ -573,6 +575,7 @@ fun FaceCameraScreen(
                                         }
                                         templates.forEach { it.embedding.fill(0f) }
                                         val recognised=photoAssignments.size
+                                        photoAssignments.values.forEach { sessionRecognizedStudentIds.add(it) }
                                         val unresolved=rects.size-recognised
                                         var uploadedSnapshots=0
                                         runCatching { flushPendingUnrecognizedFaceSnapshots(context,db.branchId) }
