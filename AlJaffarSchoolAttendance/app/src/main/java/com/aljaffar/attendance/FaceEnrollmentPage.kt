@@ -122,10 +122,11 @@ fun FaceEnrollmentPage(db: SchoolDb) {
                         studentsWithPhotos.forEach { student ->
                             var photo: Bitmap? = null
                             try {
-                                photo = withContext(Dispatchers.IO) {
+                                val loadedPhoto = withContext(Dispatchers.IO) {
                                     loadOrientedPreviewBitmap(context, Uri.parse(student.photoUri))
                                 }
-                                val embedding = model.createEmbedding(photo)
+                                photo = loadedPhoto
+                                val embedding = model.createEmbedding(loadedPhoto)
                                 if (embedding != null) {
                                     val saved = try {
                                         withContext(Dispatchers.IO) { db.storeFaceEmbedding(student.id, embedding) }
