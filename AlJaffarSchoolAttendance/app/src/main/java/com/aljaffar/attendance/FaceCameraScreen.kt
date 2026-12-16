@@ -153,7 +153,8 @@ fun FaceCameraScreen(
         if (role == "Teacher") db.studentsForTeacher(teacherId) else db.students()
     }
     // Both School Admin biometric policy and recorded guardian consent gate local matching.
-    val enrollmentStudents = students.filter { db.hasFaceConsent(it.id) }
+    val consentedFaceStudentIds = remember(refreshKey, db.branchId) { db.consentedFaceStudentIds() }
+    val enrollmentStudents = students.filter { it.id in consentedFaceStudentIds }
     var hasPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
