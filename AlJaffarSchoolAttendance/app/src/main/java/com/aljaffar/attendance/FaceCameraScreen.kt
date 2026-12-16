@@ -257,7 +257,20 @@ fun FaceCameraScreen(
                                 } finally { crop.recycle() }
                             }
                         }
-                        recognitionStatus = "Offline result: $recognized suggested match(es), $unresolved unknown/ambiguous face(s). $uploadedSnapshots unknown-face snapshot(s) uploaded for Admin review. Similarity threshold is provisional and not child-age validated."
+                        val autoMarked = if (recognized > 0) {
+                            withContext(Dispatchers.IO) {
+                                db.markGroupPhotoAttendance(
+                                    photoAssignments.values.toList(),
+                                    role,
+                                    if (role == "Teacher") teacherId else null
+                                )
+                            }
+                        } else 0
+                        if (autoMarked > 0) {
+                            requestSchoolCloudSync(context)
+                            onAttendanceMarked()
+                        }
+                        recognitionStatus = "Automatic attendance: $autoMarked student(s) marked Present. $unresolved unknown/ambiguous face(s); $uploadedSnapshots snapshot(s) sent for Admin review. School Admin can verify and correct attendance after cutoff."
                         photoStatus = "Recognition finished on this phone. Unknown or uncertain faces were left unassigned."
                         }
                     }
@@ -293,7 +306,7 @@ fun FaceCameraScreen(
             Text("Face Recognition is disabled by School Admin. Admin can enable it from Settings > Biometric Privacy.",color=MaterialTheme.colorScheme.error)
             return@Column
         }
-        Text("Live preview detects faces. Combined-photo identity suggestions use offline YuNet + SFace; a teacher must verify every suggested name and confirm attendance.")
+        Text("Live camera detects faces. Offline YuNet + SFace matching automatically marks unique confident matches Present. Teacher attendance permission is optional; School Admin verifies and corrects records after the cutoff.")
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick={useFrontCamera=false},modifier=Modifier.weight(1f),enabled=useFrontCamera) { Text("Back Camera") }
             OutlinedButton(onClick={useFrontCamera=true},modifier=Modifier.weight(1f),enabled=!useFrontCamera) { Text("Front Camera") }
