@@ -242,6 +242,7 @@ fun FaceCameraScreen(
                         recognizedCount = recognized
                         unrecognizedCount = unresolved
                         var uploadedSnapshots = 0
+                        runCatching { flushPendingUnrecognizedFaceSnapshots(context, db.branchId) }
                         val unknownIndexes = detectedRects.indices.filterNot { photoAssignments.containsKey(it) }
                         unknownIndexes.forEach { unknownIndex ->
                             val faceRect = detectedRects[unknownIndex]
@@ -253,7 +254,7 @@ fun FaceCameraScreen(
                                 try {
                                     if (uploadUnrecognizedFaceSnapshot(crop, db.branchId)) uploadedSnapshots++
                                 } catch (_: Exception) {
-                                    // Keep the local unknown-face count even when offline; cloud upload can be retried by a later scan.
+                                    runCatching { queueUnrecognizedFaceSnapshot(context, crop, db.branchId) }
                                 } finally { crop.recycle() }
                             }
                         }
