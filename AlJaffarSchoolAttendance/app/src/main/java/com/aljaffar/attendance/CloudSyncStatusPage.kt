@@ -50,7 +50,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
         else java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
             .format(java.util.Date(lastRosterSync))
     }
-    val biometricSyncState = remember(refresh) {
+    val biometricSyncState = remember(refresh, adminPolicyEnabled) {
         val prefs = context.getSharedPreferences("school_sync_metadata_${db.branchId}", android.content.Context.MODE_PRIVATE)
         val policyEnabled = prefs.getBoolean("biometric_policy_enabled", false)
         val policyAt = prefs.getLong("biometric_policy_last_success_epoch_ms", 0L)
@@ -115,7 +115,8 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                             .apply()
                         context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE)
                             .edit().putBoolean("face_recognition_enabled", enabled).apply()
-                        refresh++
+                        context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE)
+                            .edit().putBoolean("face_recognition_enabled", enabled).apply()
                     } else {
                         adminPolicyEnabled = false
                         biometricMetadata.edit().putBoolean("biometric_policy_enabled", false).apply()
