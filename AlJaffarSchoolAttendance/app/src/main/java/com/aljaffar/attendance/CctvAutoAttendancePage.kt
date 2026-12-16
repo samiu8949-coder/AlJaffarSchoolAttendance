@@ -169,11 +169,12 @@ fun CctvAutoAttendancePage(
         status = "Loading this phone's encrypted student face templates…"
         val templates = withContext(Dispatchers.IO) {
             students.mapNotNull { student ->
-                db.loadFaceEmbedding(student.id)?.let { FaceTemplate(student.id, it, true) }
+                if (!db.hasFaceConsent(student.id)) null
+                else db.loadFaceEmbedding(student.id)?.let { FaceTemplate(student.id, it, true) }
             }
         }
         if (templates.isEmpty()) {
-            status = "No face templates are enrolled on this phone. Open Settings > Face Enroll and enroll students first."
+            status = "No guardian-consented face templates are enrolled on this phone. Open Settings > Face Enroll, record each signed guardian consent, then build templates from consented student profile photos."
             monitoring = false
             return@LaunchedEffect
         }
