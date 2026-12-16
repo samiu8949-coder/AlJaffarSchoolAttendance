@@ -128,6 +128,8 @@ fun FaceCameraScreen(
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
     var faceCount by remember { mutableIntStateOf(0) }
+    var recognizedCount by remember { mutableIntStateOf(0) }
+    var unrecognizedCount by remember { mutableIntStateOf(0) }
     var useFrontCamera by remember { mutableStateOf(false) }
     var photoStatus by remember { mutableStateOf("No photo selected.") }
     var cameraError by remember { mutableStateOf("") }
@@ -237,6 +239,8 @@ fun FaceCameraScreen(
                         reviewedAssignments = false
                         val recognized = photoAssignments.size
                         val unresolved = detectedRects.size - recognized
+                        recognizedCount = recognized
+                        unrecognizedCount = unresolved
                         recognitionStatus = "Offline result: $recognized suggested match(es), $unresolved unknown/ambiguous face(s). Similarity threshold is provisional and not child-age validated. Review every name before confirming."
                         photoStatus = "Recognition finished on this phone. Unknown or uncertain faces were left unassigned."
                         }
@@ -336,6 +340,8 @@ fun FaceCameraScreen(
                 photoBitmap=null
                 photoFaces=emptyList()
                 photoAssignments.clear()
+                recognizedCount=0
+                unrecognizedCount=0
                 photoStatus="Photo review cleared."
             },modifier=Modifier.fillMaxWidth()) { Text("Clear Selected Photo") }
         }
@@ -446,8 +452,13 @@ fun FaceCameraScreen(
             )
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
-                    Text("Faces currently detected in live video: $faceCount", style = MaterialTheme.typography.titleMedium)
-                    Text("Capture a frame to run offline YuNet + SFace identity matching. Attendance is only saved after you review and confirm the suggested student.")
+                    Text("Live camera count", style = MaterialTheme.typography.titleMedium)
+                    Text("Currently detected faces: $faceCount")
+                    Text("Recognized in latest analyzed frame: $recognizedCount")
+                    Text("Unrecognized / uncertain in latest analyzed frame: $unrecognizedCount")
+                    Text("Total active students in this class/roster: ${students.size}")
+                    Text("Recognized + unrecognized counts are refreshed when a live frame is captured and analyzed. Repeated appearances in live video are not added to a cumulative unique-student total.",fontSize=12.sp,color=Color.Gray)
+                    Text("Capture a frame to run offline YuNet + SFace identity matching. Attendance is only saved after review and confirmation.")
                 }
             }
             Button(
@@ -464,6 +475,8 @@ fun FaceCameraScreen(
                         photoBitmap?.recycle()
                         photoBitmap=null
                         photoAssignments.clear()
+                        recognizedCount=0
+                        unrecognizedCount=0
                         reviewedAssignments=false
                         recognitionStatus=""
                         cameraError=""
