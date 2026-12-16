@@ -333,14 +333,14 @@ fun FaceCameraScreen(
             Text("Face Recognition is disabled by School Admin. Admin can enable it from Settings > Biometric Privacy.",color=MaterialTheme.colorScheme.error)
             return@Column
         }
-        Text("Live camera detects faces. Offline YuNet + SFace matching automatically marks unique confident matches Present. Teacher attendance permission is optional; School Admin verifies and corrects records after the cutoff.")
+        Text("Group-photo and captured-frame matching suggests identities for staff review before attendance is saved. For no-capture automatic gate attendance, use Admin > CCTV Automatic Attendance with an RTSP camera.")
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick={useFrontCamera=false},modifier=Modifier.weight(1f),enabled=useFrontCamera) { Text("Back Camera") }
             OutlinedButton(onClick={useFrontCamera=true},modifier=Modifier.weight(1f),enabled=!useFrontCamera) { Text("Front Camera") }
         }
         Text("School Admin-authorized students with locally enrolled encrypted templates can be suggested. The selected group photo is temporary; it is not uploaded or saved as a biometric template.")
         Text("${enrollmentStudents.size} active student(s) are eligible under the School Admin biometric setting. Guardian consent must be recorded before recognition.",fontSize=12.sp,color=Color.Gray)
-        Text("This phone currently has ${students.size} active roster student(s) and ${db.faceTemplateCount()} locally stored face template(s). If the template count is zero, use Settings > Face Enroll on this phone.",fontSize=12.sp,color=Color.Gray)
+        Text("This phone has ${students.size} active roster student(s) and ${db.faceTemplateCount()} local face template(s). Only students with recorded guardian consent can be matched. Use Admin > Face Enroll to record consent and build templates.",fontSize=12.sp,color=Color.Gray)
         Button(
             onClick = { photoPicker.launch(arrayOf("image/*")) },
             enabled = !photoBusy && !marking,
