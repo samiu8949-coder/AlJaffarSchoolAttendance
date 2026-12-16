@@ -2177,12 +2177,17 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             Row(Modifier.fillMaxWidth().padding(14.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("School Face Recognition Authorization",fontWeight=FontWeight.SemiBold)
-                    Text("Admin controls offline YuNet + SFace identity suggestions for consented, enrolled students. A teacher must review every suggested identity and confirm attendance.",fontSize=12.sp,color=Color.Gray)
+                    Text("School Admin authorizes offline YuNet + SFace enrollment and recognition for active students. No individual guardian-consent record is required by the app; a teacher must review every suggested identity and confirm attendance.",fontSize=12.sp,color=Color.Gray)
                     Text(if(faceRecognitionEnabled) "Enabled for authorized staff on this device" else "Disabled on this device",fontSize=12.sp,color=if(faceRecognitionEnabled) Green else Orange)
                 }
                 Switch(checked=faceRecognitionEnabled,onCheckedChange={ enabled ->
                     faceRecognitionEnabled=enabled
                     biometricPrefs.edit().putBoolean("face_recognition_enabled",enabled).apply()
+                    // Keep the school-level authorization consistent for every local branch.
+                    SchoolBranchRegistry.all(context).forEach { branch ->
+                        context.getSharedPreferences("school_biometric_settings_${branch.id}",Context.MODE_PRIVATE)
+                            .edit().putBoolean("face_recognition_enabled",enabled).apply()
+                    }
                     requestSchoolCloudSync(context)
                 })
             }
