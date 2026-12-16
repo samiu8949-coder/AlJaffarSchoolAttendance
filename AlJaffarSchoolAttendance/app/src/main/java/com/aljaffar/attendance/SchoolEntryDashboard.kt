@@ -105,7 +105,10 @@ fun SchoolEntryDashboardPage(db: SchoolDb, onReviewUnknown: () -> Unit) {
             val schoolId = token.claims["schoolId"] as? String ?: error("School account is not configured")
             val snapshot = FirebaseFirestore.getInstance().collection("schools").document(schoolId)
                 .collection("unrecognizedFaceSnapshots").whereEqualTo("state", "PENDING").get().await()
-            pendingUnknown = snapshot.documents.count { it.getString("branchId") == db.branchId }
+            pendingUnknown = snapshot.documents.count { document ->
+                document.getString("branchId") == db.branchId &&
+                    (document.getTimestamp("expiresAt")?.toDate()?.time ?: 0L) > System.currentTimeMillis()
+            }
             pendingStatus = "Pending unknown-face images awaiting Admin review"
         } catch (error: Exception) {
             pendingUnknown = -1
