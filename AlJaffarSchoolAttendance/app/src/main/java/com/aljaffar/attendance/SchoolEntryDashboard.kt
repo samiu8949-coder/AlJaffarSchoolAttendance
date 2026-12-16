@@ -14,13 +14,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.tasks.await
 
 data class SchoolEntryStudent(val studentId: Long, val name: String, val registration: String, val grade: String, val firstSeen: String)
 
@@ -88,7 +96,23 @@ fun SchoolEntryDashboardPage(db: SchoolDb, onReviewUnknown: () -> Unit) {
     val today = remember { entryDayKey() }
     val entries = remember(today) { db.schoolEntryStudentsForToday() }
     val classes = remember(entries) { entries.map { it.grade }.filter { it.isNotBlank() }.distinct().size }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var pendingUnknown by remember { mutableIntStateOf(-1) }
+    var pendingStatus by remember { mutableStateOf("Checking pending Admin reviews…") }
+    LaunchedEffect(today, db.branchId) {
+        try {
+            val user = FirebaseAuth.getInstance().currentUser ?: error("Admin sign-in required")
+            val token = user.getIdToken(false).await()
+            val schoolId = token.claims["schoolId"] as? String ?: error("School account is not configured")
+            val snapshot = FirebaseFirestore.getInstance().collection("schools").document(schoolId)
+                .collection("unrecognizedFaceSnapshots").whereEqualTo("state", "PENDING").get().await()
+            pendingUnknown = snapshot.documents.count { it.getString("branchId") == db.branchId }
+            pendingStatus = "Pending unknown-face images awaiting Admin review"
+        } catch (error: Exception) {
+            pendingUnknown = -1
+            pendingStatus = error.localizedMessage ?: "Pending review count is unavailable while offline"
+        }
+    }
+    Column(Modifier.fillMaxWidth().then(Modifier), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("School Entry Dashboard", style = MaterialTheme.typography.headlineSmall)
         Text("Date: $today (Pakistan time)")
         Text("Daily count includes only confident face matches recorded by Face Scan on this device.")
@@ -105,7 +129,14 @@ fun SchoolEntryDashboardPage(db: SchoolDb, onReviewUnknown: () -> Unit) {
                     Text(classes.toString(), style = MaterialTheme.typography.headlineMedium)
                 }
             }
+            Card(Modifier.weight(1f)) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("Unknown pending")
+                    Text(if (pendingUnknown >= 0) pendingUnknown.toString() else "—", style = MaterialTheme.typography.headlineMedium)
+                }
+            }
         }
+        Text(pendingStatus, style = MaterialTheme.typography.bodySmall)
         Text("Recognized students", style = MaterialTheme.typography.titleMedium)
         if (entries.isEmpty()) {
             Text("No recognized entry has been recorded today. Start Face Scan at the school entrance to begin recording.")
