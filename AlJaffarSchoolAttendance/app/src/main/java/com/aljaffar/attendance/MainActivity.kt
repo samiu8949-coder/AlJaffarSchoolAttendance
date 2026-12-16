@@ -1276,10 +1276,10 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     var lastTemporaryTeacherPassword: String = ""
         private set
 
-    private fun generateTemporaryTeacherPassword(): String {
+    private fun generateTemporaryTeacherPassword(length: Int = 20): String {
         val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#"
         val random = java.security.SecureRandom()
-        return (1..16).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
+        return (1..length.coerceIn(16, 64)).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
     }
 
     private fun teacherValidationError(name:String,father:String,cnic:String,qualification:String,grade:String):String? {
@@ -1299,9 +1299,9 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
             arrayOf(excludeId.toString(),normalized,normalized)
         ).use { it.moveToFirst() }
     }
-    fun addTeacher(name:String,father:String,cnic:String,qualification:String,grade:String,photoUri:String):Boolean {
+    fun addTeacher(name:String,father:String,cnic:String,qualification:String,grade:String,photoUri:String,passwordLength:Int=20):Boolean {
         if(teacherValidationError(name,father,cnic,qualification,grade)!=null || teacherIdentityExists(cnic)) { lastTemporaryTeacherPassword=""; cleanupPhotoIfUnreferenced(photoUri); return false }
-        lastTemporaryTeacherPassword = generateTemporaryTeacherPassword()
+        lastTemporaryTeacherPassword = generateTemporaryTeacherPassword(passwordLength)
         val v=ContentValues().apply { put("name",name.trim());put("father",father.trim());put("cnic",cnic.trim());put("qualification",qualification.trim());put("grade",grade.trim());put("photo_uri",photoUri);put("username",cnic.trim());put("password",TeacherPassword.hash(lastTemporaryTeacherPassword));put("password_change_required",1) }
         val id=writableDatabase.insertWithOnConflict("teachers",null,v,SQLiteDatabase.CONFLICT_IGNORE)
         if(id == -1L) { lastTemporaryTeacherPassword = ""; cleanupPhotoIfUnreferenced(photoUri); return false }
@@ -1335,8 +1335,8 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         } finally { writableDatabase.endTransaction() }
         if(old.isNotBlank()) cleanupPhotoIfUnreferenced(old)
     }
-    fun resetTeacherPassword(id:Long):Boolean {
-        lastTemporaryTeacherPassword = generateTemporaryTeacherPassword()
+    fun resetTeacherPassword(id:Long,passwordLength:Int=20):Boolean {
+        lastTemporaryTeacherPassword = generateTemporaryTeacherPassword(passwordLength)
         val values=ContentValues().apply { put("password",TeacherPassword.hash(lastTemporaryTeacherPassword));put("password_change_required",1) }
         val changed = writableDatabase.update("teachers",values,"id=?",arrayOf(id.toString())) > 0
         if(changed) recordAdminAction("RESET_TEACHER_PASSWORD","TEACHER",id.toString(),"Temporary password issued; change required")
@@ -2675,9 +2675,11 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     var feedback by remember { mutableStateOf("") }
     var photoUri by remember { mutableStateOf("") }
     var firebaseUid by remember { mutableStateOf("") }
+    var passwordLength by remember { mutableIntStateOf(20) }
+    var passwordLengthExpanded by remember { mutableStateOf(false) }
     val photoPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if(uri!=null) { photoUri=runCatching { copyPhotoToAppStorage(context,uri,db.branchId) }.getOrElse { feedback="Photo copy failed: ${it.localizedMessage}"; photoUri } } }
     fun clearForm() {
-        editingId=-1L;name="";father="";cnic="";qual="";grade="";photoUri="";firebaseUid="";show=false
+        editingId=-1L;name="";father="";cnic="";qual="";grade="";photoUri="";firebaseUid="";show=false;passwordLength=20
     }
     Text("Teachers",fontSize=22.sp,fontWeight=FontWeight.Bold)
     if(feedback.isNotBlank()) Text(feedback,color=Green,fontSize=12.sp)
@@ -2742,7 +2744,17 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                 }
                 OutlinedTextField(firebaseUid,{firebaseUid=it.trim()},label={Text("Firebase Authentication UID (optional)")},singleLine=true)
                 Text("Cloud login link: create the teacher in Firebase Authentication, assign trusted teacher claims, then paste that user UID here. Never paste a password or service-account key.",fontSize=11.sp,color=Color.Gray)
-                if(editingId==-1L) Text("Username = CNIC. A unique random temporary password will be shown after saving; teacher should change it immediately.",fontSize=12.sp)
+                if(editingId==-1L) {
+                    Text("Username = CNIC. Choose a strong temporary password length; it is generated securely and shown once after saving.",fontSize=12.sp)
+                    ExposedDropdownMenuBox(expanded=passwordLengthExpanded,onExpandedChange={passwordLengthExpanded=!passwordLengthExpanded}) {
+                        OutlinedTextField(value="$passwordLength characters",onValueChange={},readOnly=true,label={Text("Temporary password length")},modifier=Modifier.menuAnchor().fillMaxWidth())
+                        ExposedDropdownMenu(expanded=passwordLengthExpanded,onDismissRequest={passwordLengthExpanded=false}) {
+                            listOf(16,20,24,32,40,48,64).forEach { length ->
+                                DropdownMenuItem(text={Text("$length characters")},onClick={passwordLength=length;passwordLengthExpanded=false})
+                            }
+                        }
+                    }
+                }
                 else Text("Changing CNIC here updates the profile CNIC only; existing login username remains unchanged.",fontSize=12.sp,color=Color.Gray)
             }
         },
@@ -2755,7 +2767,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             else if(!validPhoto) feedback="Teacher photo file nahi mil rahi. Photo dobara select karein."
             else {
                 val creating=editingId==-1L
-                val ok=if(creating) db.addTeacher(name,father,cnic,qual,grade,photoUri)
+                val ok=if(creating) db.addTeacher(name,father,cnic,qual,grade,photoUri,passwordLength)
                     else db.updateTeacher(editingId,name,father,cnic,qual,grade,photoUri)
                 if(ok) {
                     val issuedPassword=if(creating) db.lastTemporaryTeacherPassword else ""
@@ -2807,7 +2819,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
         text={Text("A new one-time temporary password will be generated for $resetTargetName. The teacher must change it at next login. The current password will stop working immediately.")},
         confirmButton={TextButton(onClick={
             val targetId=resetTargetId
-            if(db.resetTeacherPassword(targetId)) {
+            if(db.resetTeacherPassword(targetId,passwordLength)) {
                 val teacher=db.teachers().firstOrNull { it.id==targetId }
                 credentialUsername=teacher?.cnic.orEmpty()
                 credentialPassword=db.lastTemporaryTeacherPassword
