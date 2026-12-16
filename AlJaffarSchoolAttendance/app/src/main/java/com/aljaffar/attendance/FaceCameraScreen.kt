@@ -6,6 +6,8 @@ import android.graphics.Rect
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.os.Build
+import android.graphics.ImageDecoder
 import androidx.exifinterface.media.ExifInterface
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -75,30 +77,58 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 internal fun loadOrientedPreviewBitmap(context: android.content.Context, uri: android.net.Uri): Bitmap {
-    val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it,null,bounds) }
-        ?: error("Selected image could not be opened.")
-    var sample=1
-    while(maxOf(bounds.outWidth,bounds.outHeight)/sample>1600) sample*=2
-    val options=BitmapFactory.Options().apply { inSampleSize=sample; inPreferredConfig=Bitmap.Config.ARGB_8888 }
-    val decoded=context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it,null,options) }
-        ?: error("Selected image could not be decoded.")
-    val orientation=runCatching {
-        context.contentResolver.openInputStream(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL) }
+    // Content providers may return HEIC/WebP or cloud-backed document streams even when
+    // the picker label says JPG. Prefer the platform decoder, then fall back to EXIF-aware JPEG/PNG.
+    if (Build.VERSION.SDK_INT >= 28) {
+        runCatching {
+            val source = ImageDecoder.createSource(context.contentResolver, uri)
+            return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                val width = info.size.width
+                val height = info.size.height
+                val maxSide = maxOf(width, height)
+                if (maxSide > 2560) {
+                    val scale = 2560f / maxSide
+                    decoder.setTargetSize((width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1))
+                }
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.isMutableRequired = true
+            }
+        }
+    }
+
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        ?: error("Selected image could not be opened by Android. Copy it to this phone and select it again.")
+    require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+        "The selected file is not a supported image. Choose a JPG or PNG photo."
+    }
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2560) sample *= 2
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    val decoded = context.contentResolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, options)
+    } ?: error("Android could not decode this image. Try exporting it as a standard JPG.")
+    val orientation = runCatching {
+        context.contentResolver.openInputStream(uri)?.use {
+            ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        }
     }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
-    val matrix=Matrix()
-    when(orientation) {
-        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f,1f)
+    val matrix = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
         ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
-        ExifInterface.ORIENTATION_FLIP_VERTICAL -> { matrix.setRotate(180f); matrix.postScale(-1f,1f) }
-        ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.setRotate(90f); matrix.postScale(-1f,1f) }
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> { matrix.setRotate(180f); matrix.postScale(-1f, 1f) }
+        ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.setRotate(90f); matrix.postScale(-1f, 1f) }
         ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
-        ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.setRotate(-90f); matrix.postScale(-1f,1f) }
+        ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.setRotate(-90f); matrix.postScale(-1f, 1f) }
         ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
     }
-    return if(matrix.isIdentity) decoded else Bitmap.createBitmap(decoded,0,0,decoded.width,decoded.height,matrix,true).also {
-        if(it!==decoded) decoded.recycle()
-    }
+    return if (matrix.isIdentity) decoded else Bitmap.createBitmap(
+        decoded, 0, 0, decoded.width, decoded.height, matrix, true
+    ).also { if (it !== decoded) decoded.recycle() }
 }
 
 /**
@@ -159,6 +189,7 @@ fun FaceCameraScreen(
         if (uri != null) {
             photoRequestId++
             val requestId=photoRequestId
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             photoBusy = true
             photoFaces = emptyList()
             photoBitmap?.recycle()
@@ -318,7 +349,7 @@ fun FaceCameraScreen(
         Text("${enrollmentStudents.size} active student(s) are eligible under the School Admin biometric setting. No individual guardian-consent record is required.",fontSize=12.sp,color=Color.Gray)
         Text("This phone currently has ${students.size} active roster student(s) and ${db.faceTemplateCount()} locally stored face template(s). If the template count is zero, use Settings > Face Enroll on this phone.",fontSize=12.sp,color=Color.Gray)
         Button(
-            onClick = { photoPicker.launch(arrayOf("image/*")) },
+            onClick = { photoPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/*")) },
             enabled = !photoBusy && !marking,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Select Group Photo for Manual Review") }
