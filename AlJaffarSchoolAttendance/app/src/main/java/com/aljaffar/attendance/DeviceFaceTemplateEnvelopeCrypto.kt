@@ -64,13 +64,13 @@ object DeviceFaceTemplateEnvelopeCrypto {
         publicKeyBase64: String,
         registrationNumber: String,
         className: String,
-        consentRecordedAt: String,
+        policyAuthorizedAt: String,
         targetUid: String,
         embedding: FloatArray
     ): Envelope {
         require(registrationNumber.matches(Regex("[A-Za-z0-9_-]{1,100}")))
         require(className.isNotBlank() && className.length <= 80)
-        require(consentRecordedAt.matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")))
+        require(policyAuthorizedAt.matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")))
         require(targetUid.isNotBlank() && targetUid.length <= 128)
         require(embedding.size == EMBEDDING_SIZE && embedding.all { it.isFinite() }) {
             "Only a valid 128-value SFace embedding can be shared."
@@ -88,7 +88,7 @@ object DeviceFaceTemplateEnvelopeCrypto {
         }.array()
         val aes = Cipher.getInstance("AES/GCM/NoPadding")
         aes.init(Cipher.ENCRYPT_MODE, SecretKeySpec(aesKey, "AES"), GCMParameterSpec(128, iv))
-        aes.updateAAD(aad(registrationNumber, className, consentRecordedAt, targetUid))
+        aes.updateAAD(aad(registrationNumber, className, policyAuthorizedAt, targetUid))
         val ciphertext = aes.doFinal(plain)
         val rsa = Cipher.getInstance("RSA/ECB/OAEPPadding")
         rsa.init(Cipher.ENCRYPT_MODE, publicKey, oaepSpec())
@@ -105,7 +105,7 @@ object DeviceFaceTemplateEnvelopeCrypto {
     fun decryptForThisDevice(
         registrationNumber: String,
         className: String,
-        consentRecordedAt: String,
+        policyAuthorizedAt: String,
         targetUid: String,
         envelope: Envelope
     ): FloatArray {
@@ -122,7 +122,7 @@ object DeviceFaceTemplateEnvelopeCrypto {
         require(aesKey.size == 32) { "Invalid wrapped template key." }
         val aes = Cipher.getInstance("AES/GCM/NoPadding")
         aes.init(Cipher.DECRYPT_MODE, SecretKeySpec(aesKey, "AES"), GCMParameterSpec(128, iv))
-        aes.updateAAD(aad(registrationNumber, className, consentRecordedAt, targetUid))
+        aes.updateAAD(aad(registrationNumber, className, policyAuthorizedAt, targetUid))
         val plain = aes.doFinal(ciphertext)
         aesKey.fill(0)
         val buffer = ByteBuffer.wrap(plain)
@@ -168,7 +168,7 @@ object DeviceFaceTemplateEnvelopeCrypto {
         "SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT
     )
 
-    private fun aad(registration: String, className: String, consentAt: String, uid: String) =
-        listOf("ALJAFFAR_FACE_ENVELOPE_V1", registration.trim().uppercase(), className.trim(), consentAt, uid)
+    private fun aad(registration: String, className: String, policyAt: String, uid: String) =
+        listOf("ALJAFFAR_FACE_ENVELOPE_V1", registration.trim().uppercase(), className.trim(), policyAt, uid)
             .joinToString("|").toByteArray(Charsets.UTF_8)
 }
