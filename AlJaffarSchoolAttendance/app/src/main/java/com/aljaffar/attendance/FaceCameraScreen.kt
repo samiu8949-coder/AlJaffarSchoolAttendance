@@ -310,7 +310,7 @@ fun FaceCameraScreen(
                         val detail=error.localizedMessage ?: error.javaClass.simpleName
                         photoStatus=when {
                             detail.contains("could not be opened",true) -> "Image file could not be opened. Choose a valid JPG or PNG from Gallery or Files."
-                            detail.contains("could not be decoded",true) -> "This image format is not supported or the file is damaged. Choose a JPG or PNG image."
+                            detail.contains("could not be decoded",true) || detail.contains("not a supported image",true) || detail.contains("decoder",true) -> "Android could not read this photo. Re-save it as a standard JPG or PNG and select it again."
                             else -> "Photo analysis failed: $detail"
                         }
                     }
