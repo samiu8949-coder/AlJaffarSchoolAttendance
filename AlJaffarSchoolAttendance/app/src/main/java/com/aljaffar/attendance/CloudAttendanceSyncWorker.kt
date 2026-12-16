@@ -443,16 +443,6 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
             ).edit().clear().apply()
         }
 
-                applicationContext.getSharedPreferences(
-                    "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
-                ).edit()
-                    .putString("consent_last_result", "FAILED")
-                    .putString("consent_last_error", error.localizedMessage.orEmpty().take(300))
-                    .apply()
-                return Result.retry()
-            }
-        }
-
         val database = db.writableDatabase
         val queue = mutableListOf<QueueItem>()
         val queueSql: String
