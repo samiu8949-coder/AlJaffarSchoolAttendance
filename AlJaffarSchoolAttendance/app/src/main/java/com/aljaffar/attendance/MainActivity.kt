@@ -1465,7 +1465,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
                 supersedePendingAttendanceConflict(database,id,day,now,actorRole)
                 val outbox=ContentValues().apply {
                     put("entity_type","attendance");put("entity_key","attendance_${id}_$day")
-                    put("student_id",id);put("day",day);put("status","Present")
+                    put("student_id",id);put("day",day);put("status",attendanceStatus)
                     put("marked_at",now);put("state","PENDING");put("created_at",now)
                 }
                 check(database.insertWithOnConflict("sync_outbox",null,outbox,SQLiteDatabase.CONFLICT_REPLACE)!=-1L) {
