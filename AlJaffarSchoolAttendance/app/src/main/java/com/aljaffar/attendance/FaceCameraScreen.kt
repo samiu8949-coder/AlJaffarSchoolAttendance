@@ -601,8 +601,6 @@ fun FaceCameraScreen(
                                         }
                                         templates.forEach { it.embedding.fill(0f) }
                                         val recognised=photoAssignments.size
-                                        if (recognised > 0) db.recordRecognizedSchoolEntries(photoAssignments.values.toList(), "LIVE_CAMERA")
-                                        photoAssignments.values.forEach { sessionRecognizedStudentIds[it] = true }
                                         val unresolved=rects.size-recognised
                                         var uploadedSnapshots=0
                                         runCatching { flushPendingUnrecognizedFaceSnapshots(context,db.branchId) }
@@ -624,6 +622,8 @@ fun FaceCameraScreen(
                                             db.markGroupPhotoAttendance(photoAssignments.values.toList(),role,if(role=="Teacher") teacherId else null)
                                         } else 0
                                         if(autoMarked>0) {
+                                            db.recordRecognizedSchoolEntries(photoAssignments.values.toList(), "LIVE_CAMERA")
+                                            photoAssignments.values.forEach { sessionRecognizedStudentIds[it] = true }
                                             requestSchoolCloudSync(context)
                                             onAttendanceMarked()
                                         }
