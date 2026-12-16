@@ -2290,7 +2290,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             if(role=="Admin" || db.permission(teacherId,"reports")) OutlinedButton(onClick={onNavigate("Reports")},modifier=Modifier.weight(1f)) { Icon(Icons.Default.Assessment,null);Text(" Reports") }
         }
         Button(onClick=onScan,modifier=Modifier.fillMaxWidth().height(50.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue)) { Icon(Icons.Default.Face,null);Spacer(Modifier.width(10.dp));Text("FACE SCAN / MARK ATTENDANCE") }
-        if(role=="Admin") OutlinedButton(onClick={onNavigate("School Entry")},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Login,null);Spacer(Modifier.width(8.dp));Text("SCHOOL ENTRY DASHBOARD") }
+        if(role=="Admin") OutlinedButton(onClick={onNavigate("School Entry")},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Assessment,null);Spacer(Modifier.width(8.dp));Text("SCHOOL ENTRY DASHBOARD") }
         Card { Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
             Text("Today's Attendance Summary",fontWeight=FontWeight.Bold)
             Text("Attendance: ${if(total==0) "0%" else "${((present+late)*100/total)}%"}  •  Present $present  •  Absent $absent  •  Late $late",fontSize=13.sp)
