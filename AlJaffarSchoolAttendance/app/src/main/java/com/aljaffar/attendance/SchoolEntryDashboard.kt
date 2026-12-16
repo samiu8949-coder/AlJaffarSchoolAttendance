@@ -5,10 +5,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -112,7 +112,7 @@ fun SchoolEntryDashboardPage(db: SchoolDb, onReviewUnknown: () -> Unit) {
             pendingStatus = error.localizedMessage ?: "Pending review count is unavailable while offline"
         }
     }
-    Column(Modifier.fillMaxWidth().then(Modifier), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("School Entry Dashboard", style = MaterialTheme.typography.headlineSmall)
         Text("Date: $today (Pakistan time)")
         Text("Daily count includes only confident face matches recorded by Face Scan on this device.")
@@ -131,7 +131,7 @@ fun SchoolEntryDashboardPage(db: SchoolDb, onReviewUnknown: () -> Unit) {
             }
             Card(Modifier.weight(1f)) {
                 Column(Modifier.padding(14.dp)) {
-                    Text("Unknown pending")
+                    Text("Unknown images pending")
                     Text(if (pendingUnknown >= 0) pendingUnknown.toString() else "—", style = MaterialTheme.typography.headlineMedium)
                 }
             }
