@@ -18,8 +18,8 @@ import java.security.MessageDigest
  * Produces a real SFace 128-dimensional embedding from a single-face image.
  * YuNet supplies the five landmarks; SFace performs its own landmark alignment.
  *
- * The adapter is used by consent-gated local enrollment and group-photo matching.
- * Callers must enforce guardian consent, Admin authorization and human confirmation.
+ * The adapter is used by School-Admin-authorized local enrollment and group-photo matching.
+ * Callers must enforce the centrally synchronized Admin policy and the attendance review rules.
  * Similarity thresholds and spoof resistance still require child-age validation.
  */
 interface FaceEmbeddingModel {
