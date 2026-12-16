@@ -34,6 +34,22 @@ class FaceEmbeddingMatcherTest {
         assertNull(result.studentId)
     }
 
+    @Test fun acceptsCosineScoreAboveOpenCvSFaceReferenceCutoff() {
+        val result = matcher.match(floatArrayOf(1f, 0f), listOf(
+            FaceTemplate(7, floatArrayOf(0.40f, 0.9165151f), true)
+        ))
+        assertEquals(MatchStatus.MATCHED, result.status)
+        assertEquals(7L, result.studentId)
+    }
+
+    @Test fun rejectsCosineScoreBelowOpenCvSFaceReferenceCutoff() {
+        val result = matcher.match(floatArrayOf(1f, 0f), listOf(
+            FaceTemplate(7, floatArrayOf(0.35f, 0.93675f), true)
+        ))
+        assertEquals(MatchStatus.UNKNOWN, result.status)
+        assertNull(result.studentId)
+    }
+
     @Test fun returnsAmbiguousForTwoSimilarStudents() {
         val result = matcher.match(floatArrayOf(1f, 0f), listOf(
             FaceTemplate(7, floatArrayOf(1f, 0f), true),
