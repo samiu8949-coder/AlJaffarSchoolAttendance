@@ -112,7 +112,7 @@ fun FaceEnrollmentPage(db: SchoolDb) {
             ) { Text(if (busy) "Enrolling…" else "Choose Individual Reference Photo") }
         }
         Text(status)
-        Text("Authorization: School Admin enables or disables face recognition from Settings. No individual guardian-consent record is required by the app for enrollment. The school is responsible for its student records and applicable permissions.")
+        Text("Authorization: School Admin enables or disables face recognition for the school. The teacher must review every suggested identity before attendance is saved.")
         Text("Privacy: the chosen photo is read temporarily and discarded. It is not saved to Gallery or uploaded. The encrypted template is stored in this phone's private app database and Android Keystore.")
         Text("Important: this phone's Keystore key is device-bound. Face templates are not copied to other phones; each phone must be securely enrolled separately until a server-managed device-key distribution system is deployed.")
     }
