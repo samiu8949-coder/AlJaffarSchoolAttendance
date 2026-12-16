@@ -39,7 +39,8 @@ fun FaceEnrollmentPage(db: SchoolDb) {
     var guardianName by remember { mutableStateOf("") }
     var consentReference by remember { mutableStateOf("") }
     val selected = students.firstOrNull { it.id == selectedId }
-    val guardianConsentRecorded = remember(refresh, selectedId) { selectedId > 0L && db.hasFaceConsent(selectedId) }
+    val consentedStudentIds = remember(refresh, db.branchId) { db.consentedFaceStudentIds() }
+    val guardianConsentRecorded = selectedId > 0L && selectedId in consentedStudentIds
     val biometricPrefs = remember { context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE) }
     val branchBiometricPrefs = remember(db.branchId) { context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE) }
     val schoolPermission = remember(refresh, db.branchId) {
@@ -151,7 +152,7 @@ fun FaceEnrollmentPage(db: SchoolDb) {
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Record Signed Guardian Consent") }
             }
-            val studentsWithPhotos = students.filter { it.photoUri.isNotBlank() && db.hasFaceConsent(it.id) }
+            val studentsWithPhotos = students.filter { it.photoUri.isNotBlank() && it.id in consentedStudentIds }
             OutlinedButton(
                 onClick = {
                     busy = true
