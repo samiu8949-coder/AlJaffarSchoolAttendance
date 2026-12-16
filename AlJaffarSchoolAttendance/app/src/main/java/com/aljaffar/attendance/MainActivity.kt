@@ -2068,6 +2068,8 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Session Security" -> if(role=="Admin") SessionSecurityPage() else AccessDenied()
                     "Historical Attendance Correction" -> if(role=="Admin") HistoricalAttendanceCorrectionPage(db,refresh,{refresh++}) else AccessDenied()
                     "Face Scan" -> if(role=="Admin" || role=="Teacher") FaceCameraScreen(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
+                    "School Entry" -> if(role=="Admin") SchoolEntryDashboardPage(db) { navigateTo("Unknown Face Review"); refresh++ } else AccessDenied()
+                    "Unknown Face Review" -> if(role=="Admin") AdminUnrecognizedFacesReview(db,refresh) { refresh++ } else AccessDenied()
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db,role,teacherId,refresh) else AccessDenied()
                     "Student Report" -> if(role=="Admin" || db.permission(teacherId,"reports")) StudentAttendanceReportPage(db,role,teacherId,refresh) else AccessDenied()
                     "Attendance Verification" -> if(role=="Admin") AdminAttendanceVerificationPage(db,refresh) { refresh++ } else AccessDenied()
@@ -2288,6 +2290,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             if(role=="Admin" || db.permission(teacherId,"reports")) OutlinedButton(onClick={onNavigate("Reports")},modifier=Modifier.weight(1f)) { Icon(Icons.Default.Assessment,null);Text(" Reports") }
         }
         Button(onClick=onScan,modifier=Modifier.fillMaxWidth().height(50.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue)) { Icon(Icons.Default.Face,null);Spacer(Modifier.width(10.dp));Text("FACE SCAN / MARK ATTENDANCE") }
+        if(role=="Admin") OutlinedButton(onClick={onNavigate("School Entry")},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Login,null);Spacer(Modifier.width(8.dp));Text("SCHOOL ENTRY DASHBOARD") }
         Card { Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
             Text("Today's Attendance Summary",fontWeight=FontWeight.Bold)
             Text("Attendance: ${if(total==0) "0%" else "${((present+late)*100/total)}%"}  •  Present $present  •  Absent $absent  •  Late $late",fontSize=13.sp)
