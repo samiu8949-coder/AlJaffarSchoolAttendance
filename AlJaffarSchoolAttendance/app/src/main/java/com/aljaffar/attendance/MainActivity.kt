@@ -145,10 +145,17 @@ private fun recoverInterruptedSchoolRestore(context: android.content.Context, da
     if(recoveryDir.exists() && recoveryDir.list()?.isEmpty()==true) recoveryDir.delete()
 }
 
-private fun pakistanDateTime(pattern:String, locale:Locale=Locale.US):String =
-    SimpleDateFormat(pattern,locale).apply {
+private fun pakistanDateTime(pattern:String, locale:Locale=Locale.US):String {
+    // Android 13+ exposes the system network-synchronized clock. If it is
+    // unavailable/offline, fall back to the device clock, always in Pakistan time.
+    val instant=if(android.os.Build.VERSION.SDK_INT>=33) {
+        runCatching { java.time.Instant.now(android.os.SystemClock.currentNetworkTimeClock()) }
+            .getOrElse { java.time.Instant.now() }
+    } else java.time.Instant.now()
+    return SimpleDateFormat(pattern,locale).apply {
         timeZone=java.util.TimeZone.getTimeZone("Asia/Karachi")
-    }.format(Date())
+    }.format(Date.from(instant))
+}
 
 class MainActivity : ComponentActivity() {
     private val sessionPrefs by lazy { getSharedPreferences("school_session_security", MODE_PRIVATE) }
@@ -3581,7 +3588,7 @@ fun BackupRestorePage(db: SchoolDb) {
     val now=System.currentTimeMillis()
     val ageDays=if(lastBackup>0L) ((now-lastBackup).coerceAtLeast(0L)/86_400_000L) else -1L
     val due=lastBackup==0L || ageDays>=reminderDays.toLong()
-    val dateText=if(lastBackup>0L) SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).format(Date(lastBackup)) else "No successful backup recorded on this device"
+    val dateText=if(lastBackup>0L) SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.getDefault()).apply { timeZone=java.util.TimeZone.getTimeZone("Asia/Karachi") }.format(Date(lastBackup)) else "No successful backup recorded on this device"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("Backup Status & Reminders",fontSize=22.sp,fontWeight=FontWeight.Bold,color=Blue)
         Text("Branch: ${db.branchId}",fontSize=13.sp,color=Color.Gray)
@@ -3636,7 +3643,7 @@ fun BackupRestorePage(db: SchoolDb) {
         }
         outcome.onSuccess { rows ->
             result=rows
-            checkedAt=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.getDefault()).format(Date())
+            checkedAt=pakistanDateTime("yyyy-MM-dd HH:mm:ss",Locale.getDefault())
         }.onFailure { error ->
             errorMessage=error.localizedMessage ?: "Database check could not be completed."
         }
