@@ -321,7 +321,7 @@ try {
   const envelopeId = "envelope_" + "c".repeat(64);
   const envelope = {
     targetUid: "biometric-teacher", deviceId, registrationNumber: "AJ-100",
-    className: "Class 1", consentRecordedAt: "2026-12-10 08:00:00",
+    className: "Class 1", policyAuthorizedAt: "2026-12-10 08:00:00",
     iv: "a".repeat(24), wrappedKey: "b".repeat(256),
     ciphertext: "c".repeat(512), targetKeyFingerprint: "d".repeat(64),
     templateVersion: "e".repeat(64), updatedBy: "biometric-admin",
