@@ -573,11 +573,34 @@ fun FaceCameraScreen(
                                         }
                                         templates.forEach { it.embedding.fill(0f) }
                                         val recognised=photoAssignments.size
-                                        photoStatus="Live camera analysis completed. $recognised student identity suggestion(s) found."
-                                        recognitionStatus=if(recognised>0)
-                                            "Offline YuNet + SFace: $recognised possible match(es). Check every name and face, then confirm attendance."
-                                        else
-                                            "No reliable identity match. Check enrollment photo quality and this phone's encrypted templates. No attendance has been marked."
+                                        val unresolved=rects.size-recognised
+                                        var uploadedSnapshots=0
+                                        runCatching { flushPendingUnrecognizedFaceSnapshots(context,db.branchId) }
+                                        rects.indices.filterNot { photoAssignments.containsKey(it) }.forEach { unknownIndex ->
+                                            val unknownRect=rects[unknownIndex]
+                                            val padX=(unknownRect.width()*0.20f).toInt().coerceAtLeast(8)
+                                            val padY=(unknownRect.height()*0.25f).toInt().coerceAtLeast(8)
+                                            val unknownCropRect=Rect(unknownRect.left-padX,unknownRect.top-padY,unknownRect.right+padX,unknownRect.bottom+padY)
+                                            if(unknownCropRect.intersect(0,0,frame.width,frame.height) && unknownCropRect.width()>=40 && unknownCropRect.height()>=40) {
+                                                val unknownCrop=Bitmap.createBitmap(frame,unknownCropRect.left,unknownCropRect.top,unknownCropRect.width(),unknownCropRect.height())
+                                                try {
+                                                    if(uploadUnrecognizedFaceSnapshot(unknownCrop,db.branchId)) uploadedSnapshots++
+                                                } catch(_:Exception) {
+                                                    runCatching { queueUnrecognizedFaceSnapshot(context,unknownCrop,db.branchId) }
+                                                } finally { unknownCrop.recycle() }
+                                            }
+                                        }
+                                        val autoMarked=if(recognised>0) withContext(Dispatchers.IO) {
+                                            db.markGroupPhotoAttendance(photoAssignments.values.toList(),role,if(role=="Teacher") teacherId else null)
+                                        } else 0
+                                        if(autoMarked>0) {
+                                            requestSchoolCloudSync(context)
+                                            onAttendanceMarked()
+                                        }
+                                        photoAssignments.clear()
+                                        reviewedAssignments=false
+                                        photoStatus="Camera analysis completed. $autoMarked recognized student(s) automatically marked Present."
+                                        recognitionStatus="Automatic attendance: $autoMarked student(s) marked Present. $unresolved unknown/ambiguous face(s) were not marked; $uploadedSnapshots temporary face snapshot(s) sent to Admin review. Admin can verify and correct after the absentee cutoff."
                                     }
                                 }
                             } catch(error:Exception) {
