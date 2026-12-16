@@ -140,7 +140,12 @@ fun FaceCameraScreen(
     var marking by remember { mutableStateOf(false) }
     var reviewedAssignments by remember { mutableStateOf(false) }
     var recognitionStatus by remember { mutableStateOf("") }
-    val faceEnabled = remember(refreshKey,db.branchId) { context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE).getBoolean("face_recognition_enabled",true) }
+    val faceEnabled = remember(refreshKey,db.branchId) {
+        context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE)
+            .getBoolean("face_recognition_enabled",true) &&
+            context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE)
+                .getBoolean("face_recognition_enabled",true)
+    }
     var photoRequestId by remember { mutableIntStateOf(0) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
