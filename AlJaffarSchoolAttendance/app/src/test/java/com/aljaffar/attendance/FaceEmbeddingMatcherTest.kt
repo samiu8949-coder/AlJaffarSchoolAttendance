@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class FaceEmbeddingMatcherTest {
-    private val matcher = FaceEmbeddingMatcher(minimumSimilarity = 0.82f, minimumMargin = 0.08f)
+    private val matcher = FaceEmbeddingMatcher(minimumSimilarity = 0.363f, minimumMargin = 0.08f)
 
     @Test fun matchesOnlyConsentedStudent() {
         val result = matcher.match(floatArrayOf(1f, 0f), listOf(
