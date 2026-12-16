@@ -1506,6 +1506,11 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         val day=pakistanDateTime("yyyy-MM-dd")
         readableDatabase.rawQuery("SELECT status FROM attendance WHERE student_id=? AND day=?", arrayOf(studentId.toString(),day)).use { return if(it.moveToFirst()) it.getString(0) else "Not marked" }
     }
+    fun attendanceStatusForDate(studentId:Long,day:String):String {
+        readableDatabase.rawQuery("SELECT status FROM attendance WHERE student_id=? AND day=?",arrayOf(studentId.toString(),day)).use {
+            return if(it.moveToFirst()) it.getString(0) ?: "Not marked" else "Not marked"
+        }
+    }
     fun correctAttendanceForDate(studentId:Long,day:String,status:String,actorRole:String="Admin",teacherId:Long?=null):Boolean {
         if(actorRole=="Teacher" && (teacherId==null || !permission(teacherId,"attendance"))) return false
         if(actorRole!="Admin" && actorRole!="Teacher") return false
@@ -2099,6 +2104,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Face Scan" -> if(role=="Admin" || role=="Teacher") FaceCameraScreen(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
                     "Reports" -> if(role=="Admin" || db.permission(teacherId,"reports")) ReportsPage(db,role,teacherId,refresh) else AccessDenied()
                     "Student Report" -> if(role=="Admin" || db.permission(teacherId,"reports")) StudentAttendanceReportPage(db,role,teacherId,refresh) else AccessDenied()
+                    "Attendance Verification" -> if(role=="Admin") AdminAttendanceVerificationPage(db,refresh) { refresh++ } else AccessDenied()
                     "Attendance Audit" -> if(role=="Admin") AttendanceAuditPage(db) else AccessDenied()
                     "Admin Action Audit" -> if(role=="Admin") AdminActionAuditPage(db) else AccessDenied()
                     "Session Activity" -> if(role=="Admin") SessionActivityPage(db) else AccessDenied()
@@ -2157,6 +2163,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             "Branches" to "Manage campuses and branch records"
         ),
         "Attendance & Camera" to listOf(
+            "Attendance Verification" to "Admin review and correction after daily absentee cutoff",
             "Attendance Timing" to "Opening time and automatic absent cutoff",
             "Historical Attendance Correction" to "Admin-only correction of saved attendance with audit trail",
             "Camera Configuration" to "Camera connection and configuration"
