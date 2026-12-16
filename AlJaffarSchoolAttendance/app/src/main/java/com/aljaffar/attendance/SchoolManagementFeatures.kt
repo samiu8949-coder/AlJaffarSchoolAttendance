@@ -39,6 +39,7 @@ fun SchoolDb.ensureSchoolFeatures() {
     db.execSQL("CREATE TABLE IF NOT EXISTS student_session_history(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, session_id INTEGER NOT NULL, class_name TEXT NOT NULL, action TEXT NOT NULL, changed_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id), FOREIGN KEY(session_id) REFERENCES academic_sessions(id))")
     db.execSQL("CREATE TABLE IF NOT EXISTS attendance_correction_requests(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, day TEXT NOT NULL, requested_status TEXT NOT NULL, reason TEXT NOT NULL, requested_by TEXT NOT NULL, created_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', reviewed_by TEXT NOT NULL DEFAULT '', reviewed_at TEXT NOT NULL DEFAULT '', review_note TEXT NOT NULL DEFAULT '', FOREIGN KEY(student_id) REFERENCES students(id))")
     db.execSQL("CREATE INDEX IF NOT EXISTS idx_correction_pending ON attendance_correction_requests(state,created_at)")
+    ensureStudentLeaveSchema()
     db.execSQL("CREATE TABLE IF NOT EXISTS parent_message_log(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, student_name TEXT NOT NULL, phone TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'DRAFTED')")
 }
 
