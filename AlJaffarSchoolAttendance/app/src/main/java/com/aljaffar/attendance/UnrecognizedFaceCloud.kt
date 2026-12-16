@@ -36,6 +36,12 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import androidx.work.WorkManager
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.ExistingPeriodicWorkPolicy
+import java.util.concurrent.TimeUnit
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.text.SimpleDateFormat
@@ -74,7 +80,7 @@ fun queueUnrecognizedFaceSnapshot(context: Context, bitmap: Bitmap, branchId: St
     cipher.updateAAD(branchId.toByteArray(Charsets.UTF_8))
     val encrypted = cipher.doFinal(jpeg)
     val dir = File(context.filesDir, "unrecognized_face_queue").apply { mkdirs() }
-    val file = File(dir, "${System.currentTimeMillis()}_${UUID.randomUUID().toString().replace("-", "")}.bin")
+    val file = File(dir, "${System.currentTimeMillis()}__${branchId}__${UUID.randomUUID().toString().replace("-", "")}.bin")
     file.outputStream().use { out ->
         out.write(cipher.iv)
         out.write(encrypted)
@@ -89,10 +95,12 @@ suspend fun flushPendingUnrecognizedFaceSnapshots(context: Context, branchId: St
     var uploaded = 0
     val now = System.currentTimeMillis()
     dir.listFiles()?.forEach { file ->
-        val timestamp = file.name.substringBefore("_").toLongOrNull() ?: 0L
+        val parts = file.name.split("__", limit = 3)
+        val timestamp = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+        val queuedBranch = parts.getOrNull(1).orEmpty()
         if (timestamp <= 0L || now - timestamp >= FACE_SNAPSHOT_RETENTION_MS) {
             file.delete()
-        } else {
+        } else if (queuedBranch == branchId) {
             try {
                 val encrypted = file.readBytes()
                 require(encrypted.size > 28)
@@ -317,4 +325,31 @@ fun AdminUnrecognizedFacesReview(db: SchoolDb, refreshKey: Int, onStudentAdded: 
             dismissButton = { OutlinedButton(onClick={selected=null}, enabled=!saving) { Text("Cancel") } }
         )
     }
+}
+
+
+class UnrecognizedFaceSnapshotWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val dir = File(applicationContext.filesDir, "unrecognized_face_queue")
+        val now = System.currentTimeMillis()
+        dir.listFiles()?.forEach { file ->
+            val timestamp = file.name.substringBefore("__").toLongOrNull() ?: 0L
+            if (timestamp <= 0L || now - timestamp >= FACE_SNAPSHOT_RETENTION_MS) file.delete()
+        }
+        val branches = runCatching { SchoolBranchRegistry.all(applicationContext).map { it.id } }.getOrDefault(listOf("main"))
+        branches.forEach { branch -> runCatching { flushPendingUnrecognizedFaceSnapshots(applicationContext, branch) } }
+        return Result.success()
+    }
+}
+
+fun scheduleUnrecognizedFaceSnapshotCleanup(context: Context) {
+    val request = PeriodicWorkRequestBuilder<UnrecognizedFaceSnapshotWorker>(15, TimeUnit.MINUTES).build()
+    WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+        "aljaffar_unrecognized_face_snapshot_cleanup",
+        ExistingPeriodicWorkPolicy.KEEP,
+        request
+    )
 }
