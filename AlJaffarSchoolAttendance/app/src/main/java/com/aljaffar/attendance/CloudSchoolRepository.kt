@@ -499,8 +499,8 @@ class CloudSchoolRepository(
         val user = auth.currentUser ?: throw IllegalStateException("Please sign in before downloading students.")
         val claims = user.getIdToken(true).await().claims
         require(claims["role"] == "teacher" && claims["cloudSyncEnabled"] == true &&
-            claims["studentCloudSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId)) {
-            "This teacher account is not authorized for student-directory synchronization."
+            hasTrustedSchoolTenant(claims, schoolId)) {
+            "This teacher account is not authorized for school cloud synchronization."
         }
         val classes = assignedClassIds.map(String::trim).filter(String::isNotEmpty).distinct()
         val trustedClasses = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
