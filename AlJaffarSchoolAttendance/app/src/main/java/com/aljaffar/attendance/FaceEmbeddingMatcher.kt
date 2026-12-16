@@ -7,7 +7,7 @@ import kotlin.math.sqrt
  *
  * ML Kit Face Detection only locates faces; it does not produce identity embeddings.
  * This matcher consumes real SFace vectors from the on-device YuNet/SFace adapter.
- * Similarity thresholds are provisional and are not validated for child-age accuracy.
+ * The default cosine cutoff follows OpenCV's published SFace reference threshold (0.363); this is a starting point, not a child-age validation or a guarantee against false matches.
  * A human must confirm every suggested identity.
  */
 data class FaceTemplate(
@@ -31,7 +31,7 @@ enum class MatchStatus {
 }
 
 class FaceEmbeddingMatcher(
-    private val minimumSimilarity: Float = 0.82f,
+    private val minimumSimilarity: Float = 0.363f,
     private val minimumMargin: Float = 0.08f
 ) {
     init {
