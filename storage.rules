@@ -22,7 +22,7 @@ service firebase.storage {
     // Teachers may upload only; only the School Admin can read or delete them.
     match /schools/{schoolId}/unrecognizedFaceSnapshots/{fileName} {
       allow read: if schoolAdmin(schoolId);
-      allow create: if biometricTeacher(schoolId)
+      allow create: if (biometricTeacher(schoolId) || schoolAdmin(schoolId))
         && fileName.matches('^[a-f0-9]{32}[.]jpg$')
         && request.resource.size > 0
         && request.resource.size < 4 * 1024 * 1024
