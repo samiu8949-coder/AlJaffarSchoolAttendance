@@ -2021,7 +2021,7 @@ fun SchoolApp(initialDb: SchoolDb) {
             add("Account")
         }
         val bottomItems = if (mustChangeTeacherPassword) listOf("Account")
-            else if (role=="Admin") listOf("Home","Attendance","Reports")
+            else if (role=="Admin") listOf("Home","Students","Teachers","Attendance","Reports")
             else buildList {
                 add("Home")
                 if (db.permission(teacherId,"attendance")) add("Attendance")
