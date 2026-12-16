@@ -33,9 +33,14 @@ fun FaceEnrollmentPage(db: SchoolDb) {
     var expanded by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Select a student with recorded guardian consent, then choose one clear individual photo.") }
+    var status by remember { mutableStateOf("Select an active student and choose one clear individual photo. School Admin permission must be enabled in Settings.") }
     val selected = students.firstOrNull { it.id == selectedId }
-    val consent = remember(selectedId, refresh) { db.faceConsent(selectedId)?.get(2) == "CONSENTED" }
+    val biometricPrefs = remember { context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE) }
+    val branchBiometricPrefs = remember(db.branchId) { context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE) }
+    val schoolPermission = remember(refresh, db.branchId) {
+        biometricPrefs.getBoolean("face_recognition_enabled", true) &&
+            branchBiometricPrefs.getBoolean("face_recognition_enabled", true)
+    }
     val count = remember(refresh) { db.faceTemplateCount() }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -57,7 +62,7 @@ fun FaceEnrollmentPage(db: SchoolDb) {
                     } finally {
                         embedding.fill(0f)
                     }
-                    check(saved) { "Template could not be encrypted or saved. Confirm active student and guardian consent." }
+                    check(saved) { "Template could not be encrypted or saved. Confirm that the student is active and School Admin permission is enabled." }
                     refresh++
                     status = "Enrollment saved on this phone. Only an encrypted 128-value face template is stored; the original image was not copied into app storage."
                 } catch (error: Exception) {
@@ -73,7 +78,9 @@ fun FaceEnrollmentPage(db: SchoolDb) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Offline Face Enrollment", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
         Text("YuNet detects the face and SFace creates its 128-value identity template locally on this phone. No paid API or photo upload is used.")
-        if (students.isEmpty()) Text("No active students found.")
+        if (!schoolPermission) {
+            Text("Face Recognition is disabled by School Admin. Enable it from Settings > School Face Recognition Authorization before enrolling students.")
+        } else if (students.isEmpty()) Text("No active students found.")
         else {
             ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
                 OutlinedTextField(
@@ -86,25 +93,26 @@ fun FaceEnrollmentPage(db: SchoolDb) {
                         DropdownMenuItem(text = { Text("${student.name} • ${student.grade}") }, onClick = {
                             selectedId = student.id
                             expanded = false
-                            status = "Student changed. Verify guardian consent before enrollment."
+                            status = "Student changed. School Admin authorization applies to this enrollment."
                         })
                     }
                 }
             }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(if (consent) "Guardian consent: RECORDED" else "Guardian consent: NOT RECORDED — enrollment blocked")
+                    Text("School Admin permission: ENABLED")
                     Text(if (db.encryptedFaceTemplate(selectedId) != null) "This phone already has an encrypted template for this student." else "No template is enrolled for this student on this phone.")
                     Text("Templates on this phone: $count")
                 }
             }
             Button(
                 onClick = { picker.launch(arrayOf("image/*")) },
-                enabled = !busy && consent && selectedId > 0L,
+                enabled = !busy && schoolPermission && selectedId > 0L,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (busy) "Enrolling…" else "Choose Individual Reference Photo") }
         }
         Text(status)
+        Text("Authorization: School Admin enables or disables face recognition from Settings. No individual guardian-consent record is required by the app for enrollment. The school is responsible for its student records and applicable permissions.")
         Text("Privacy: the chosen photo is read temporarily and discarded. It is not saved to Gallery or uploaded. The encrypted template is stored in this phone's private app database and Android Keystore.")
         Text("Important: this phone's Keystore key is device-bound. Face templates are not copied to other phones; each phone must be securely enrolled separately until a server-managed device-key distribution system is deployed.")
     }
