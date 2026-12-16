@@ -1,6 +1,7 @@
 package com.aljaffar.attendance
 
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -110,6 +111,42 @@ fun FaceEnrollmentPage(db: SchoolDb) {
                 enabled = !busy && schoolPermission && selectedId > 0L,
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (busy) "Enrolling…" else "Choose Individual Reference Photo") }
+            val studentsWithPhotos = students.filter { it.photoUri.isNotBlank() }
+            OutlinedButton(
+                onClick = {
+                    busy = true
+                    status = "Building offline face templates from existing student profile photos…"
+                    scope.launch {
+                        var enrolled = 0
+                        var skipped = 0
+                        studentsWithPhotos.forEach { student ->
+                            var photo: Bitmap? = null
+                            try {
+                                photo = withContext(Dispatchers.IO) {
+                                    loadOrientedPreviewBitmap(context, Uri.parse(student.photoUri))
+                                }
+                                val embedding = model.createEmbedding(photo)
+                                if (embedding != null) {
+                                    val saved = try {
+                                        withContext(Dispatchers.IO) { db.storeFaceEmbedding(student.id, embedding) }
+                                    } finally { embedding.fill(0f) }
+                                    if (saved) enrolled++ else skipped++
+                                } else skipped++
+                            } catch (_: Exception) {
+                                skipped++
+                            } finally {
+                                photo?.recycle()
+                            }
+                        }
+                        refresh++
+                        status = "Automatic enrollment finished: $enrolled student profile photo(s) enrolled; $skipped skipped. Each source photo must contain one clear face. You can add a better individual reference photo for skipped students."
+                        busy = false
+                    }
+                },
+                enabled = !busy && schoolPermission && studentsWithPhotos.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (busy) "Processing student photos…" else "Build Templates from Existing Student Photos (${studentsWithPhotos.size})") }
+            Text("This uses photos already saved in student profiles. It does not take a camera picture or upload photos. Profile photos with no face, multiple faces or poor quality are skipped.")
         }
         Text(status)
         Text("Authorization: School Admin enables or disables face recognition for the school. The teacher must review every suggested identity before attendance is saved.")
