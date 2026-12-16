@@ -2586,9 +2586,12 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             },enabled=target.isNotBlank()) { Text("Demote") }},
             dismissButton={TextButton(onClick={demotingStudentId=-1L}){Text("Cancel")}})
     }
+    val classDemotionTarget=when(classDemotionSource) {
+        "Prep"->"Nursery";"1"->"Prep";"2"->"1";"3"->"2";"4"->"3";"5"->"4";"6"->"5";"7"->"6";"8"->"7";else->""
+    }
     if(showClassDemotionConfirm) AlertDialog(onDismissRequest={showClassDemotionConfirm=false},
         title={Text("Demote whole class?")},
-        text={Text("All active students in class $classDemotionSource will move to class ${when(classDemotionSource) {"Prep"->"Nursery";"1"->"Prep";"2"->"1";"3"->"2";"4"->"3";"5"->"4";"6"->"5";"7"->"6";"8"->"7";else->""}}. Attendance history will be retained.")},
+        text={Text("All active students in class $classDemotionSource will move to class $classDemotionTarget. Attendance history will be retained.")},
         confirmButton={TextButton(onClick={
             val (count,target)=db.demoteClassToPreviousGrade(classDemotionSource)
             showClassDemotionConfirm=false
