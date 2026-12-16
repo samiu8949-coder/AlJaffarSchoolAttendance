@@ -2,6 +2,14 @@ package com.aljaffar.attendance
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.SecretKey
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -37,12 +45,87 @@ import java.util.UUID
 
 private const val FACE_SNAPSHOT_RETENTION_MS = 24L * 60L * 60L * 1000L
 
+private const val FACE_QUEUE_KEY_ALIAS = "aljaffar_unrecognized_face_queue_v1"
+
+private fun faceQueueKey(): SecretKey {
+    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    (store.getKey(FACE_QUEUE_KEY_ALIAS, null) as? SecretKey)?.let { return it }
+    val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+    generator.init(
+        KeyGenParameterSpec.Builder(FACE_QUEUE_KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .setRandomizedEncryptionRequired(true)
+            .build()
+    )
+    return generator.generateKey()
+}
+
+/** Offline queue uses app-private encrypted files; queued crops expire after 24 hours. */
+fun queueUnrecognizedFaceSnapshot(context: Context, bitmap: Bitmap, branchId: String) {
+    val jpeg = ByteArrayOutputStream().use { out ->
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+        out.toByteArray()
+    }
+    require(jpeg.isNotEmpty() && jpeg.size <= 4 * 1024 * 1024)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.ENCRYPT_MODE, faceQueueKey())
+    cipher.updateAAD(branchId.toByteArray(Charsets.UTF_8))
+    val encrypted = cipher.doFinal(jpeg)
+    val dir = File(context.filesDir, "unrecognized_face_queue").apply { mkdirs() }
+    val file = File(dir, "${System.currentTimeMillis()}_${UUID.randomUUID().toString().replace("-", "")}.bin")
+    file.outputStream().use { out ->
+        out.write(cipher.iv)
+        out.write(encrypted)
+    }
+    jpeg.fill(0)
+    encrypted.fill(0)
+}
+
+suspend fun flushPendingUnrecognizedFaceSnapshots(context: Context, branchId: String): Int {
+    val dir = File(context.filesDir, "unrecognized_face_queue")
+    if (!dir.isDirectory) return 0
+    var uploaded = 0
+    val now = System.currentTimeMillis()
+    dir.listFiles()?.forEach { file ->
+        val timestamp = file.name.substringBefore("_").toLongOrNull() ?: 0L
+        if (timestamp <= 0L || now - timestamp >= FACE_SNAPSHOT_RETENTION_MS) {
+            file.delete()
+        } else {
+            try {
+                val encrypted = file.readBytes()
+                require(encrypted.size > 28)
+                val iv = encrypted.copyOfRange(0, 12)
+                val cipherText = encrypted.copyOfRange(12, encrypted.size)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, faceQueueKey(), GCMParameterSpec(128, iv))
+                cipher.updateAAD(branchId.toByteArray(Charsets.UTF_8))
+                val plain = cipher.doFinal(cipherText)
+                val bitmap = BitmapFactory.decodeByteArray(plain, 0, plain.size)
+                plain.fill(0)
+                encrypted.fill(0)
+                if (bitmap != null) {
+                    try {
+                        uploadUnrecognizedFaceSnapshot(bitmap, branchId)
+                        uploaded++
+                        file.delete()
+                    } finally { bitmap.recycle() }
+                } else file.delete()
+            } catch (_: Exception) {
+                // Keep a valid queued item for the next online attempt; expired items are removed above.
+            }
+        }
+    }
+    return uploaded
+}
+
 private suspend fun currentFaceSchoolId(): String {
     val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in to upload unrecognized faces.")
     val token = user.getIdToken(false).await()
-    require(token.claims["biometricSyncEnabled"] == true) { "School biometric sync is not authorized for this account." }
     val role = token.claims["role"] as? String
     require(role == "teacher" || role == "admin") { "Only authorized school accounts can upload face review images." }
+    if (role == "teacher") require(token.claims["biometricSyncEnabled"] == true) { "School biometric sync is not authorized for this teacher account." }
     return token.claims["schoolId"] as? String ?: error("School ID claim is missing.")
 }
 
