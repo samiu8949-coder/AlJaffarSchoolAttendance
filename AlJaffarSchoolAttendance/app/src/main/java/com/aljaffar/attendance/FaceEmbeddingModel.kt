@@ -74,7 +74,9 @@ class OpenCvYuNetSFaceEmbeddingModel(context: Context) : FaceEmbeddingModel {
             synchronized(inferenceLock) {
                 try {
                     inferSingleFace(faceImage)
-                } catch (error: Throwable) {
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
                     lastDiagnostic = "OpenCV inference error: ${error.localizedMessage ?: error.javaClass.simpleName}"
                     null
                 }
