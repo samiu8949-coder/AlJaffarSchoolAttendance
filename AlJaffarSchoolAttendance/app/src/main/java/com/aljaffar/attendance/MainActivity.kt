@@ -2036,12 +2036,12 @@ fun SchoolApp(initialDb: SchoolDb) {
         val allFeatureItems = if (mustChangeTeacherPassword) {
             listOf("Account")
         } else if (role == "Admin") {
-            listOf("Settings","Student Report","Class Summary","Attendance Analytics","Student Profiles",
+            listOf("Settings","Student Report","Class Summary","Attendance Analytics","Student Profiles","Student Leave",
                 "Correction Approvals","Attendance Audit","Admin Action Audit","Cloud Sync","Conflicts","Teacher Performance")
         } else buildList {
             if (db.permission(teacherId,"teacher_manage")) add("Teachers")
             if (db.permission(teacherId,"attendance")) {
-                add("Correction Request"); add("Cloud Sync")
+                add("Correction Request"); add("Student Leave"); add("Cloud Sync")
                 if (db.branchId=="main") add("Conflicts")
             }
             add("Account")
@@ -2113,6 +2113,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Class Summary" -> if(role=="Admin" || db.permission(teacherId,"reports")) ClassAttendanceSummaryPage(db,role,teacherId,refresh) else AccessDenied()
                     "Attendance Analytics" -> if(role=="Admin" || db.permission(teacherId,"reports")) AttendanceAnalyticsPage(db) else AccessDenied()
                     "Student Profiles" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentProfilesPage(db) else AccessDenied()
+                    "Student Leave" -> if(role=="Admin" || (role=="Teacher" && db.permission(teacherId,"attendance"))) StudentLeaveManagementPage(db,role,teacherId,username) { refresh++ } else AccessDenied()
                     "School Calendar" -> if(role=="Admin") SchoolCalendarPage(db,{refresh++}) else AccessDenied()
                     "Correction Approvals" -> if(role=="Admin") AttendanceCorrectionApprovalPage(db,{refresh++}) else AccessDenied()
                     "Correction Request" -> if(role=="Teacher" && db.permission(teacherId,"attendance")) TeacherCorrectionRequestPage(db,teacherId) else AccessDenied()
@@ -2159,6 +2160,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     val groups = listOf(
         "School & Academic" to listOf(
             "School Calendar" to "School holidays, working days and calendar",
+            "Student Leave" to "Student leave requests, approvals and attendance cutoff handling",
             "Academic Sessions" to "Academic year and session configuration",
             "Branches" to "Manage campuses and branch records"
         ),
