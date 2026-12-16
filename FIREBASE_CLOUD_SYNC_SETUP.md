@@ -103,6 +103,22 @@ The ordinary local Teacher login remains available for offline operation. A loca
 - Shared conflict IDs are deterministic to deduplicate matching observations. Admin can review school-wide; Teachers can review only assigned classes. A shared decision is first-writer-wins/atomic, is audited locally, and queues the selected attendance version. A newer local edit supersedes the stale conflict.
 - This is not general-purpose full bidirectional synchronization. Student directory mirroring is Admin-to-cloud; teacher profile mirror is Admin-to-cloud; face templates and group photos are not uploaded.
 
+## 5.1 Student roster synchronization permissions
+
+The Admin's `studentCloudSyncEnabled: true` claim is the school-wide publication switch. It is required for Admin student uploads and remains **off by default** until the school explicitly approves student-directory synchronization.
+
+Teacher phones do not need a duplicate `studentCloudSyncEnabled` claim. A Teacher can download only the classes in the server-issued `classIds` claim; Firestore's `assignedTeacher` rule independently restricts every student document to those exact classes. The Android app also checks the local teacher's assigned class against the token claim before starting the live listener. This permits the Admin to publish the roster once while keeping each Teacher's view class-scoped.
+
+After provisioning the Admin opt-in, the Admin app queues an immediate cloud sync whenever a student is added, edited, promoted or archived. A signed-in Teacher's live Firestore listener receives changes for the assigned class and merges them into that phone's local SQLite roster. WorkManager remains the offline/retry safety net.
+
+Example for the configured School Admin UID (run only in the trusted `tools/firebase` environment after ADC is authorized):
+
+```bash
+node set-custom-claims.mjs 75UT95nCWsNaz7YA3lFxS0XGKw53 aljaffar-main admin --enable-student-sync
+```
+
+After updating claims, sign out and back in on the Admin phone so the refreshed token is used. Teacher accounts still require `role=teacher`, `cloudSyncEnabled=true`, `attendanceEnabled=true`, and exact `classIds`; do not grant them Admin claims.
+
 ## 6. Data privacy and Storage rules
 
 Firestore attendance/conflict documents contain school attendance metadata (registration number, student name, class, date, status/timestamps and updater identifiers). Apply school retention and access policies.
