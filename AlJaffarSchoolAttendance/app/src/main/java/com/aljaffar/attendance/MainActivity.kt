@@ -2482,7 +2482,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                 ExposedDropdownMenuBox(expanded=classDemotionExpanded,onExpandedChange={classDemotionExpanded=!classDemotionExpanded},modifier=Modifier.weight(1f)) {
                     OutlinedTextField(value=classDemotionSource,onValueChange={},readOnly=true,label={Text("Demote whole class")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true)
                     ExposedDropdownMenu(expanded=classDemotionExpanded,onDismissRequest={classDemotionExpanded=false}) {
-                        grades.filter { it!="Nursery" }.forEach { item -> DropdownMenuItem(text={Text(it)},onClick={classDemotionSource=it;classDemotionExpanded=false}) }
+                        grades.filter { it!="Nursery" }.forEach { item -> DropdownMenuItem(text={Text(item)},onClick={classDemotionSource=item;classDemotionExpanded=false}) }
                     }
                 }
                 OutlinedButton(onClick={showClassDemotionConfirm=true}) { Text("Demote Class") }
