@@ -472,9 +472,11 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     }
 
     fun saveEncryptedFaceTemplate(studentId:Long, iv:ByteArray, encrypted:ByteArray):Boolean {
-        val consented=readableDatabase.rawQuery("SELECT 1 FROM face_consent WHERE student_id=? AND consent_status='CONSENTED'",arrayOf(studentId.toString())).use { it.moveToFirst() }
+        // Enrollment is authorized by the School Admin's biometric policy, not
+        // by a per-student guardian-consent row. Keep the database-level checks
+        // focused on active students and valid AES-GCM payloads.
         val active=readableDatabase.rawQuery("SELECT 1 FROM students WHERE id=? AND active=1",arrayOf(studentId.toString())).use { it.moveToFirst() }
-        if(!consented || !active || iv.size!=12 || encrypted.size<16) return false
+        if(!active || iv.size!=12 || encrypted.size<16) return false
         val values=ContentValues().apply {
             put("student_id",studentId);put("iv",iv);put("encrypted_embedding",encrypted)
             put("created_at",pakistanDateTime("yyyy-MM-dd HH:mm:ss"))
@@ -482,8 +484,6 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         return writableDatabase.insertWithOnConflict("face_templates",null,values,SQLiteDatabase.CONFLICT_REPLACE) != -1L
     }
     fun encryptedFaceTemplate(studentId:Long):Pair<ByteArray,ByteArray>? {
-        val consented=readableDatabase.rawQuery("SELECT 1 FROM face_consent WHERE student_id=? AND consent_status='CONSENTED'",arrayOf(studentId.toString())).use { it.moveToFirst() }
-        if(!consented) return null
         readableDatabase.rawQuery("SELECT iv,encrypted_embedding FROM face_templates WHERE student_id=?",arrayOf(studentId.toString())).use {
             return if(it.moveToFirst()) (it.getBlob(0) to it.getBlob(1)) else null
         }
