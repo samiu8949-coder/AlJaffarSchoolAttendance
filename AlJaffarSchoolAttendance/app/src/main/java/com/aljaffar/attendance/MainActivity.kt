@@ -145,6 +145,11 @@ private fun recoverInterruptedSchoolRestore(context: android.content.Context, da
     if(recoveryDir.exists() && recoveryDir.list()?.isEmpty()==true) recoveryDir.delete()
 }
 
+private fun pakistanDateTime(pattern:String, locale:Locale=Locale.US):String =
+    SimpleDateFormat(pattern,locale).apply {
+        timeZone=java.util.TimeZone.getTimeZone("Asia/Karachi")
+    }.format(Date())
+
 class MainActivity : ComponentActivity() {
     private val sessionPrefs by lazy { getSharedPreferences("school_session_security", MODE_PRIVATE) }
     override fun onStop() {
@@ -357,7 +362,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         if(event.isBlank() || actorRole.isBlank()) return false
         val values=ContentValues().apply {
             put("event",event.take(80));put("actor_role",actorRole.take(30));put("username",username.take(120));put("detail",detail.take(300))
-            put("changed_at",SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date()))
+            put("changed_at",pakistanDateTime("yyyy-MM-dd HH:mm:ss"))
         }
         return writableDatabase.insert("session_activity",null,values)!=-1L
     }
@@ -373,7 +378,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         val values=ContentValues().apply {
             put("action",action.take(80));put("target_type",targetType.take(40));put("target_id",targetId.take(120))
             put("detail",detail.take(500));put("actor_role","Admin")
-            put("changed_at",SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date()))
+            put("changed_at",pakistanDateTime("yyyy-MM-dd HH:mm:ss"))
         }
         return writableDatabase.insert("admin_action_audit",null,values)!=-1L
     }
@@ -389,7 +394,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         val values=ContentValues().apply {
             put("student_id",studentId);put("guardian_name",guardian.trim())
             put("relationship",relationship.trim());put("consent_status",if(consent) "CONSENTED" else "WITHDRAWN")
-            put("recorded_at",SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date()))
+            put("recorded_at",pakistanDateTime("yyyy-MM-dd HH:mm:ss"))
         }
         val saved = writableDatabase.insertWithOnConflict("face_consent",null,values,SQLiteDatabase.CONFLICT_REPLACE) != -1L
         if(saved && !consent) deleteFaceTemplate(studentId)
@@ -465,7 +470,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         if(!consented || !active || iv.size!=12 || encrypted.size<16) return false
         val values=ContentValues().apply {
             put("student_id",studentId);put("iv",iv);put("encrypted_embedding",encrypted)
-            put("created_at",SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date()))
+            put("created_at",pakistanDateTime("yyyy-MM-dd HH:mm:ss"))
         }
         return writableDatabase.insertWithOnConflict("face_templates",null,values,SQLiteDatabase.CONFLICT_REPLACE) != -1L
     }
@@ -607,7 +612,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
             ).use { if (it.moveToFirst()) (it.getString(0) ?: "") to (it.getString(1) ?: "") else null }
             if (pending != null && pending != (chosenStatus to chosenMarkedAt)) return false
 
-            val now = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+            val now = pakistanDateTime("yyyy-MM-dd HH:mm:ss")
             val attendance = ContentValues().apply {
                 put("student_id", studentId); put("day", conflict.day)
                 put("status", chosenStatus); put("marked_at", chosenMarkedAt)
@@ -761,7 +766,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
                 arrayOf(studentId.toString(),day)
             ).use { it.moveToFirst() }
             if(pendingLocal) return false
-            val now=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
+            val now=pakistanDateTime("yyyy-MM-dd HH:mm:ss")
             if(keepLocal) {
                 val outbox=ContentValues().apply {
                     put("entity_type","attendance");put("entity_key","attendance_${studentId}_$day")
@@ -817,7 +822,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         }
     }
     fun markCloudStudentSynced(studentId:Long,fingerprint:String,registrationNumber:String) {
-        val now=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
+        val now=pakistanDateTime("yyyy-MM-dd HH:mm:ss")
         val values=ContentValues().apply {
             put("student_id",studentId);put("fingerprint",fingerprint)
             put("registration_number",registrationNumber);put("synced_at",now)
@@ -942,7 +947,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
                         put("local_status",oldStatus);put("local_marked_at",localRecord?.second ?: "")
                         put("cloud_status",status);put("cloud_marked_at",markedAt)
                         put("cloud_updated_by",record["updatedBy"] as? String ?: "")
-                        put("detected_at",SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date()))
+                        put("detected_at",pakistanDateTime("yyyy-MM-dd HH:mm:ss"))
                         put("state","PENDING")
                     }
                     database.insertWithOnConflict("attendance_conflicts",null,conflict,SQLiteDatabase.CONFLICT_IGNORE)
@@ -1398,8 +1403,8 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
             if(it.moveToFirst()) it.getString(0)?.trim() ?: "" else null
         } ?: return
         if(actorRole=="Teacher" && !activeStudent.equals(teacherAssignedGrade(teacherId!!),true)) return
-        val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
-        val now=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
+        val day=pakistanDateTime("yyyy-MM-dd")
+        val now=pakistanDateTime("yyyy-MM-dd HH:mm:ss")
         val database=writableDatabase
         database.beginTransaction()
         try {
@@ -1434,8 +1439,8 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
             if(actorRole=="Teacher" && !row.second.trim().equals(assigned.trim(),true)) return 0
             studentNames[id]=row.first
         }
-        val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
-        val now=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
+        val day=pakistanDateTime("yyyy-MM-dd")
+        val now=pakistanDateTime("yyyy-MM-dd HH:mm:ss")
         val database=writableDatabase
         database.beginTransaction()
         try {
@@ -1494,7 +1499,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         return out
     }
     fun status(studentId:Long):String {
-        val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+        val day=pakistanDateTime("yyyy-MM-dd")
         readableDatabase.rawQuery("SELECT status FROM attendance WHERE student_id=? AND day=?", arrayOf(studentId.toString(),day)).use { return if(it.moveToFirst()) it.getString(0) else "Not marked" }
     }
     fun correctAttendanceForDate(studentId:Long,day:String,status:String,actorRole:String="Admin",teacherId:Long?=null):Boolean {
@@ -1508,7 +1513,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         val parsed=runCatching { SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { isLenient=false }.parse(day) }.getOrNull() ?: return false
         if(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(parsed)!=day) return false
         val database=writableDatabase
-        val now=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
+        val now=pakistanDateTime("yyyy-MM-dd HH:mm:ss")
         database.beginTransaction()
         try {
             val student=database.rawQuery("SELECT name FROM students WHERE id=?",arrayOf(studentId.toString())).use { if(it.moveToFirst()) it.getString(0) ?: "" else return false }
@@ -1527,7 +1532,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         } finally { database.endTransaction() }
     }
     fun todayCount(status:String):Int {
-        val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+        val day=pakistanDateTime("yyyy-MM-dd")
         readableDatabase.rawQuery("SELECT COUNT(*) FROM attendance WHERE day=? AND status=?",arrayOf(day,status)).use { it.moveToFirst();return it.getInt(0) }
     }
     fun studentAttendanceSummary(fromDay:String,toDay:String,gradeFilter:String=""):List<StudentAttendanceSummary> {
@@ -1549,7 +1554,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     fun studentMonthAttendance(studentId:Long,year:Int,month:Int):List<StudentDayAttendance> {
         if(month !in 1..12 || year !in 2000..2100) return emptyList()
         val start="$year-${month.toString().padStart(2,'0')}-01"
-        val cal=Calendar.getInstance().apply { set(year,month-1,1) }
+        val cal=Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Karachi")).apply { set(year,month-1,1) }
         val max=cal.getActualMaximum(Calendar.DAY_OF_MONTH)
         val end="$year-${month.toString().padStart(2,'0')}-${max.toString().padStart(2,'0')}"
         val out=mutableListOf<StudentDayAttendance>()
@@ -1571,12 +1576,12 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         return out
     }
     fun markUnmarkedAbsentAfterCutoff(cutoffHour:Int = 9, cutoffMinute:Int = 0):Int {
-        val now=java.util.Calendar.getInstance()
+        val now=java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Karachi"))
         val currentMinutes=now.get(java.util.Calendar.HOUR_OF_DAY)*60+now.get(java.util.Calendar.MINUTE)
         if(currentMinutes < cutoffHour*60+cutoffMinute) return 0
-        val day=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+        val day=pakistanDateTime("yyyy-MM-dd")
         if(isSchoolClosed(day)) return 0
-        val stamp=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.US).format(Date())
+        val stamp=pakistanDateTime("yyyy-MM-dd HH:mm:ss")
         val database=writableDatabase
         var insertedCount=0
         database.beginTransaction()
@@ -1723,7 +1728,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     Toast.makeText(context, "Teacher student cloud read failed: ${issue.localizedMessage}", Toast.LENGTH_LONG).show()
                 }
             )
-            val today = SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+            val today = pakistanDateTime("yyyy-MM-dd")
             attendanceListener = repo.observeAttendanceForTeacher(
                 schoolId, today, listOf(localGrade),
                 onData = { records ->
@@ -2373,12 +2378,34 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     OutlinedTextField(query,{query=it},modifier=Modifier.fillMaxWidth(),label={Text("Search name / class / registration no.")},leadingIcon={Icon(Icons.Default.Search,null)})
     if(role=="Admin") Button(onClick={clearForm();feedback="";show=true},modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Add,null);Text(" Add Student") }
     if(role=="Admin") {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick={showPreviousStudents=!showPreviousStudents},modifier=Modifier.weight(1f)) {
-                Text(if(showPreviousStudents) "Active Students" else "Previous Students / Alumni")
-            }
-            if(!showPreviousStudents) OutlinedButton(onClick={showDeleteAllConfirm=true},modifier=Modifier.weight(1f)) {
-                Text("Delete All (keep history)")
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
+            Button(
+                onClick={showPreviousStudents=false},
+                modifier=Modifier.weight(1f).height(38.dp),
+                contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp),
+                shape=RoundedCornerShape(12.dp),
+                colors=ButtonDefaults.buttonColors(
+                    containerColor=if(!showPreviousStudents) Color(0xFF1769AA) else Color(0xFFE8F1FA),
+                    contentColor=if(!showPreviousStudents) Color.White else Color(0xFF24547A)
+                )
+            ) { Text("Active Students",fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1) }
+            Button(
+                onClick={showPreviousStudents=true},
+                modifier=Modifier.weight(1f).height(38.dp),
+                contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp),
+                shape=RoundedCornerShape(12.dp),
+                colors=ButtonDefaults.buttonColors(
+                    containerColor=if(showPreviousStudents) Color(0xFF6A4C93) else Color(0xFFF0EAF7),
+                    contentColor=if(showPreviousStudents) Color.White else Color(0xFF604080)
+                )
+            ) { Text("Previous / Alumni",fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1) }
+            if(!showPreviousStudents) {
+                OutlinedButton(
+                    onClick={showDeleteAllConfirm=true},
+                    modifier=Modifier.height(38.dp),
+                    contentPadding=PaddingValues(horizontal=8.dp,vertical=4.dp),
+                    shape=RoundedCornerShape(12.dp)
+                ) { Text("Archive All",fontSize=10.sp,maxLines=1) }
             }
         }
         if(!showPreviousStudents) {
@@ -2723,7 +2750,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     Text("Daily Attendance",fontSize=22.sp,fontWeight=FontWeight.Bold)
     if(!attendanceWindowOpen) Text("Attendance marking is available only between the Admin-set start and stop times.",color=Orange,fontSize=12.sp)
     if(autoMarked>0) Text("$autoMarked unmarked students were automatically marked absent after the configured cut-off time.",color=Orange,fontSize=12.sp)
-    Text(SimpleDateFormat("EEEE, dd MMM yyyy",Locale.getDefault()).format(Date()),color=Color.Gray)
+    Text(pakistanDateTime("EEEE, dd MMM yyyy",Locale.getDefault()),color=Color.Gray)
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
         var classExpanded by remember { mutableStateOf(false) }
         ExposedDropdownMenuBox(expanded=classExpanded,onExpandedChange={classExpanded=!classExpanded},modifier=Modifier.weight(0.82f)) {
@@ -2791,7 +2818,7 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
 fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->Unit) {
     val context = LocalContext.current
     val allStudents=remember(refreshKey) { db.students() }
-    var correctionDay by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())) }
+    var correctionDay by remember { mutableStateOf(pakistanDateTime("yyyy-MM-dd")) }
     var correctionSearch by remember { mutableStateOf("") }
     var correctionStudentId by remember { mutableLongStateOf(-1L) }
     var correctionMessage by remember { mutableStateOf("") }
@@ -2840,7 +2867,7 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
 }
 
 @Composable fun ReportsPage(db:SchoolDb,role:String,teacherId:Long,refreshKey:Int) {
-    val today=SimpleDateFormat("yyyy-MM-dd",Locale.US).format(Date())
+    val today=pakistanDateTime("yyyy-MM-dd")
     val assignedGrade=if(role=="Teacher") db.teacherAssignedGrade(teacherId) else ""
     var fromDay by remember { mutableStateOf(today) }
     var toDay by remember { mutableStateOf(today) }
