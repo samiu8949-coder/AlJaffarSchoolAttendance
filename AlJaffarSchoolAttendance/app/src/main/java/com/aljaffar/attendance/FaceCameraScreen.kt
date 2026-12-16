@@ -157,7 +157,8 @@ fun FaceCameraScreen(
             photoBitmap = null
             photoAssignments.clear()
             reviewedAssignments = false
-            photoStatus = "Analyzing group photo. No student identities are inferred."
+            recognitionStatus=""
+            photoStatus = "Opening selected photo…"
             scope.launch {
                 val detector = FaceDetection.getClient(
                     FaceDetectorOptions.Builder()
@@ -242,7 +243,16 @@ fun FaceCameraScreen(
                     }
                 } catch (error: Exception) {
                     if(requestId==photoRequestId) {
-                        photoStatus = "Image could not be opened/analyzed: ${error.localizedMessage ?: error.javaClass.simpleName}. Choose a JPG/PNG from Gallery or Files."
+                        photoFaces=emptyList()
+                        photoAssignments.clear()
+                        reviewedAssignments=false
+                        recognitionStatus=""
+                        val detail=error.localizedMessage ?: error.javaClass.simpleName
+                        photoStatus=when {
+                            detail.contains("could not be opened",true) -> "Image file could not be opened. Choose a valid JPG or PNG from Gallery or Files."
+                            detail.contains("could not be decoded",true) -> "This image format is not supported or the file is damaged. Choose a JPG or PNG image."
+                            else -> "Photo analysis failed: $detail"
+                        }
                     }
                 } finally {
                     detector.close()
@@ -443,9 +453,114 @@ fun FaceCameraScreen(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
                     Text("Faces currently detected in live video: $faceCount", style = MaterialTheme.typography.titleMedium)
-                    Text("Live preview is detection-only. Group-photo identity matching runs locally; review and confirm before attendance is written.")
+                    Text("Capture a frame to run offline YuNet + SFace identity matching. Attendance is only saved after you review and confirm the suggested student.")
                 }
             }
+            Button(
+                onClick = {
+                    val view = previewView
+                    val frame = runCatching { view?.bitmap?.copy(Bitmap.Config.ARGB_8888,false) }.getOrNull()
+                    if(frame==null) {
+                        cameraError = "Camera frame is not ready. Keep the camera preview open and try again."
+                    } else {
+                        photoRequestId++
+                        val requestId=photoRequestId
+                        photoBusy=true
+                        photoFaces=emptyList()
+                        photoBitmap?.recycle()
+                        photoBitmap=null
+                        photoAssignments.clear()
+                        reviewedAssignments=false
+                        recognitionStatus=""
+                        photoStatus="Capturing live camera frame and analyzing faces…"
+                        scope.launch {
+                            val detector=FaceDetection.getClient(
+                                FaceDetectorOptions.Builder()
+                                    .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+                                    .build()
+                            )
+                            try {
+                                val faces=detector.process(InputImage.fromBitmap(frame,0)).await()
+                                if(requestId!=photoRequestId) {
+                                    frame.recycle()
+                                    return@launch
+                                }
+                                photoBitmap=frame
+                                val rects=faces.map { Rect(it.boundingBox) }
+                                    .sortedWith(compareBy<Rect> { it.top }.thenBy { it.left })
+                                photoFaces=rects
+                                if(rects.isEmpty()) {
+                                    photoStatus="No face detected in the captured camera frame. Move closer, face the camera and improve lighting."
+                                    recognitionStatus="Identity matching was not run because no face was detected."
+                                } else {
+                                    val prefs=context.getSharedPreferences("school_sync_metadata_${db.branchId}",android.content.Context.MODE_PRIVATE)
+                                    val consentAt=prefs.getLong("consent_last_success_epoch_ms",0L)
+                                    val policyAt=prefs.getLong("biometric_policy_last_success_epoch_ms",0L)
+                                    val fresh=role!="Teacher" || (
+                                        prefs.getBoolean("biometric_sync_enabled",false) &&
+                                        consentAt>0L && System.currentTimeMillis()-consentAt<=30L*60L*1000L &&
+                                        policyAt>0L && System.currentTimeMillis()-policyAt<=30L*60L*1000L &&
+                                        prefs.getBoolean("biometric_policy_enabled",false) &&
+                                        context.getSharedPreferences("school_biometric_settings_${db.branchId}",android.content.Context.MODE_PRIVATE)
+                                            .getBoolean("face_recognition_enabled",false)
+                                    )
+                                    check(fresh) { "Teacher identity matching is paused because trusted guardian-consent or Admin-policy sync is missing or expired. Sync this phone first." }
+                                    val templates=withContext(Dispatchers.IO) {
+                                        consentedStudents.mapNotNull { student ->
+                                            db.loadFaceEmbedding(student.id)?.let { FaceTemplate(student.id,it,true) }
+                                        }
+                                    }
+                                    if(templates.isEmpty()) {
+                                        photoStatus="Faces detected, but no consented enrolled face templates are available on this phone."
+                                        recognitionStatus="Enrollment required: use Settings > Face Enroll to create encrypted student templates on this phone."
+                                    } else {
+                                        val model=OpenCvYuNetSFaceEmbeddingModel(context)
+                                        val matcher=FaceEmbeddingMatcher()
+                                        val results=rects.mapIndexed { index, rect ->
+                                            val px=(rect.width()*0.20f).toInt().coerceAtLeast(8)
+                                            val py=(rect.height()*0.25f).toInt().coerceAtLeast(8)
+                                            val cropRect=Rect(rect.left-px,rect.top-py,rect.right+px,rect.bottom+py)
+                                            if(!cropRect.intersect(0,0,frame.width,frame.height) || cropRect.width()<40 || cropRect.height()<40) {
+                                                index to FaceMatchResult(null,0f,MatchStatus.INVALID_EMBEDDING)
+                                            } else {
+                                                val crop=Bitmap.createBitmap(frame,cropRect.left,cropRect.top,cropRect.width(),cropRect.height())
+                                                val embedding=try { model.createEmbedding(crop) } finally { crop.recycle() }
+                                                val match=if(embedding==null) FaceMatchResult(null,0f,MatchStatus.INVALID_EMBEDDING)
+                                                    else try { matcher.match(embedding,templates) } finally { embedding.fill(0f) }
+                                                index to match
+                                            }
+                                        }
+                                        val matchedIds=results.mapNotNull { (_,m) -> if(m.status==MatchStatus.MATCHED) m.studentId else null }
+                                        val uniqueIds=matchedIds.groupingBy { it }.eachCount().filterValues { it==1 }.keys
+                                        results.forEach { (index,m) ->
+                                            if(m.status==MatchStatus.MATCHED && m.studentId!=null && m.studentId in uniqueIds) photoAssignments[index]=m.studentId!!
+                                        }
+                                        templates.forEach { it.embedding.fill(0f) }
+                                        val recognised=photoAssignments.size
+                                        photoStatus="Live camera analysis completed. $recognised student identity suggestion(s) found."
+                                        recognitionStatus=if(recognised>0)
+                                            "Offline YuNet + SFace: $recognised possible match(es). Check every name and face, then confirm attendance."
+                                        else
+                                            "No reliable identity match. Check consent, enrollment photo quality and this phone's encrypted templates. No attendance has been marked."
+                                    }
+                                }
+                            } catch(error:Exception) {
+                                if(requestId==photoRequestId) {
+                                    photoStatus="Live camera recognition failed: ${error.localizedMessage ?: error.javaClass.simpleName}"
+                                    recognitionStatus="No attendance was marked. Correct the issue and try again."
+                                    photoFaces=emptyList()
+                                    photoAssignments.clear()
+                                } else frame.recycle()
+                            } finally {
+                                detector.close()
+                                if(requestId==photoRequestId) photoBusy=false
+                            }
+                        }
+                    }
+                },
+                enabled=!photoBusy && !marking && hasPermission,
+                modifier=Modifier.fillMaxWidth()
+            ) { Text(if(photoBusy) "Analyzing camera frame…" else "Capture & Recognize Face") }
         }
         if (cameraError.isNotBlank()) Text(cameraError, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(4.dp))
