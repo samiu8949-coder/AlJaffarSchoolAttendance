@@ -179,6 +179,7 @@ fun CctvAutoAttendancePage(
         )
         val model = OpenCvYuNetSFaceEmbeddingModel(context)
         val matcher = FaceEmbeddingMatcher()
+        val consecutiveMatchHits = mutableMapOf<Long, Int>()
         status = "Monitoring CCTV. One frame is checked about every 2 seconds; confident unique matches are marked Present automatically."
         try {
             while (monitoring && player?.playbackState == Player.STATE_READY) {
@@ -209,7 +210,12 @@ fun CctvAutoAttendancePage(
                             } finally { embedding.fill(0f) }
                         }
                     }
-                    val uniqueNewIds = matched.filterNot { it in recognizedToday }
+                    // Require the same identity in two consecutive sampled frames before writing attendance.
+                    consecutiveMatchHits.keys.toList().filterNot { it in matched }.forEach { consecutiveMatchHits.remove(it) }
+                    matched.forEach { id -> consecutiveMatchHits[id] = (consecutiveMatchHits[id] ?: 0) + 1 }
+                    val confirmedIds = matched.filter { (consecutiveMatchHits[it] ?: 0) >= 2 }
+                    val uniqueNewIds = confirmedIds.filterNot { it in recognizedToday }
+                    unknownCount = (rectangles.size - matched.size).coerceAtLeast(0)
                     if (uniqueNewIds.isNotEmpty()) {
                         val saved = withContext(Dispatchers.IO) {
                             db.markGroupPhotoAttendance(uniqueNewIds, "Admin", null)
@@ -223,8 +229,7 @@ fun CctvAutoAttendancePage(
                         }
                         status = "CCTV active: $saved new attendance record(s) saved. Uncertain faces are skipped."
                     } else {
-                        unknownCount = rectangles.size
-                        if (rectangles.isNotEmpty()) status = "CCTV active: ${rectangles.size} face(s) detected; no new confident identity match in this frame."
+                        if (rectangles.isNotEmpty()) status = "CCTV active: ${rectangles.size} face(s) detected; only identities confirmed in two consecutive frames are marked."
                     }
                 } catch (error: Exception) {
                     status = "Frame analysis issue: ${error.localizedMessage ?: error.javaClass.simpleName}"
