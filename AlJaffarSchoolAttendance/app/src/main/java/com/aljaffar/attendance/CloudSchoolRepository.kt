@@ -312,6 +312,20 @@ class CloudSchoolRepository(
         ).await()
     }
 
+    /** Admin reads the currently published school-wide face-recognition policy. */
+    suspend fun fetchBiometricPolicyForAdmin(schoolId: String): Boolean? {
+        validateSchoolId(schoolId)
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before policy download.")
+        val claims = user.getIdToken(true).await().claims
+        require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
+            claims["biometricSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId)) {
+            "Only the trusted Admin can read school biometric policy."
+        }
+        val data = schoolDocument(schoolId).collection("biometricPolicy")
+            .document("current").get().await().data ?: return null
+        return data["faceRecognitionEnabled"] as? Boolean
+    }
+
     /** Teacher devices read the centrally managed Admin switch. */
     suspend fun fetchBiometricPolicyForTeacher(schoolId: String): Boolean? {
         validateSchoolId(schoolId)
