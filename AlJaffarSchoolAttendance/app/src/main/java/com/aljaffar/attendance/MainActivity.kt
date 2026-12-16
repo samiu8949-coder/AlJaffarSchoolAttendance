@@ -1144,6 +1144,34 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         }
         return changed to target
     }
+    private fun previousStudentGrade(grade:String):String? = when(grade.trim()) {
+        "Prep" -> "Nursery"
+        "1" -> "Prep"
+        "2" -> "1"
+        "3" -> "2"
+        "4" -> "3"
+        "5" -> "4"
+        "6" -> "5"
+        "7" -> "6"
+        "8" -> "7"
+        else -> null
+    }
+    fun demoteStudentToPreviousGrade(id:Long):String? {
+        val current=writableDatabase.rawQuery("SELECT grade FROM students WHERE id=? AND active=1",arrayOf(id.toString())).use {
+            if(it.moveToFirst()) it.getString(0) ?: "" else return null
+        }
+        val target=previousStudentGrade(current) ?: return null
+        val changed=writableDatabase.update("students",ContentValues().apply { put("grade",target) },"id=? AND active=1",arrayOf(id.toString()))>0
+        if(changed) recordAdminAction("DEMOTE_STUDENT","STUDENT",id.toString(),"from=$current; to=$target; attendance_history=retained")
+        return if(changed) target else null
+    }
+    fun demoteClassToPreviousGrade(sourceGrade:String):Pair<Int,String> {
+        val target=previousStudentGrade(sourceGrade) ?: return 0 to ""
+        val changed=writableDatabase.update("students",ContentValues().apply { put("grade",target) },
+            "active=1 AND lower(trim(grade))=lower(trim(?))",arrayOf(sourceGrade))
+        if(changed>0) recordAdminAction("DEMOTE_CLASS","STUDENT_CLASS",sourceGrade,"to=$target; students=$changed; attendance_history=retained")
+        return changed to target
+    }
     fun archiveAllActiveStudents():Int {
         val changed=writableDatabase.update("students",ContentValues().apply { put("active",0) },"active=1",null)
         if(changed>0) {
@@ -2328,9 +2356,14 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
     var showPreviousStudents by remember { mutableStateOf(false) }
     var showDeleteAllConfirm by remember { mutableStateOf(false) }
     var promotingStudentId by remember { mutableLongStateOf(-1L) }
+    var demotingStudentId by remember { mutableLongStateOf(-1L) }
     var classPromotionSource by remember { mutableStateOf("Nursery") }
     var classPromotionExpanded by remember { mutableStateOf(false) }
+    var classDemotionSource by remember { mutableStateOf("Prep") }
+    var classDemotionExpanded by remember { mutableStateOf(false) }
     var showClassPromotionConfirm by remember { mutableStateOf(false) }
+    var showClassDemotionConfirm by remember { mutableStateOf(false) }
+    var studentOperationTab by remember { mutableStateOf("Students") }
     val scopedStudents=remember(refreshKey,role,teacherId,showPreviousStudents) {
         if(role=="Teacher") db.studentsForTeacher(teacherId)
         else if(showPreviousStudents) db.previousStudents() else db.students()
@@ -2420,7 +2453,19 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                 ) { Text("Archive All",fontSize=10.sp,maxLines=1) }
             }
         }
-        if(!showPreviousStudents) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf("Students","Promote","Demote").forEach { tab ->
+                val active=studentOperationTab==tab
+                Button(onClick={studentOperationTab=tab;showPreviousStudents=false},
+                    modifier=Modifier.weight(1f).height(36.dp),
+                    contentPadding=PaddingValues(horizontal=5.dp,vertical=3.dp),
+                    colors=ButtonDefaults.buttonColors(
+                        containerColor=if(active) Color(0xFF1769AA) else Color(0xFFE8F1FA),
+                        contentColor=if(active) Color.White else Color(0xFF24547A)
+                    )) { Text(tab,fontSize=11.sp,maxLines=1) }
+            }
+        }
+        if(!showPreviousStudents && studentOperationTab=="Promote") {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                 ExposedDropdownMenuBox(expanded=classPromotionExpanded,onExpandedChange={classPromotionExpanded=!classPromotionExpanded},modifier=Modifier.weight(1f)) {
                     OutlinedTextField(value=classPromotionSource,onValueChange={},readOnly=true,label={Text("Promote whole class")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true)
@@ -2428,8 +2473,21 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                         grades.forEach { item -> DropdownMenuItem(text={Text(item)},onClick={classPromotionSource=item;classPromotionExpanded=false}) }
                     }
                 }
-                OutlinedButton(onClick={showClassPromotionConfirm=true}) { Text("Promote") }
+                OutlinedButton(onClick={showClassPromotionConfirm=true},enabled=classPromotionSource.isNotBlank()) { Text("Promote Class") }
             }
+            Text("Select an individual student below to promote, or promote the entire selected class.",fontSize=11.sp,color=Color.Gray)
+        }
+        if(!showPreviousStudents && studentOperationTab=="Demote") {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                ExposedDropdownMenuBox(expanded=classDemotionExpanded,onExpandedChange={classDemotionExpanded=!classDemotionExpanded},modifier=Modifier.weight(1f)) {
+                    OutlinedTextField(value=classDemotionSource,onValueChange={},readOnly=true,label={Text("Demote whole class")},modifier=Modifier.menuAnchor().fillMaxWidth(),singleLine=true)
+                    ExposedDropdownMenu(expanded=classDemotionExpanded,onDismissRequest={classDemotionExpanded=false}) {
+                        grades.filter { it!="Nursery" }.forEach { item -> DropdownMenuItem(text={Text(it)},onClick={classDemotionSource=it;classDemotionExpanded=false}) }
+                    }
+                }
+                OutlinedButton(onClick={showClassDemotionConfirm=true}) { Text("Demote Class") }
+            }
+            Text("Select an individual student below to demote, or demote the entire selected class. Nursery has no lower class.",fontSize=11.sp,color=Color.Gray)
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick={xlsxExportLauncher.launch("AL_JAFFAR_students.xlsx")},modifier=Modifier.weight(1f)) { Text("Export Excel") }
@@ -2484,9 +2542,14 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
                 }
                 if(role=="Admin") {
                     if(!showPreviousStudents) {
-                        IconButton(onClick={editingId=student.id;reg=student.reg;name=student.name;father=student.father;bform=student.bform;grade=student.grade;phone=student.phone;photoUri=student.photoUri;feedback="";show=true}) { Icon(Icons.Default.Edit,"Edit student") }
-                        TextButton(onClick={promotingStudentId=student.id}) { Text("Promote") }
-                        TextButton(onClick={archivingId=student.id}) { Text("Delete") }
+                        when(studentOperationTab) {
+                            "Promote" -> TextButton(onClick={promotingStudentId=student.id}) { Text("Promote") }
+                            "Demote" -> TextButton(onClick={demotingStudentId=student.id},enabled=student.grade!="Nursery") { Text("Demote") }
+                            else -> {
+                                IconButton(onClick={editingId=student.id;reg=student.reg;name=student.name;father=student.father;bform=student.bform;grade=student.grade;phone=student.phone;photoUri=student.photoUri;feedback="";show=true}) { Icon(Icons.Default.Edit,"Edit student") }
+                                TextButton(onClick={archivingId=student.id}) { Text("Delete") }
+                            }
+                        }
                     } else {
                         Text("Previous",fontSize=11.sp,color=Color.Gray)
                     }
@@ -2539,6 +2602,31 @@ fun SettingsHubPage(onNavigate:(String)->Unit) {
             },enabled=target.isNotBlank()) { Text(if(target=="Graduated") "Graduate" else "Promote") }},
             dismissButton={TextButton(onClick={promotingStudentId=-1L}){Text("Cancel")}})
     }
+    if(demotingStudentId!=-1L) {
+        val selected=scopedStudents.firstOrNull { it.id==demotingStudentId }
+        val target=selected?.let { when(it.grade.trim()) {
+            "Prep"->"Nursery";"1"->"Prep";"2"->"1";"3"->"2";"4"->"3";"5"->"4";"6"->"5";"7"->"6";"8"->"7";else->""
+        } }.orEmpty()
+        AlertDialog(onDismissRequest={demotingStudentId=-1L},title={Text("Demote student?")},
+            text={Text("Demote ${selected?.name ?: "this student"} from class ${selected?.grade ?: ""} to class $target? Attendance history will be retained.")},
+            confirmButton={TextButton(onClick={
+                val result=db.demoteStudentToPreviousGrade(demotingStudentId)
+                demotingStudentId=-1L
+                feedback=if(result!=null) { requestSchoolCloudSync(context); "Student demoted to class $result." } else "Demotion failed. Check the student's class."
+                onChange()
+            },enabled=target.isNotBlank()) { Text("Demote") }},
+            dismissButton={TextButton(onClick={demotingStudentId=-1L}){Text("Cancel")}})
+    }
+    if(showClassDemotionConfirm) AlertDialog(onDismissRequest={showClassDemotionConfirm=false},
+        title={Text("Demote whole class?")},
+        text={Text("All active students in class $classDemotionSource will move to class ${when(classDemotionSource) {"Prep"->"Nursery";"1"->"Prep";"2"->"1";"3"->"2";"4"->"3";"5"->"4";"6"->"5";"7"->"6";"8"->"7";else->""}}. Attendance history will be retained.")},
+        confirmButton={TextButton(onClick={
+            val (count,target)=db.demoteClassToPreviousGrade(classDemotionSource)
+            showClassDemotionConfirm=false
+            feedback=if(count>0) { requestSchoolCloudSync(context); "$count students demoted to class $target." } else "No active students found in class $classDemotionSource."
+            onChange()
+        }) { Text("Demote Class") }},
+        dismissButton={TextButton(onClick={showClassDemotionConfirm=false}){Text("Cancel")}})
     if(showClassPromotionConfirm) AlertDialog(onDismissRequest={showClassPromotionConfirm=false},
         title={Text(if(classPromotionSource=="8") "Graduate whole class?" else "Promote whole class?")},
         text={Text(if(classPromotionSource=="8") "All active class 8 students will move to Previous Students / Alumni. Their attendance history will be retained." else "All active students in class $classPromotionSource will move to the next class. Their attendance history will be retained.")},
