@@ -372,7 +372,9 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
                         devicePrefs.getInt(cursorKey, 0).coerceIn(0, candidates.lastIndex)
                     val batch = if (candidates.isEmpty()) emptyList() else
                         (0 until minOf(500, candidates.size)).map { candidates[(start + it) % candidates.size] }
-                    val policyAuthorizedAt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).apply {\n                        timeZone = java.util.TimeZone.getTimeZone("Asia/Karachi")\n                    }.format(java.util.Date())
+                    val policyAuthorizedAt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).apply {
+                        timeZone = java.util.TimeZone.getTimeZone("Asia/Karachi")
+                    }.format(java.util.Date())
                     val outgoing = mutableListOf<Map<String, Any>>()
                     for ((device, student) in batch) {
                         val uid = device["uid"] as? String ?: continue
