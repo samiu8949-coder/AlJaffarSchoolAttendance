@@ -2,6 +2,8 @@ package com.aljaffar.attendance
 
 import android.graphics.Bitmap
 import android.net.Uri
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.tasks.await
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -131,9 +133,24 @@ fun FaceEnrollmentPage(db: SchoolDb) {
                 Text("Guardian consent: RECORDED. Face enrollment is allowed while School Admin biometric policy is enabled.")
                 OutlinedButton(
                     onClick = {
-                        db.revokeFaceConsent(selectedId)
+                        val revokedStudent = selected
+                        val revoked = db.revokeFaceConsent(selectedId)
                         refresh++
-                        status = "Guardian permission revoked. This student face template was deleted."
+                        status = if (revoked) "Guardian permission revoked locally. Removing any distributed face templates from Firebase…" else "No active consent record was found."
+                        if (revoked && revokedStudent != null) {
+                            scope.launch {
+                                try {
+                                    val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with the School Admin account to revoke distributed templates.")
+                                    val claims = user.getIdToken(true).await().claims
+                                    val schoolId = (claims["schoolId"] as? String) ?: (claims["school_id"] as? String) ?: error("Trusted schoolId claim is missing.")
+                                    require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true && claims["biometricSyncEnabled"] == true) { "Trusted Admin biometric cloud permission is required to remove distributed templates." }
+                                    val removed = CloudSchoolRepository().deleteFaceTemplateEnvelopesForStudent(schoolId, revokedStudent.reg)
+                                    status = "Guardian permission revoked. Local template deleted and $removed distributed Firebase template envelope(s) removed. Previously downloaded copies on teacher phones must be refreshed or those devices must be revoked by Admin."
+                                } catch (error: Exception) {
+                                    status = "Local consent and template were revoked, but distributed template removal failed: ${error.localizedMessage ?: error.javaClass.simpleName}. Admin must remove the student template from authorized devices."
+                                }
+                            }
+                        }
                     },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
