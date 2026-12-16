@@ -103,8 +103,8 @@ internal fun loadOrientedPreviewBitmap(context: android.content.Context, uri: an
 
 /**
  * Live detection plus offline YuNet/SFace identity suggestions for combined photos.
- * Only consented, locally enrolled students can be suggested. A teacher reviews and
- * confirms every assignment before attendance is written. Group photos are temporary.
+ * School-admin-authorized, locally enrolled active students can be suggested. A teacher
+ * reviews and confirms every assignment before attendance is written. Group photos are temporary.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -121,9 +121,9 @@ fun FaceCameraScreen(
     val students = remember(role, teacherId, refreshKey) {
         if (role == "Teacher") db.studentsForTeacher(teacherId) else db.students()
     }
-    val consentedStudents = remember(students, refreshKey) {
-        students.filter { db.faceConsent(it.id)?.get(2) == "CONSENTED" }
-    }
+    // School Admin's biometric policy is the authorization gate; no per-student
+    // guardian-consent record is required for local enrollment or matching.
+    val enrollmentStudents = students
     var hasPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
@@ -185,24 +185,19 @@ fun FaceCameraScreen(
                         val consentSyncPrefs = context.getSharedPreferences(
                             "school_sync_metadata_${db.branchId}", android.content.Context.MODE_PRIVATE
                         )
-                        val consentSyncEnabled = consentSyncPrefs.getBoolean("biometric_sync_enabled", false)
-                        val consentSyncAt = consentSyncPrefs.getLong("consent_last_success_epoch_ms", 0L)
-                        val consentFresh = consentSyncEnabled && consentSyncAt > 0L &&
-                            System.currentTimeMillis() - consentSyncAt <= 30L * 60L * 1000L
                         val policyAt = consentSyncPrefs.getLong("biometric_policy_last_success_epoch_ms", 0L)
                         val policyFresh = policyAt > 0L &&
                             System.currentTimeMillis() - policyAt <= 30L * 60L * 1000L
                         val centralPolicyEnabled = consentSyncPrefs.getBoolean("biometric_policy_enabled", false) &&
                             context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE)
                                 .getBoolean("face_recognition_enabled", false)
-                        val teacherRecognitionAllowed = role != "Teacher" ||
-                            (consentFresh && policyFresh && centralPolicyEnabled)
+                        val teacherRecognitionAllowed = role != "Teacher" || (policyFresh && centralPolicyEnabled)
                         if (!teacherRecognitionAllowed) {
                             photoAssignments.clear()
-                            recognitionStatus = "Recognition paused: this teacher phone has no recent trusted guardian-consent sync. Connect to the school network and sync before identifying students."
-                            photoStatus = "Faces detected, but identity matching is blocked until guardian-consent status is synchronized."
+                            recognitionStatus = "Recognition paused: School Admin's biometric permission is not current or is disabled. Connect and sync the school policy."
+                            photoStatus = "Faces detected, but identity matching is blocked until the School Admin policy is synchronized."
                         } else {
-                        val enrolledTemplates = withContext(Dispatchers.IO) { consentedStudents.mapNotNull { student ->
+                        val enrolledTemplates = withContext(Dispatchers.IO) { enrollmentStudents.mapNotNull { student ->
                             db.loadFaceEmbedding(student.id)?.let { FaceTemplate(student.id, it, true) }
                         } }
                         val matcher = FaceEmbeddingMatcher()
@@ -364,7 +359,7 @@ fun FaceCameraScreen(
                                 text = { Text("Leave unassigned / unknown") },
                                 onClick = { photoAssignments.remove(index); reviewedAssignments = false; expandedFace = null }
                             )
-                            consentedStudents.forEach { student ->
+                            enrollmentStudents.forEach { student ->
                                 DropdownMenuItem(
                                     text = { Text("${student.name} • ${student.grade} • ${student.reg}") },
                                     onClick = { photoAssignments[index] = student.id; reviewedAssignments = false; expandedFace = null }
@@ -398,24 +393,18 @@ fun FaceCameraScreen(
                         val consentPrefs = context.getSharedPreferences(
                             "school_sync_metadata_${db.branchId}", android.content.Context.MODE_PRIVATE
                         )
-                        val consentAt = consentPrefs.getLong("consent_last_success_epoch_ms", 0L)
                         val policyAt = consentPrefs.getLong("biometric_policy_last_success_epoch_ms", 0L)
-                        check(consentPrefs.getBoolean("biometric_sync_enabled", false) &&
-                            consentAt > 0L && System.currentTimeMillis() - consentAt <= 30L * 60L * 1000L &&
-                            policyAt > 0L && System.currentTimeMillis() - policyAt <= 30L * 60L * 1000L &&
+                        check(policyAt > 0L && System.currentTimeMillis() - policyAt <= 30L * 60L * 1000L &&
                             consentPrefs.getBoolean("biometric_policy_enabled", false) &&
                             context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE)
                                 .getBoolean("face_recognition_enabled", false)) {
-                            "The Admin policy or guardian-consent sync is disabled or stale. Sync before confirming attendance."
+                            "School Admin's biometric permission is disabled or stale. Sync the school policy before confirming attendance."
                         }
                     }
                     check(selectedIds.isNotEmpty() && selectedIds.distinct().size == selectedIds.size) {
                         "No unique student identity suggestions are selected."
                     }
-                    check(selectedIds.all { id -> db.faceConsent(id)?.get(2) == "CONSENTED" }) {
-                        "A selected student no longer has active guardian consent. Refresh recognition before marking attendance."
-                    }
-                    val count=db.markGroupPhotoAttendance(
+                                        val count=db.markGroupPhotoAttendance(
                         selectedIds,role,if(role=="Teacher") teacherId else null
                     )
                     check(count==selectedIds.size) {
@@ -495,19 +484,16 @@ fun FaceCameraScreen(
                                     recognitionStatus="Identity matching was not run because no face was detected."
                                 } else {
                                     val prefs=context.getSharedPreferences("school_sync_metadata_${db.branchId}",android.content.Context.MODE_PRIVATE)
-                                    val consentAt=prefs.getLong("consent_last_success_epoch_ms",0L)
                                     val policyAt=prefs.getLong("biometric_policy_last_success_epoch_ms",0L)
                                     val fresh=role!="Teacher" || (
-                                        prefs.getBoolean("biometric_sync_enabled",false) &&
-                                        consentAt>0L && System.currentTimeMillis()-consentAt<=30L*60L*1000L &&
                                         policyAt>0L && System.currentTimeMillis()-policyAt<=30L*60L*1000L &&
                                         prefs.getBoolean("biometric_policy_enabled",false) &&
                                         context.getSharedPreferences("school_biometric_settings_${db.branchId}",android.content.Context.MODE_PRIVATE)
                                             .getBoolean("face_recognition_enabled",false)
                                     )
-                                    check(fresh) { "Teacher identity matching is paused because trusted guardian-consent or Admin-policy sync is missing or expired. Sync this phone first." }
+                                    check(fresh) { "Teacher identity matching is paused because School Admin's biometric permission is missing, disabled or expired. Sync this phone's school policy first." }
                                     val templates=withContext(Dispatchers.IO) {
-                                        consentedStudents.mapNotNull { student ->
+                                        enrollmentStudents.mapNotNull { student ->
                                             db.loadFaceEmbedding(student.id)?.let { FaceTemplate(student.id,it,true) }
                                         }
                                     }
