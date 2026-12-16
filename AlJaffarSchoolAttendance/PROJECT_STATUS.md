@@ -1,6 +1,6 @@
 > **Superseding status update — 16 December 2026**
 >
-> This update supersedes older CI/build statements and the older Main-Campus-only cloud-sync limitation below. The latest source update routes the legacy Face Consent entry to the School Admin's Biometric Privacy policy screen (commit `08380cf6385aeb414f9ecab45aed9e07a3ba05b4`). GitHub Actions run [#884](https://github.com/samiu8949-coder/AlJaffarSchoolAttendance/actions/runs/49821425327) is pending; do not treat it as a verified build until it completes.
+> This update supersedes older CI/build statements and the older Main-Campus-only cloud-sync limitation below. Student Leave Management is now implemented in source: branch-local leave requests, Admin approve/reject, Teacher submission for assigned students, and approved leave exclusion from automatic absent marking. Latest source commit `21656e07bf70d27ca3117c13e75739ddf9087b4b`; GitHub Actions run [#891](https://github.com/samiu8949-coder/AlJaffarSchoolAttendance/actions/runs/49822718280) is in progress and must pass before this change is build-verified.
 >
 > **Current source implementation:** monthly PDF/XLSX reports; branch-isolated local databases and branch-aware cloud-sync paths/claims; configurable 9:00 AM default auto-absence; backup/restore safeguards; offline YuNet + SFace group-photo suggestions with encrypted per-device template distribution, School Admin biometric-policy authorization and teacher confirmation; Admin/Teacher roster and attendance sync paths. These are source/build-level claims, not proof of live Firebase or physical-device behavior.
 >
@@ -10,7 +10,7 @@
 >
 > **APK:** latest CI debug APK is a development/test build, not a production-signed release. Stable CI debug signing is optional and was not configured for this run; installing over an APK signed with a different key may require uninstalling the older app, which can erase local data. Back up school records first.
 >
-> **Scope update:** Student Leave Management remains the final coding item before the project is declared test-ready.
+> **Scope update:** Student Leave Management core workflow is now coded; CI and regression verification remain pending.
 >
 > ---
 >
@@ -93,7 +93,7 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - Automated SMS gateway delivery and carrier delivery receipts are not implemented. The message history's `SENT_CONFIRMED` state is a manual staff confirmation, not a verified network delivery receipt.
 - Offline face identity suggestions and per-device hybrid-encrypted template distribution are connected in source, but thresholds are provisional and not validated for children; liveness/spoof resistance, RSA-OAEP provider compatibility, build/runtime/device verification and real-world false-match assessment remain release gates. Admin recognition enable/disable is mirrored to teacher devices through a trusted Firestore policy; updates depend on inexact background sync.
 - CCTV compatibility is not guaranteed; it depends on exact model, firmware, credentials, network and exposed RTSP/ONVIF services.
-- Cloud source code and emulator tests do not prove live Firebase deployment or multi-device production sync. Admin live snapshot reconciliation is not yet implemented; teacher listeners are limited to authorized assigned classes.
+- Cloud source code and emulator tests do not prove live Firebase deployment or multi-device production sync. Admin Cloud Sync includes read-only live student/today-attendance snapshot counts; it does not reconcile or merge remote changes into the Admin local database. Teacher listeners remain limited to authorized assigned classes.
 - Secondary branch cloud sync paths and authorization checks are present in source; live operation remains blocked until branch-specific trusted claims and production rules/indexes are provisioned and verified.
 - CI build uses placeholder Firebase configuration and outputs an **unsigned** release APK. It is not a store-ready or production-signed release.
 - Audit entries created before teacher attribution was active may have no teacher ID; the app does not guess or retroactively assign those historical actions.
@@ -168,7 +168,7 @@ Latest verified CI run recorded in this document: GitHub Actions run **487476748
 - Gradle downloads both exact files from pinned OpenCV Zoo revision `48b10fa505aeb51fbd127fc60a5c660040e823b7`, verifies SHA-256, and packages them into generated APK assets. APK build needs internet if the files are not cached; inference on the installed phone is offline.
 - YuNet SHA-256 `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`; model-directory licence MIT. SFace SHA-256 `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79`; model-directory licence Apache-2.0. Both notices are included in the app assets and repository.
 - Added OpenCV Android `4.10.0` dependency and `OpenCvYuNetSFaceEmbeddingModel`, which verifies the packaged assets again, requires exactly one detected face, uses YuNet's five landmarks for SFace alignment, and returns a finite 128-value embedding.
-- The adapter is connected to guardian-consent-gated enrollment, encrypted local template storage, the cosine matcher, and combined group-photo identity suggestions. Face recognition is enabled by default on the Admin device and remains controlled by the Admin switch; teacher devices also require a fresh trusted central policy.
+- The adapter is connected to enrollment, encrypted local template storage, the cosine matcher, and combined group-photo identity suggestions. The app's biometric authorization is the School Admin policy; teacher devices require a fresh trusted central policy. Applicable school notices and permissions remain the school's responsibility.
 - Admin stores the master templates in its own private encrypted database. Authorized teacher phones receive per-device hybrid-encrypted copies for their assigned classes and store them locally for offline inference. The Admin phone's storage is not accessed remotely by teacher phones.
 - A separate review checkbox and explicit confirmation button are required before any suggested student is marked Present. Unknown/ambiguous faces remain unassigned. Temporary probe/template vectors are cleared after comparison.
 - Individual guardian-consent records are not required by the app's biometric authorization gate. The School Admin policy controls enrollment and recognition. The enrollment source photo and combined group photo are processed temporarily and are not uploaded or saved as Gallery photos by this biometric flow; only encrypted numeric templates are stored in the app-private database. The school remains responsible for applicable notices, permissions and lawful use.
