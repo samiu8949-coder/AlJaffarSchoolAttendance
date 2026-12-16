@@ -30,6 +30,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
     var authEmail by remember { mutableStateOf("Checking Firebase account…") }
     var claimStatus by remember { mutableStateOf("Checking trusted school permissions…") }
     var claimsReady by remember { mutableStateOf(false) }
+    var biometricAdminAuthorized by remember { mutableStateOf(false) }
     var studentSyncEnabled by remember { mutableStateOf(false) }
     var trustedSchoolId by remember { mutableStateOf("") }
     var cloudStudentCount by remember { mutableIntStateOf(0) }
@@ -67,6 +68,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
 
     LaunchedEffect(refresh, role, teacherId, db.branchId) {
         claimsReady = false
+        biometricAdminAuthorized = false
         studentSyncEnabled = false
         trustedSchoolId = ""
         liveSnapshotStatus = "Waiting for verified Admin cloud access."
@@ -81,6 +83,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                     val resolvedTenantId = resolveCloudSchoolId(claims, db.branchId)
                     val claimRole = claims["role"] as? String
                     val enabled = claims["cloudSyncEnabled"] as? Boolean == true
+                    biometricAdminAuthorized = claims["biometricSyncEnabled"] as? Boolean == true
                     val classes = (claims["classIds"] as? List<*>)?.filterIsInstance<String>()?.map { it.trim() }?.toSet() ?: emptySet()
                     studentSyncEnabled = role == "Admin" && claims["studentCloudSyncEnabled"] as? Boolean == true && claimRole == "admin"
                     val validSchool = resolvedTenantId?.matches(Regex("[A-Za-z0-9_-]{3,64}")) == true
@@ -92,9 +95,9 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                     claimsReady = enabled && validSchool && roleMatches
                     trustedSchoolId = if (claimsReady) resolvedTenantId.orEmpty() else ""
                     claimStatus = if (claimsReady) {
-                        "Trusted claims detected: $claimRole • branch $branchName • tenant $resolvedTenantId. Student mirror: ${if (studentSyncEnabled) "enabled" else "off"}. Linked teacher profiles on this device: $linkedTeacherProfiles. Deployment and end-to-end access still need verification."
+                        "Trusted claims detected: $claimRole • branch $branchName • tenant $resolvedTenantId. cloudSyncEnabled=$enabled; biometricSyncEnabled=$biometricAdminAuthorized. Student mirror: ${if (studentSyncEnabled) "enabled" else "off"}. Linked teacher profiles: $linkedTeacherProfiles."
                     } else {
-                        "This account is not authorized for $branchName. Ask the Firebase project administrator to provision the exact branch tenant in schoolIds, plus the required role and cloudSyncEnabled claims."
+                        "Authorization check failed for branch $branchName (branchId=${db.branchId}): role=$claimRole (expected ${if (role == "Admin") "admin" else "teacher"}), cloudSyncEnabled=$enabled, biometricSyncEnabled=${claims["biometricSyncEnabled"]}, resolvedTenant=${resolvedTenantId ?: "NONE"}, validTenant=$validSchool. Firebase Admin must correct the missing/mismatched claim or tenant."
                     }
                 } else {
                     claimStatus = "Could not verify Firebase claims: ${task.exception?.localizedMessage ?: "unknown error"}"
@@ -104,7 +107,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
     }
 
     LaunchedEffect(claimsReady, trustedSchoolId, role, db.branchId) {
-        if (claimsReady && role == "Admin" && trustedSchoolId.isNotBlank()) {
+        if (claimsReady && role == "Admin" && biometricAdminAuthorized && trustedSchoolId.isNotBlank()) {
             runCatching { CloudSchoolRepository().fetchBiometricPolicyForAdmin(trustedSchoolId) }
                 .onSuccess { enabled ->
                     if (enabled != null) {
@@ -120,6 +123,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                     } else {
                         adminPolicyEnabled = false
                         biometricMetadata.edit().putBoolean("biometric_policy_enabled", false).apply()
+                        actionMessage = "No School Admin policy has been published for $trustedSchoolId yet. Use Enable below to publish the first policy."
                     }
                 }
                 .onFailure { error ->
@@ -203,7 +207,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                     }
                     Switch(
                         checked = adminPolicyEnabled,
-                        enabled = !policySaving && claimsReady,
+                        enabled = !policySaving && claimsReady && biometricAdminAuthorized,
                         onCheckedChange = { enabled ->
                             val previous = adminPolicyEnabled
                             adminPolicyEnabled = enabled
@@ -232,6 +236,40 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                             }
                         }
                     )
+                }
+                if (!adminPolicyEnabled && claimsReady && biometricAdminAuthorized) {
+                    Button(
+                        onClick = {
+                            if (!policySaving) {
+                                policySaving = true
+                                actionMessage = "Publishing ENABLED School Admin policy to Firebase…"
+                                scope.launch {
+                                    runCatching { CloudSchoolRepository().syncBiometricPolicy(trustedSchoolId, true) }
+                                        .onSuccess {
+                                            adminPolicyEnabled = true
+                                            val now = System.currentTimeMillis()
+                                            biometricMetadata.edit()
+                                                .putBoolean("biometric_policy_enabled", true)
+                                                .putLong("biometric_policy_last_success_epoch_ms", now)
+                                                .apply()
+                                            context.getSharedPreferences("school_biometric_settings", android.content.Context.MODE_PRIVATE)
+                                                .edit().putBoolean("face_recognition_enabled", true).apply()
+                                            context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE)
+                                                .edit().putBoolean("face_recognition_enabled", true).apply()
+                                            actionMessage = "School-wide face-recognition policy successfully enabled and published to Firebase."
+                                            refresh++
+                                        }
+                                        .onFailure { error ->
+                                            actionMessage = "Could not enable policy: ${error.localizedMessage ?: "Firebase write failed"}"
+                                        }
+                                    policySaving = false
+                                }
+                            }
+                        },
+                        enabled = !policySaving
+                    ) { Text("Enable School Face Recognition") }
+                } else if (role == "Admin" && !biometricAdminAuthorized) {
+                    Text("Enable is locked: Firebase custom claim biometricSyncEnabled=true is required for this Admin account.", color = Color(0xFFB45309), fontSize = 12.sp)
                 }
             }
         }
