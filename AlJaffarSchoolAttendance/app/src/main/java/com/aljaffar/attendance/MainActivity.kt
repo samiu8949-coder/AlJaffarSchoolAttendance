@@ -294,7 +294,7 @@ data class ClassAttendanceSummary(val grade:String,val totalStudents:Int,val mar
 data class StudentDayAttendance(val day:Int,val status:String)
 data class StudentAttendanceSummary(val studentId:Long,val studentName:String,val fatherName:String,val grade:String,val markedDays:Int,val present:Int,val absent:Int,val late:Int) { val percentage:Double get() = if(markedDays==0) 0.0 else (present+late)*100.0/markedDays }
 
-class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=if(branchId=="main") "aljaffar_school.db" else "aljaffar_branch_$branchId.db") : SQLiteOpenHelper(ctx.applicationContext, dbFileName, null, 21) {
+class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=if(branchId=="main") "aljaffar_school.db" else "aljaffar_branch_$branchId.db") : SQLiteOpenHelper(ctx.applicationContext, dbFileName, null, 22) {
     private val context: Context = ctx.applicationContext
     val photoDirectoryName:String = if(branchId=="main") "school_photos" else "school_photos_$branchId"
     override fun onConfigure(db: SQLiteDatabase) {
@@ -317,6 +317,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         db.execSQL("CREATE TABLE admin_action_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', actor_role TEXT NOT NULL DEFAULT 'Admin', changed_at TEXT NOT NULL)")
         db.execSQL("CREATE TABLE session_activity(id INTEGER PRIMARY KEY AUTOINCREMENT, event TEXT NOT NULL, actor_role TEXT NOT NULL, username TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', changed_at TEXT NOT NULL)")
         db.execSQL("CREATE TABLE face_templates(student_id INTEGER PRIMARY KEY, iv BLOB NOT NULL, encrypted_embedding BLOB NOT NULL, created_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
+        db.execSQL("CREATE TABLE face_consent(student_id INTEGER PRIMARY KEY, guardian_name TEXT NOT NULL, consent_method TEXT NOT NULL, consent_reference TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'GRANTED', consented_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         db.execSQL("CREATE TABLE sync_outbox(id INTEGER PRIMARY KEY AUTOINCREMENT, entity_type TEXT NOT NULL, entity_key TEXT NOT NULL UNIQUE, student_id INTEGER NOT NULL, day TEXT NOT NULL, status TEXT NOT NULL, marked_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
         db.execSQL("CREATE TABLE cloud_student_sync(student_id INTEGER PRIMARY KEY, fingerprint TEXT NOT NULL, registration_number TEXT NOT NULL, synced_at TEXT NOT NULL)")
         db.execSQL("CREATE TABLE attendance_conflicts(id INTEGER PRIMARY KEY AUTOINCREMENT, student_id INTEGER NOT NULL, day TEXT NOT NULL, local_status TEXT NOT NULL, local_marked_at TEXT NOT NULL, cloud_status TEXT NOT NULL, cloud_marked_at TEXT NOT NULL, cloud_updated_by TEXT NOT NULL DEFAULT '', detected_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'PENDING', resolution TEXT NOT NULL DEFAULT '', resolved_at TEXT NOT NULL DEFAULT '', resolved_by TEXT NOT NULL DEFAULT '', cloud_published INTEGER NOT NULL DEFAULT 0)")
@@ -361,6 +362,7 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         if (oldVersion < 19) db.execSQL("CREATE TABLE IF NOT EXISTS admin_action_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', actor_role TEXT NOT NULL DEFAULT 'Admin', changed_at TEXT NOT NULL)")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_teachers_firebase_uid ON teachers(firebase_uid) WHERE firebase_uid IS NOT NULL AND trim(firebase_uid)<>''")
         if (oldVersion < 21) db.execSQL("DROP TABLE IF EXISTS face_consent")
+        if (oldVersion < 22) db.execSQL("CREATE TABLE IF NOT EXISTS face_consent(student_id INTEGER PRIMARY KEY, guardian_name TEXT NOT NULL, consent_method TEXT NOT NULL, consent_reference TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'GRANTED', consented_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(student_id) REFERENCES students(id))")
         createSchoolPerformanceIndexes(db)
     }
 
@@ -395,14 +397,44 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
         }
         return out
     }
-    // Legacy guardian-consent storage is retired; School Admin policy is the sole biometric authority.
+    /** Guardian permission must be recorded before any student face template is enrolled or matched. */
+    fun hasFaceConsent(studentId:Long):Boolean {
+        return readableDatabase.rawQuery("SELECT 1 FROM face_consent WHERE student_id=? AND status='GRANTED'",arrayOf(studentId.toString())).use { it.moveToFirst() }
+    }
+
+    fun recordFaceConsent(studentId:Long, guardianName:String, method:String, reference:String):Boolean {
+        val guardian=guardianName.trim()
+        val consentMethod=method.trim().uppercase()
+        val evidence=reference.trim()
+        if(studentId<=0L || guardian.isBlank() || evidence.isBlank() || consentMethod !in setOf("PAPER_FORM","SCHOOL_REGISTER","DIGITAL_FORM")) return false
+        val active=readableDatabase.rawQuery("SELECT 1 FROM students WHERE id=? AND active=1",arrayOf(studentId.toString())).use { it.moveToFirst() }
+        if(!active) return false
+        val now=pakistanDateTime("yyyy-MM-dd HH:mm:ss")
+        val values=ContentValues().apply {
+            put("student_id",studentId);put("guardian_name",guardian.take(120));put("consent_method",consentMethod)
+            put("consent_reference",evidence.take(120));put("status","GRANTED");put("consented_at",now);put("updated_at",now)
+        }
+        return writableDatabase.insertWithOnConflict("face_consent",null,values,SQLiteDatabase.CONFLICT_REPLACE)!=-1L
+    }
+
+    fun revokeFaceConsent(studentId:Long):Boolean {
+        if(studentId<=0L) return false
+        val database=writableDatabase
+        database.beginTransaction()
+        try {
+            val now=pakistanDateTime("yyyy-MM-dd HH:mm:ss")
+            val values=ContentValues().apply { put("status","REVOKED");put("updated_at",now) }
+            val changed=database.update("face_consent",values,"student_id=?",arrayOf(studentId.toString()))>0
+            database.delete("face_templates","student_id=?",arrayOf(studentId.toString()))
+            database.setTransactionSuccessful()
+            return changed
+        } finally { database.endTransaction() }
+    }
 
     fun saveEncryptedFaceTemplate(studentId:Long, iv:ByteArray, encrypted:ByteArray):Boolean {
-        // Enrollment is authorized by the School Admin's biometric policy, not
-        // by a per-student guardian-consent row. Keep the database-level checks
-        // focused on active students and valid AES-GCM payloads.
+        // Both School Admin biometric policy and recorded guardian permission are required.
         val active=readableDatabase.rawQuery("SELECT 1 FROM students WHERE id=? AND active=1",arrayOf(studentId.toString())).use { it.moveToFirst() }
-        if(!active || iv.size!=12 || encrypted.size<16) return false
+        if(!active || !hasFaceConsent(studentId) || iv.size!=12 || encrypted.size<16) return false
         val values=ContentValues().apply {
             put("student_id",studentId);put("iv",iv);put("encrypted_embedding",encrypted)
             put("created_at",pakistanDateTime("yyyy-MM-dd HH:mm:ss"))
