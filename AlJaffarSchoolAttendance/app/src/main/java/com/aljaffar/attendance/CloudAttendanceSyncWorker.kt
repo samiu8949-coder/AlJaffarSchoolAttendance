@@ -240,19 +240,23 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         // full roster only when the explicit student-directory opt-in claim is enabled;
         // teachers receive only their trusted classIds from Firestore rules and query.
         try {
+            // Admin publication is an explicit school privacy opt-in. Teacher
+            // downloads are separately protected by trusted classIds and Firestore
+            // assignedTeacher rules, so a second studentCloudSyncEnabled flag on
+            // every teacher account is not required.
+            val rosterSyncAllowed = role == "teacher" || (role == "admin" && studentSyncEnabled)
             val roster = if (role == "admin") {
                 if (studentSyncEnabled) repository.fetchStudentsForAdmin(schoolId) else emptyList()
             } else {
-                if (studentSyncEnabled) repository.fetchStudentsForTeacher(schoolId, assignedClasses.toList())
-                else emptyList()
+                repository.fetchStudentsForTeacher(schoolId, assignedClasses.toList())
             }
             if (role == "admin" && roster.isNotEmpty()) {
                 val allowed = roster.mapNotNull { it["className"] as? String }.toSet()
                 db.mergeCloudStudents(roster, allowed)
-            } else if (role == "teacher" && studentSyncEnabled) {
+            } else if (role == "teacher") {
                 db.mergeCloudStudents(roster, assignedClasses, reconcileMissing = roster.isNotEmpty())
             }
-            if (studentSyncEnabled) {
+            if (rosterSyncAllowed) {
                 applicationContext.getSharedPreferences(
                     "school_sync_metadata_${db.branchId}", Context.MODE_PRIVATE
                 ).edit()
