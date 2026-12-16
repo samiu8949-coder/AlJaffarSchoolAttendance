@@ -117,6 +117,7 @@ fun FaceCameraScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(context) { scheduleUnrecognizedFaceSnapshotCleanup(context); onDispose { } }
     val scope = rememberCoroutineScope()
     val students = remember(role, teacherId, refreshKey) {
         if (role == "Teacher") db.studentsForTeacher(teacherId) else db.students()
