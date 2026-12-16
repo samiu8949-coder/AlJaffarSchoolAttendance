@@ -34,6 +34,14 @@ data class StudentLeaveRequest(
 private fun leaveTimestamp(): String =
     SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
 
+private fun validSchoolDay(value: String): Boolean = try {
+    val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+    val parsed = formatter.parse(value) ?: return false
+    formatter.format(parsed) == value
+} catch (_: Exception) {
+    false
+}
+
 /** Branch-local leave register. Approved leave is excluded from automatic absent marking. */
 fun SchoolDb.ensureStudentLeaveSchema() {
     writableDatabase.execSQL(
