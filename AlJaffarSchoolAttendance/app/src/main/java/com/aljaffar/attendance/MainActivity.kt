@@ -1644,11 +1644,19 @@ fun SchoolApp(initialDb: SchoolDb) {
         )
     }
     val db = currentDb
+    val savedLoginPrefs = remember { context.getSharedPreferences("school_saved_login",android.content.Context.MODE_PRIVATE) }
+    var rememberLogin by remember { mutableStateOf(savedLoginPrefs.getBoolean("remember_login",false)) }
+    var showPassword by remember { mutableStateOf(false) }
     var loggedIn by remember { mutableStateOf(false) }
-    var role by remember { mutableStateOf("Admin") }
+    var role by remember { mutableStateOf(savedLoginPrefs.getString("role","Admin") ?: "Admin") }
     var teacherId by remember { mutableLongStateOf(-1L) }
-    var username by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf(if(savedLoginPrefs.getBoolean("remember_login",false)) savedLoginPrefs.getString("username","") ?: "" else "") }
     var password by remember { mutableStateOf("") }
+    val saveLoginChoice:(String,String)->Unit = { selectedRole,selectedUsername ->
+        if(rememberLogin) savedLoginPrefs.edit().putBoolean("remember_login",true)
+            .putString("role",selectedRole).putString("username",selectedUsername.trim()).apply()
+        else savedLoginPrefs.edit().clear().apply()
+    }
     var page by remember { mutableStateOf("Home") }
     val pageHistory = remember { mutableStateListOf<String>() }
     var moreMenuExpanded by remember { mutableStateOf(false) }
@@ -1791,8 +1799,21 @@ fun SchoolApp(initialDb: SchoolDb) {
                 FilterChip(selected=role=="Admin",onClick={role="Admin"},label={Text("Admin")},modifier=Modifier.weight(1f))
                 FilterChip(selected=role=="Teacher",onClick={role="Teacher"},label={Text("Teacher")},modifier=Modifier.weight(1f))
             }
-            OutlinedTextField(username,{username=it},label={Text(if(role=="Admin") "Admin username" else "Teacher username / Firebase email")},modifier=Modifier.fillMaxWidth())
-            OutlinedTextField(password,{password=it},label={Text("Password")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(username,{username=it},label={Text(if(role=="Admin") "Admin username" else "Teacher username / Firebase email")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+            OutlinedTextField(password,{password=it},label={Text("Password")},visualTransformation=if(showPassword) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),trailingIcon={
+                IconButton(onClick={showPassword=!showPassword}) {
+                    Icon(if(showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription=if(showPassword) "Hide password" else "Show password")
+                }
+            },modifier=Modifier.fillMaxWidth(),singleLine=true)
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Checkbox(checked=rememberLogin,onCheckedChange={ checked ->
+                    rememberLogin=checked
+                    if(!checked) savedLoginPrefs.edit().clear().apply()
+                    else savedLoginPrefs.edit().putBoolean("remember_login",true).putString("role",role).putString("username",username.trim()).apply()
+                })
+                Text("Save login (remember username)",fontSize=14.sp)
+            }
             if(error.isNotBlank()) Text(error,color=Color.Red)
             Button(onClick={
                 error = ""
@@ -1820,6 +1841,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                                         if(trustedAdmin) {
                                             loginSecurityPrefs.edit().remove("admin_login_attempts").apply()
                                             loggedIn = true
+                                            saveLoginChoice("Admin",email)
                                             sessionPrefs.edit().putBoolean("session_active",true).remove("backgrounded_at").apply()
                                             db.recordSessionActivity("LOGIN","Admin",signedInUser?.email ?: username,"Trusted Firebase Admin sign-in")
                                             error = ""
@@ -1869,6 +1891,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                         if (teacher != null) {
                             loginSecurityPrefs.edit().remove(lockKey + "_attempts").remove(lockKey + "_locked_until").apply()
                             loggedIn = true
+                            saveLoginChoice("Teacher",teacher.loginUsername)
                             sessionPrefs.edit().putBoolean("session_active",true).remove("backgrounded_at").apply()
                             db.recordSessionActivity("LOGIN","Teacher",teacher.loginUsername,"Local teacher sign-in")
                             teacherId = teacher.id
