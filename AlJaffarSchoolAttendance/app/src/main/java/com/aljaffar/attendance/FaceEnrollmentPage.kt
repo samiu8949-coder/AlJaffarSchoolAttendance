@@ -208,7 +208,7 @@ fun FaceEnrollmentPage(db: SchoolDb) {
             Text("This uses existing student profile photos only when guardian consent is recorded. No camera capture or photo upload is required. Photos with no face, multiple faces or poor quality are skipped.")
         }
         Text(status)
-        Text("Authorization: School Admin enables or disables face recognition for the school. The teacher must review every suggested identity before attendance is saved.")
+        Text("Authorization: School Admin biometric policy and recorded guardian permission are both required. CCTV attendance is automatic after two consecutive confident matches; unknown and ambiguous faces are skipped for Admin review.")
         Text("Privacy: the chosen photo is read temporarily and discarded. It is not saved to Gallery or uploaded. The encrypted template is stored in this phone's private app database and Android Keystore.")
         Text("Important: this phone's Keystore key is device-bound. Face templates are not copied to other phones; each phone must be securely enrolled separately until a server-managed device-key distribution system is deployed.")
     }
