@@ -45,13 +45,8 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
         else java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
             .format(java.util.Date(lastRosterSync))
     }
-    val consentSyncState = remember(refresh) {
+    val biometricSyncState = remember(refresh) {
         val prefs = context.getSharedPreferences("school_sync_metadata_${db.branchId}", android.content.Context.MODE_PRIVATE)
-        val enabled = prefs.getBoolean("biometric_sync_enabled", false)
-        val syncedAt = prefs.getLong("consent_last_success_epoch_ms", 0L)
-        val result = prefs.getString("consent_last_result", "NOT_RUN")
-        val date = if (syncedAt > 0L) java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
-            .format(java.util.Date(syncedAt)) else "Never"
         val policyEnabled = prefs.getBoolean("biometric_policy_enabled", false)
         val policyAt = prefs.getLong("biometric_policy_last_success_epoch_ms", 0L)
         val policyDate = if (policyAt > 0L) java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
@@ -59,7 +54,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
         val templateAt = prefs.getLong("face_template_last_success_epoch_ms", 0L)
         val templateDate = if (templateAt > 0L) java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault())
             .format(java.util.Date(templateAt)) else "Never"
-        listOf(enabled.toString(), result ?: "NOT_RUN", date, policyEnabled.toString(), policyDate, templateDate)
+        listOf(policyEnabled.toString(), policyDate, templateDate)
     }
 
 
@@ -153,12 +148,12 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
                 Text("Pending sync records: $pending")
                 Text("Failed sync records: $failed")
                 Text("Last student roster download: $lastRosterSyncText")
-                Text("Guardian consent sync: ${if(consentSyncState[0] == "true") consentSyncState[1] else "Not authorized by Firebase Admin policy"}")
-                Text("Last consent sync: ${consentSyncState[2]}")
-                Text("School Admin face-recognition policy: ${if(consentSyncState[3] == "true") "ENABLED" else "DISABLED / NOT RECEIVED"}")
-                Text("Last Admin policy sync: ${consentSyncState[4]}")
-                Text("Last face-template sync: ${consentSyncState[5]}")
-                Text("Teacher recognition requires fresh consent and Admin-policy sync within 30 minutes. Encrypted templates are sent separately to each authorized phone.")
+                Text("Legacy guardian-consent sync: Not used for biometric authorization")
+                Text("Biometric authorization source: School Admin policy")
+                Text("School Admin face-recognition policy: ${if(biometricSyncState[0] == "true") "ENABLED" else "DISABLED / NOT RECEIVED"}")
+                Text("Last Admin policy sync: ${biometricSyncState[1]}")
+                Text("Last face-template sync: ${biometricSyncState[2]}")
+                Text("Teacher recognition requires a fresh trusted School Admin policy sync within 30 minutes. Encrypted templates are sent separately to each authorized phone.")
                 Text("Firebase account: $authEmail")
                 Text(claimStatus, color = if (claimsReady) Color(0xFF16834A) else Color(0xFFB45309))
                 Text(
@@ -252,7 +247,7 @@ fun CloudSyncStatusPage(db: SchoolDb, role: String = "Admin", teacherId: Long = 
         else Text("This screen shows and retries only this teacher's assigned-class attendance queue. The teacher cannot upload another class or change Admin-only student-directory settings.")
         Text("Every registered branch has its own SQLite database and isolated Firestore tenant. Admin and Teacher sync jobs are branch-scoped; teachers receive only their trusted assigned classes. Admin reports can download the selected branch history, while Teacher reports fetch assigned-class history (up to 366 days per request). Attendance conflicts stay inside the same branch tenant. PDF/Excel reports use only the selected branch database and never combine other branches. Firebase deployment and physical multi-device verification are still required.")
         Text("Privacy boundary", fontWeight = FontWeight.Bold)
-        Text("Student photos, teacher photos, guardian consent records, biometric templates and face images are not included in this sync queue.")
+        Text("Student photos, teacher photos, biometric templates and face images are not included in this attendance sync queue. Individual guardian-consent records are not an app authorization dependency.")
         Text("Production setup still required", fontWeight = FontWeight.Bold)
         listOf(
             "Add the real google-services.json locally; do not commit it to GitHub",
