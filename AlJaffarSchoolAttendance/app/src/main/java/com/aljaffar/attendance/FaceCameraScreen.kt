@@ -122,8 +122,7 @@ fun FaceCameraScreen(
     val students = remember(role, teacherId, refreshKey) {
         if (role == "Teacher") db.studentsForTeacher(teacherId) else db.students()
     }
-    // School Admin's biometric policy is the authorization gate; no per-student
-    // guardian-consent record is required for local enrollment or matching.
+    // The School Admin biometric policy is the sole authorization gate for local matching.
     val enrollmentStudents = students
     var hasPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
@@ -191,7 +190,7 @@ fun FaceCameraScreen(
                         photoStatus = "No faces detected. Try a clearer, well-lit group photo."
                     } else {
                         photoStatus = "${detectedRects.size} face(s) detected. Running offline YuNet + SFace matching on this phone."
-                        val consentSyncPrefs = context.getSharedPreferences(
+                        val policySyncPrefs = context.getSharedPreferences(
                             "school_sync_metadata_${db.branchId}", android.content.Context.MODE_PRIVATE
                         )
                         val policyAt = consentSyncPrefs.getLong("biometric_policy_last_success_epoch_ms", 0L)
