@@ -1961,7 +1961,6 @@ fun SchoolApp(initialDb: SchoolDb) {
                                             val trustedTeacher=tokenTask.isSuccessful &&
                                                 claims["role"]=="teacher" &&
                                                 claims["cloudSyncEnabled"]==true &&
-                                                claims["studentCloudSyncEnabled"]==true &&
                                                 claims["attendanceEnabled"]==true &&
                                                 schoolId.matches(Regex("[A-Za-z0-9_-]{3,64}")) &&
                                                 classIds.isNotEmpty() && classIds.size<=30 &&
@@ -3261,7 +3260,6 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
                                     val authorized=tokenTask.isSuccessful &&
                                         claims["role"]=="teacher" &&
                                         claims["cloudSyncEnabled"]==true &&
-                                        claims["studentCloudSyncEnabled"]==true &&
                                         claims["attendanceEnabled"]==true &&
                                         (claims["schoolId"] as? String)?.matches(Regex("[A-Za-z0-9_-]{3,64}"))==true &&
                                         localTeacher.grade.trim() in classes
