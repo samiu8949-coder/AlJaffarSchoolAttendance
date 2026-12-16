@@ -62,23 +62,39 @@ class OpenCvYuNetSFaceEmbeddingModel(context: Context) : FaceEmbeddingModel {
     private val inferenceLock = Any()
     @Volatile private var detector: FaceDetectorYN? = null
     @Volatile private var recognizer: FaceRecognizerSF? = null
+    @Volatile var lastDiagnostic: String = "Face model has not been initialized."
+        private set
 
     override suspend fun createEmbedding(faceImage: Bitmap): FloatArray? =
         withContext(Dispatchers.Default) {
-            if (faceImage.isRecycled || faceImage.width < 40 || faceImage.height < 40) return@withContext null
+            if (faceImage.isRecycled || faceImage.width < 40 || faceImage.height < 40) {
+                lastDiagnostic = "Face crop is too small or has already been released."
+                return@withContext null
+            }
             synchronized(inferenceLock) {
-                runCatching { inferSingleFace(faceImage) }.getOrNull()
+                try {
+                    inferSingleFace(faceImage)
+                } catch (error: Throwable) {
+                    lastDiagnostic = "OpenCV inference error: ${error.localizedMessage ?: error.javaClass.simpleName}"
+                    null
+                }
             }
         }
 
     private fun inferSingleFace(bitmap: Bitmap): FloatArray? {
-        if (!OpenCVLoader.initLocal()) return null
-        val models = ensureModelFiles() ?: return null
+        if (!OpenCVLoader.initLocal()) {
+            lastDiagnostic = "OpenCV native runtime could not be initialized on this Android device."
+            return null
+        }
+        val models = ensureModelFiles() ?: run {
+            lastDiagnostic = "YuNet/SFace ONNX model assets are missing or failed checksum verification. Rebuild APK with network access."
+            return null
+        }
         val yunet = detector ?: FaceDetectorYN.create(
             models.first.absolutePath,
             "",
             Size(320.0, 320.0),
-            0.90f,
+            0.75f,
             0.30f,
             5000
         ).also { detector = it }
@@ -99,7 +115,14 @@ class OpenCvYuNetSFaceEmbeddingModel(context: Context) : FaceEmbeddingModel {
             yunet.detect(bgr, faces)
 
             // Multiple/no faces are not a usable enrollment probe.
-            if (faces.rows() != 1 || faces.cols() < 15) return null
+            if (faces.rows() != 1 || faces.cols() < 15) {
+                lastDiagnostic = when {
+                    faces.rows() == 0 -> "YuNet could not detect a clear face in the cropped image. Use a larger, front-facing, well-lit face."
+                    faces.rows() > 1 -> "YuNet found multiple faces in one crop. Move closer or use a tighter single-face crop."
+                    else -> "YuNet returned an invalid face landmark result."
+                }
+                return null
+            }
             val faceRow = faces.row(0).colRange(0, 14)
             try {
                 sface.alignCrop(bgr, faceRow, aligned)
@@ -107,13 +130,23 @@ class OpenCvYuNetSFaceEmbeddingModel(context: Context) : FaceEmbeddingModel {
                 faceRow.release()
             }
             sface.feature(aligned, feature)
-            if (feature.total() != embeddingDimension.toLong()) return null
+            if (feature.total() != embeddingDimension.toLong()) {
+                lastDiagnostic = "SFace returned an unexpected embedding size."
+                return null
+            }
             val embedding = FloatArray(embeddingDimension)
             val read = feature.get(0, 0, embedding)
-            if (read <= 0 || embedding.any { !it.isFinite() }) return null
+            if (read <= 0 || embedding.any { !it.isFinite() }) {
+                lastDiagnostic = "SFace returned an invalid identity embedding."
+                return null
+            }
             var normSquared = 0.0
             embedding.forEach { normSquared += it.toDouble() * it.toDouble() }
-            if (!normSquared.isFinite() || normSquared <= 1e-12) return null
+            if (!normSquared.isFinite() || normSquared <= 1e-12) {
+                lastDiagnostic = "SFace identity embedding had zero or invalid magnitude."
+                return null
+            }
+            lastDiagnostic = "YuNet detected one face and SFace created a valid 128-value embedding."
             return embedding
         } finally {
             rgba.release()
