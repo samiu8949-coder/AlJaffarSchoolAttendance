@@ -36,8 +36,8 @@ private fun leaveTimestamp(): String =
 
 private fun validSchoolDay(value: String): Boolean = try {
     val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
-    val parsed = formatter.parse(value) ?: return false
-    formatter.format(parsed) == value
+    val parsed = formatter.parse(value)
+    parsed != null && formatter.format(parsed) == value
 } catch (_: Exception) {
     false
 }
