@@ -2122,7 +2122,7 @@ fun SchoolApp(initialDb: SchoolDb) {
                     "Backup Status" -> if(role=="Admin") BackupStatusPage(db) else AccessDenied()
                     "Storage Health" -> if(role=="Admin") StorageHealthPage(db) else AccessDenied()
                     "Database Integrity" -> if(role=="Admin") DatabaseIntegrityPage(db) else AccessDenied()
-                    "Face Consent" -> if(role=="Admin") FaceConsentPage(db) else AccessDenied()
+                    "Face Consent" -> if(role=="Admin") BiometricPrivacyPage(db) else AccessDenied()
                     "Face Enroll" -> if(role=="Admin") FaceEnrollmentPage(db) else AccessDenied()
                     "Biometric Privacy" -> if(role=="Admin") BiometricPrivacyPage(db) else AccessDenied()
                     "Face Model" -> if(role=="Admin") FaceModelFoundationPage() else AccessDenied()
