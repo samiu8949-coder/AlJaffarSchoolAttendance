@@ -34,7 +34,7 @@ data class StudentLeaveRequest(
 private fun leaveTimestamp(): String =
     SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
 
-private fun validSchoolDay(value: String): Boolean = try {
+private fun validLeaveSchoolDay(value: String): Boolean = try {
     val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
     val parsed = formatter.parse(value)
     parsed != null && formatter.format(parsed) == value
@@ -76,7 +76,7 @@ fun SchoolDb.submitStudentLeave(
     requestedBy: String,
     requesterRole: String
 ): Boolean {
-    if (studentId <= 0L || !validSchoolDay(startDay) || !validSchoolDay(endDay) ||
+    if (studentId <= 0L || !validLeaveSchoolDay(startDay) || !validLeaveSchoolDay(endDay) ||
         startDay > endDay || reason.isBlank() || requestedBy.isBlank() ||
         requesterRole !in setOf("Admin", "Teacher")) return false
 
@@ -157,7 +157,7 @@ fun SchoolDb.reviewStudentLeave(
 }
 
 fun SchoolDb.hasApprovedStudentLeave(studentId: Long, day: String): Boolean {
-    if (studentId <= 0L || !validSchoolDay(day)) return false
+    if (studentId <= 0L || !validLeaveSchoolDay(day)) return false
     return readableDatabase.rawQuery(
         """
         SELECT 1 FROM student_leave_requests
