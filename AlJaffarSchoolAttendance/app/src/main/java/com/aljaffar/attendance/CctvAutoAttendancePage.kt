@@ -34,11 +34,9 @@ import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import java.io.ByteArrayOutputStream
 
 private data class CctvAttendanceCamera(
     val id: String,
@@ -72,7 +70,6 @@ fun CctvAutoAttendancePage(
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
-    val scope = rememberCoroutineScope()
     val cameras = remember { readCctvAttendanceCameras(context.getSharedPreferences("camera_setup", android.content.Context.MODE_PRIVATE).getString("cameras", null)) }
     val students = remember(refreshKey, db.branchId) { db.students() }
     var selectedCameraId by remember { mutableStateOf(cameras.firstOrNull()?.id.orEmpty()) }
@@ -195,7 +192,11 @@ fun CctvAutoAttendancePage(
         val consecutiveMatchHits = mutableMapOf<Long, Int>()
         status = "Monitoring CCTV. One frame is checked about every 2 seconds; confident unique matches are marked Present automatically."
         try {
-            while (monitoring && player?.playbackState == Player.STATE_READY) {
+            while (monitoring && player != null) {
+                if (player?.playbackState != Player.STATE_READY) {
+                    delay(1000)
+                    continue
+                }
                 delay(2000)
                 if (processing || !texture.isAvailable) continue
                 processing = true
@@ -267,9 +268,9 @@ fun CctvAutoAttendancePage(
             detector.close()
             templates.forEach { it.embedding.fill(0f) }
         }
-        if (monitoring) {
+        if (monitoring && player == null) {
             monitoring = false
-            status = "CCTV monitoring stopped because the stream is no longer ready."
+            status = "CCTV disconnected; automatic monitoring stopped."
         }
     }
 
