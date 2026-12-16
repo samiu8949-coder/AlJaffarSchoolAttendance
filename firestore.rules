@@ -97,7 +97,7 @@ service cloud.firestore {
     function validFaceEnvelope(data) {
       return data.keys().hasOnly([
           'targetUid', 'deviceId', 'registrationNumber', 'className',
-          'consentRecordedAt', 'iv', 'wrappedKey', 'ciphertext',
+          'policyAuthorizedAt', 'iv', 'wrappedKey', 'ciphertext',
           'targetKeyFingerprint', 'templateVersion', 'updatedBy',
           'updatedAt', 'schemaVersion'
         ])
@@ -106,8 +106,8 @@ service cloud.firestore {
         && data.registrationNumber is string
         && data.registrationNumber.matches('^[A-Za-z0-9_-]{1,100}$')
         && data.className is string && data.className.size() > 0 && data.className.size() <= 80
-        && data.consentRecordedAt is string
-        && data.consentRecordedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$')
+        && data.policyAuthorizedAt is string
+        && data.policyAuthorizedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$')
         && data.iv is string && data.iv.size() > 0 && data.iv.size() <= 64
         && data.wrappedKey is string && data.wrappedKey.size() > 0 && data.wrappedKey.size() <= 2048
         && data.ciphertext is string && data.ciphertext.size() > 0 && data.ciphertext.size() <= 8192
