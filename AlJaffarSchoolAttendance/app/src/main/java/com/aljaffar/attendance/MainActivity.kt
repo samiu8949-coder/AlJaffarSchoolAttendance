@@ -2049,6 +2049,15 @@ fun SchoolApp(initialDb: SchoolDb) {
             }
         }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize().background(Color(0xFFF6F8FD)).padding(14.dp)) {
+                if (page != "Home" && !mustChangeTeacherPassword) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                        TextButton(onClick = navigateBack) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (pageHistory.isNotEmpty()) "Back to ${pageHistory.last()}" else "Back to Home")
+                        }
+                    }
+                }
                 when(page) {
                     "Home" -> HomePage(db,role,teacherId,refresh,{navigateTo("Face Scan")},{ destination -> navigateTo(destination); refresh++ })
                     "Students" -> if(role=="Admin" || db.permission(teacherId,"students")) StudentsPage(db,role,teacherId,refresh,{refresh++}) else AccessDenied()
