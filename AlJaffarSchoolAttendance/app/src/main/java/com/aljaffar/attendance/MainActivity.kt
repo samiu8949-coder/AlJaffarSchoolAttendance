@@ -2945,7 +2945,7 @@ fun HistoricalAttendanceCorrectionPage(db:SchoolDb,refreshKey:Int,onChange:()->U
         className to Triple(items.count { it.status=="Present" },items.count { it.status=="Late" },items.count { it.status=="Absent" })
     }
     fun setRange(kind:String) {
-        val calendar=Calendar.getInstance()
+        val calendar=Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Karachi"))
         val end=calendar.time
         when(kind) {
             "Week" -> calendar.add(Calendar.DAY_OF_YEAR,-6)
