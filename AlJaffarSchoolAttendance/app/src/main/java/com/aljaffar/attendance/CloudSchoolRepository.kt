@@ -300,7 +300,7 @@ class CloudSchoolRepository(
      */
     suspend fun syncFaceConsents(schoolId: String, records: List<Map<String, Any>>): Int {
         validateSchoolId(schoolId)
-        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before consent sync.")
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before biometric template sync.")
         val claims = user.getIdToken(true).await().claims
         require(claims["role"] == "admin" && claims["cloudSyncEnabled"] == true &&
             claims["biometricSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId)) {
@@ -448,7 +448,7 @@ class CloudSchoolRepository(
             val deviceId = item["deviceId"] as? String ?: continue
             val registration = item["registrationNumber"] as? String ?: continue
             val className = item["className"] as? String ?: continue
-            val consentAt = item["consentRecordedAt"] as? String ?: continue
+            val policyAt = item["policyAuthorizedAt"] as? String ?: continue
             val iv = item["iv"] as? String ?: continue
             val wrappedKey = item["wrappedKey"] as? String ?: continue
             val ciphertext = item["ciphertext"] as? String ?: continue
@@ -458,7 +458,7 @@ class CloudSchoolRepository(
                 deviceId.matches(Regex("[A-Za-z0-9_-]{16,80}")) &&
                 registration.matches(Regex("[A-Za-z0-9_-]{1,100}")) &&
                 className.isNotBlank() && className.length <= 80 &&
-                consentAt.matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")) &&
+                policyAt.matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")) &&
                 iv.length <= 64 && wrappedKey.length <= 2048 && ciphertext.length <= 8192 &&
                 targetKeyFingerprint.matches(Regex("[a-f0-9]{64}")) &&
                 templateVersion.matches(Regex("[a-f0-9]{64}"))) {
@@ -473,7 +473,7 @@ class CloudSchoolRepository(
                 "deviceId" to deviceId,
                 "registrationNumber" to registration.uppercase(Locale.US),
                 "className" to className,
-                "consentRecordedAt" to consentAt,
+                "policyAuthorizedAt" to policyAt,
                 "iv" to iv,
                 "wrappedKey" to wrappedKey,
                 "ciphertext" to ciphertext,
@@ -491,7 +491,7 @@ class CloudSchoolRepository(
                 existing["deviceId"] == deviceId &&
                 existing["registrationNumber"] == registration.uppercase(Locale.US) &&
                 existing["className"] == className &&
-                existing["consentRecordedAt"] == consentAt &&
+                existing["policyAuthorizedAt"] == policyAt &&
                 existing["targetKeyFingerprint"] == targetKeyFingerprint &&
                 existing["templateVersion"] == templateVersion &&
                 existing["schemaVersion"] == 1
@@ -540,13 +540,13 @@ class CloudSchoolRepository(
         assignedClassIds: List<String>
     ): List<Map<String, Any>> {
         validateSchoolId(schoolId)
-        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before consent sync.")
+        val user = auth.currentUser ?: throw IllegalStateException("Please sign in before biometric template sync.")
         val claims = user.getIdToken(true).await().claims
         val classes = assignedClassIds.map(String::trim).filter(String::isNotEmpty).distinct()
         require(claims["role"] == "teacher" && claims["cloudSyncEnabled"] == true &&
             claims["biometricSyncEnabled"] == true && hasTrustedSchoolTenant(claims, schoolId) &&
             classes.isNotEmpty() && classes.size <= 30) {
-            "This teacher account is not authorized for guardian-consent synchronization."
+            "This teacher account is not authorized for guardian-biometric template synchronization."
         }
         val snapshot = schoolDocument(schoolId).collection("faceConsents")
             .whereIn("className", classes).get().await()
