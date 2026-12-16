@@ -25,21 +25,21 @@ fun FaceModelFoundationPage() {
                 Text("Detector: ${FaceRecognitionModelStatus.DETECTOR_MODEL_FILE} (MIT)")
                 Text("Recognizer: ${FaceRecognitionModelStatus.RECOGNIZER_MODEL_FILE} (Apache-2.0)")
                 Text("SFace embedding dimension: ${FaceRecognitionModelStatus.RECOGNIZER_EMBEDDING_DIMENSION}")
-                Text("Build setup: both model files are downloaded from a pinned upstream revision, SHA-256 verified, and packaged into APK assets.")
-                Text("Runtime: OpenCV DNN runs locally; no paid API or runtime internet request is used for inference.")
-                Text("Embedding adapter: connected to consent-gated local enrollment and group-photo matching. Build/device execution has not yet been verified.")
-                Text("Identity suggestions run on this phone for consented, locally enrolled students. Attendance is never written automatically; the teacher must review names and confirm.")
+                Text("Build setup: pinned model files are checksum-verified and packaged into APK assets.")
+                Text("Runtime: OpenCV DNN performs inference on this phone; no paid recognition API or runtime internet request is used.")
+                Text("Authorization: School Admin's biometric policy is the app-level gate for enrollment, recognition and device distribution. No individual guardian-consent record is checked by the app.")
+                Text("Storage: face embeddings are encrypted locally. Cross-device copies use a separate encrypted envelope for each authorized teacher phone.")
             }
         }
-        Text("Required validation before production rollout", fontWeight = FontWeight.Bold)
+        Text("Validation still required before production use", fontWeight = FontWeight.Bold)
         listOf(
-            "Verify model download, checksums, APK asset packaging and OpenCV native initialization",
-            "Validate YuNet five-landmark detection and SFace 128-value feature output on target phones",
-            "Measure speed, memory, heat and battery usage",
-            "Evaluate false matches and false non-matches on a representative, guardian-consented child dataset",
-            "Assess spoof / presentation-attack resistance; similarity alone is not liveness",
-            "Enforce Admin-only enable/disable and guardian consent at every enrollment and recognition action",
-            "Require teacher review and confirmation before attendance is written"
+            "Verify model initialization and APK assets on each supported phone model",
+            "Measure recognition speed, memory, heat and battery usage on target phones",
+            "Evaluate false matches and missed matches on a representative school dataset",
+            "Assess spoof / presentation-attack resistance; similarity matching alone is not liveness detection",
+            "Verify Admin policy changes reach teacher phones and revoke cached templates when disabled",
+            "Verify class-scoped teacher access and encrypted per-device key handling",
+            "Review uncertain or unknown faces before adding them to the student register"
         ).forEach { item ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = Color(0xFF64748B))
@@ -47,9 +47,9 @@ fun FaceModelFoundationPage() {
             }
         }
         HorizontalDivider()
-        Text("Child biometric privacy", fontWeight = FontWeight.Bold)
-        Text("Guardian consent and withdrawal remain mandatory. Admin permission does not replace guardian consent. No face enrollment or identity matching is permitted without recorded guardian consent.")
-        Text("Current safe operation", fontWeight = FontWeight.Bold)
-        Text("YuNet + SFace create encrypted local templates and suggest identities in combined photos. Admin can distribute each consented template to trusted teacher phones using per-device hybrid encryption; each phone retains its own private key and local encrypted copy. Teacher matching requires fresh guardian-consent and central Admin-policy sync. Every suggestion requires teacher review and confirmation. Manual attendance continues to work. This new multi-device flow still requires build, phone and security validation.")
+        Text("School authorization and privacy", fontWeight = FontWeight.Bold)
+        Text("Only the School Admin can enable or disable the school biometric feature in Settings. Teachers do not grant themselves biometric permission. The school remains responsible for its records, notices, applicable permissions and lawful use of student biometric data.")
+        Text("Current technical limitation", fontWeight = FontWeight.Bold)
+        Text("Recognition is performed locally when a photo is captured or selected for analysis; live preview face boxes do not identify people. High-confidence unique matches can be processed by the attendance workflow, while ambiguous and unknown faces are kept for review. Model accuracy, liveness protection and multi-device behavior still require real-phone validation.")
     }
 }
