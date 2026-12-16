@@ -241,7 +241,23 @@ fun FaceCameraScreen(
                         val unresolved = detectedRects.size - recognized
                         recognizedCount = recognized
                         unrecognizedCount = unresolved
-                        recognitionStatus = "Offline result: $recognized suggested match(es), $unresolved unknown/ambiguous face(s). Similarity threshold is provisional and not child-age validated. Review every name before confirming."
+                        var uploadedSnapshots = 0
+                        val unknownIndexes = detectedRects.indices.filterNot { photoAssignments.containsKey(it) }
+                        unknownIndexes.forEach { unknownIndex ->
+                            val faceRect = detectedRects[unknownIndex]
+                            val padX = (faceRect.width() * 0.20f).toInt().coerceAtLeast(8)
+                            val padY = (faceRect.height() * 0.25f).toInt().coerceAtLeast(8)
+                            val cropRect = Rect(faceRect.left-padX, faceRect.top-padY, faceRect.right+padX, faceRect.bottom+padY)
+                            if (cropRect.intersect(0,0,bitmap.width,bitmap.height) && cropRect.width() >= 40 && cropRect.height() >= 40) {
+                                val crop = Bitmap.createBitmap(bitmap,cropRect.left,cropRect.top,cropRect.width(),cropRect.height())
+                                try {
+                                    if (uploadUnrecognizedFaceSnapshot(crop, db.branchId)) uploadedSnapshots++
+                                } catch (_: Exception) {
+                                    // Keep the local unknown-face count even when offline; cloud upload can be retried by a later scan.
+                                } finally { crop.recycle() }
+                            }
+                        }
+                        recognitionStatus = "Offline result: $recognized suggested match(es), $unresolved unknown/ambiguous face(s). $uploadedSnapshots unknown-face snapshot(s) uploaded for Admin review. Similarity threshold is provisional and not child-age validated."
                         photoStatus = "Recognition finished on this phone. Unknown or uncertain faces were left unassigned."
                         }
                     }
@@ -621,4 +637,8 @@ fun FaceCameraScreen(
             executor?.shutdown()
         }
     }
+        if (role == "Admin") {
+            AdminUnrecognizedFacesReview(db, refreshKey, onAttendanceMarked)
+        }
+
 }
