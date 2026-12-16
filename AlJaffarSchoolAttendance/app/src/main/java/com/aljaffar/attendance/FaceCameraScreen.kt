@@ -152,8 +152,8 @@ fun FaceCameraScreen(
     val students = remember(role, teacherId, refreshKey) {
         if (role == "Teacher") db.studentsForTeacher(teacherId) else db.students()
     }
-    // The School Admin biometric policy is the sole authorization gate for local matching.
-    val enrollmentStudents = students
+    // Both School Admin biometric policy and recorded guardian consent gate local matching.
+    val enrollmentStudents = students.filter { db.hasFaceConsent(it.id) }
     var hasPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
@@ -351,13 +351,13 @@ fun FaceCameraScreen(
             OutlinedButton(onClick={useFrontCamera=true},modifier=Modifier.weight(1f),enabled=!useFrontCamera) { Text("Front Camera") }
         }
         Text("School Admin-authorized students with locally enrolled encrypted templates can be suggested. The selected group photo is temporary; it is not uploaded or saved as a biometric template.")
-        Text("${enrollmentStudents.size} active student(s) are eligible under the School Admin biometric setting. No individual guardian-consent record is required.",fontSize=12.sp,color=Color.Gray)
+        Text("${enrollmentStudents.size} active student(s) are eligible under the School Admin biometric setting. Guardian consent must be recorded before recognition.",fontSize=12.sp,color=Color.Gray)
         Text("This phone currently has ${students.size} active roster student(s) and ${db.faceTemplateCount()} locally stored face template(s). If the template count is zero, use Settings > Face Enroll on this phone.",fontSize=12.sp,color=Color.Gray)
         Button(
             onClick = { photoPicker.launch(arrayOf("image/*")) },
             enabled = !photoBusy && !marking,
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Select Group Photo for Manual Review") }
+        ) { Text("Select Group Photo for Automatic Recognition") }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(photoStatus)
