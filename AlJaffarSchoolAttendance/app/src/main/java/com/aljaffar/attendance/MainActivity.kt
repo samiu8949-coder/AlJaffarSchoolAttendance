@@ -401,6 +401,13 @@ class SchoolDb(ctx: Context, val branchId:String="main", val dbFileName:String=i
     fun hasFaceConsent(studentId:Long):Boolean {
         return readableDatabase.rawQuery("SELECT 1 FROM face_consent WHERE student_id=? AND status='GRANTED'",arrayOf(studentId.toString())).use { it.moveToFirst() }
     }
+    fun consentedFaceStudentIds():Set<Long> {
+        val ids=linkedSetOf<Long>()
+        readableDatabase.rawQuery("SELECT student_id FROM face_consent WHERE status='GRANTED'",null).use {
+            while(it.moveToNext()) ids.add(it.getLong(0))
+        }
+        return ids
+    }
 
     fun recordFaceConsent(studentId:Long, guardianName:String, method:String, reference:String):Boolean {
         val guardian=guardianName.trim()
