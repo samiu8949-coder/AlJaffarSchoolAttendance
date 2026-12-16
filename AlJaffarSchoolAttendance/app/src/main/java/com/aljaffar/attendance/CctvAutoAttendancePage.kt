@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
@@ -70,6 +71,7 @@ fun CctvAutoAttendancePage(
     onAttendanceMarked: () -> Unit
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
     val scope = rememberCoroutineScope()
     val cameras = remember { readCctvAttendanceCameras(context.getSharedPreferences("camera_setup", android.content.Context.MODE_PRIVATE).getString("cameras", null)) }
     val students = remember(refreshKey, db.branchId) { db.students() }
@@ -90,6 +92,11 @@ fun CctvAutoAttendancePage(
             .getBoolean("face_recognition_enabled", true) &&
         context.getSharedPreferences("school_biometric_settings_${db.branchId}", android.content.Context.MODE_PRIVATE)
             .getBoolean("face_recognition_enabled", true)
+    }
+
+    DisposableEffect(monitoring) {
+        hostView.keepScreenOn = monitoring
+        onDispose { hostView.keepScreenOn = false }
     }
 
     DisposableEffect(player) {
@@ -126,11 +133,17 @@ fun CctvAutoAttendancePage(
             val next = ExoPlayer.Builder(context).build()
             next.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    status = when (playbackState) {
-                        Player.STATE_BUFFERING -> "Connecting to ${camera.name}…"
-                        Player.STATE_READY -> if (monitoring) "CCTV connected. Automatic face recognition is running." else "CCTV video connected. Start monitoring to mark attendance."
-                        Player.STATE_ENDED -> "CCTV stream ended."
-                        else -> status
+                    when (playbackState) {
+                        Player.STATE_BUFFERING -> status = "Connecting to ${camera.name}…"
+                        Player.STATE_READY -> {
+                            // Begin recognition automatically as soon as the RTSP stream is ready.
+                            monitoring = true
+                            status = "CCTV connected. Automatic face recognition is starting."
+                        }
+                        Player.STATE_ENDED -> {
+                            monitoring = false
+                            status = "CCTV stream ended."
+                        }
                     }
                 }
                 override fun onPlayerError(error: PlaybackException) {
