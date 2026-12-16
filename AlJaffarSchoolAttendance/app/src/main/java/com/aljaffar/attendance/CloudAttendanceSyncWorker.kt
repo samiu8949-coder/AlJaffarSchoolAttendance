@@ -272,9 +272,9 @@ class CloudAttendanceSyncWorker(context: Context, params: WorkerParameters) :
         }
 
         // The School Admin's centrally synchronized biometric policy is the
-        // authorization gate. Legacy per-student guardian-consent records are not
-        // consulted by enrollment, template distribution or teacher matching.
-        if (claims["biometricSyncEnabled"] == true && (role == "admin" || studentSyncEnabled)) {
+        // authorization gate. Per-student external consent records are not part
+        // of this school-controlled authorization flow.
+        if (claims["biometricSyncEnabled"] == true && (role == "admin" || role == "teacher")) {
             try {
                 val facePolicyEnabled = if (role == "admin") {
                     val enabledOnAdmin = applicationContext.getSharedPreferences(
