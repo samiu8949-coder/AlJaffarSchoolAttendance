@@ -27,7 +27,7 @@ fun FaceModelFoundationPage() {
                 Text("SFace embedding dimension: ${FaceRecognitionModelStatus.RECOGNIZER_EMBEDDING_DIMENSION}")
                 Text("Build setup: pinned model files are checksum-verified and packaged into APK assets.")
                 Text("Runtime: OpenCV DNN performs inference on this phone; no paid recognition API or runtime internet request is used.")
-                Text("Authorization: School Admin's biometric policy is the app-level gate for enrollment, recognition and device distribution. No individual guardian-consent record is checked by the app.")
+                Text("Authorization: School Admin's biometric policy is the app-level gate for enrollment, recognition and device distribution. A recorded guardian-consent entry is required before a student template can be enrolled or matched.")
                 Text("Storage: face embeddings are encrypted locally. Cross-device copies use a separate encrypted envelope for each authorized teacher phone.")
             }
         }
